@@ -145,9 +145,5 @@ function DashboardLayoutContent() {
 
 export default function DashboardLayout() {
   useNoIndex();
-  return (
-    <DoctorSessionProvider>
-      <DashboardLayoutContent />
-    </DoctorSessionProvider>
-  );
+  return <DashboardLayoutContent />;
 }

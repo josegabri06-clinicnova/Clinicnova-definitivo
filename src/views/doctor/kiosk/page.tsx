@@ -76,10 +76,31 @@ export default function DoctorKioskPage() {
       const result = await enterDoctorWithPin(docId, pinToVerify);
       if (result.success) {
         navigate('/admin/citas');
-      } else {
-        setErrorMsg(result.error || 'PIN incorrecto');
-        setPin('');
+        return;
       }
+
+      // Fallback directo contra el backend para máxima fiabilidad
+      const res = await fetch('/api/clinicas/equipo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify_pin',
+          id_trabajador: docId,
+          pin: pinToVerify,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.doctor) {
+        try {
+          sessionStorage.setItem('clinicnova_doctor_session', JSON.stringify(data.doctor));
+          localStorage.setItem('clinicnova_doctor_session', JSON.stringify(data.doctor));
+        } catch {}
+        window.location.href = '/admin/citas';
+        return;
+      }
+
+      setErrorMsg(data.error || result.error || 'PIN incorrecto. Introduce los 4 dígitos correctos.');
+      setPin('');
     } catch {
       setErrorMsg('Error de conexión al verificar PIN');
       setPin('');
