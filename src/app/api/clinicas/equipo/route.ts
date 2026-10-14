@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
       const displayName = cleanName.startsWith("Dr") || cleanName.startsWith("Dra") || cleanName.startsWith("👨‍⚕️") || cleanName.startsWith("👩‍⚕️")
         ? cleanName
         : `Dr. ${cleanName}`;
+      const pin = String(w.horario_trabajo?.pin || w.pin || "").trim();
 
       return {
         id_trabajador: w.id_trabajador,
@@ -50,6 +51,7 @@ export async function GET(request: NextRequest) {
         especialidad: w.especialidad || "Odontología General",
         id_calendario_google: w.id_calendario_google || "",
         activo: w.activo !== false,
+        pin: pin,
         palette: palette,
       };
     });
@@ -83,6 +85,7 @@ export async function POST(request: NextRequest) {
       activo = true,
       password, // Para crear subcuenta de acceso
       crearSubcuenta = false,
+      pin,
     } = body;
 
     const resolvedClinicId = Number(clinicId || body.id_clinica || 1);
@@ -94,6 +97,7 @@ export async function POST(request: NextRequest) {
 
       const cleanName = nombre.trim();
       const cleanEmail = (email || "").trim().toLowerCase();
+      const cleanPin = String(pin || Math.floor(1000 + Math.random() * 9000)).trim().slice(0, 4);
       let createdUserId: string | null = null;
       let emailSent = false;
       let inviteLink: string | null = null;
@@ -186,6 +190,7 @@ export async function POST(request: NextRequest) {
           rol: rol || "doctor",
           id_calendario_google: (id_calendario_google || "").trim() || null,
           activo: activo !== false,
+          horario_trabajo: { pin: cleanPin },
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
@@ -214,9 +219,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         message: emailSent
-          ? `Doctor añadido con éxito y correo automático enviado a ${cleanEmail}.`
-          : `Doctor añadido correctamente.`,
-        worker: newWorker,
+          ? `Doctor añadido con éxito (PIN: ${cleanPin}) y correo automático enviado a ${cleanEmail}.`
+          : `Doctor añadido correctamente con PIN ${cleanPin}.`,
+        worker: { ...newWorker, pin: cleanPin },
         subcuentaCreada: Boolean(createdUserId),
         emailSent,
         inviteLink,
@@ -234,6 +239,17 @@ export async function POST(request: NextRequest) {
       if (rol !== undefined) updateData.rol = rol;
       if (id_calendario_google !== undefined) updateData.id_calendario_google = id_calendario_google.trim() || null;
       if (activo !== undefined) updateData.activo = Boolean(activo);
+
+      if (pin !== undefined) {
+        const cleanPin = String(pin).trim().slice(0, 4);
+        const { data: cur } = await adminClient
+          .from("trabajadores_v2")
+          .select("horario_trabajo")
+          .eq("id_trabajador", Number(id_trabajador))
+          .single();
+        const currentHorario = cur?.horario_trabajo || {};
+        updateData.horario_trabajo = { ...currentHorario, pin: cleanPin };
+      }
 
       const { data: updated, error } = await adminClient
         .from("trabajadores_v2")
@@ -359,6 +375,77 @@ export async function POST(request: NextRequest) {
         console.error("[API Clinicas Equipo resend_invite] Error:", err);
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
       }
+
+    } else if (action === "verify_pin") {
+      const { id_trabajador, pin } = body;
+      if (!id_trabajador || !pin) {
+        return NextResponse.json({ success: false, error: "Doctor y PIN requeridos" }, { status: 400 });
+      }
+
+      const { data: worker, error } = await adminClient
+        .from("trabajadores_v2")
+        .select("*")
+        .eq("id_trabajador", Number(id_trabajador))
+        .single();
+
+      if (error || !worker) {
+        return NextResponse.json({ success: false, error: "Doctor no encontrado" }, { status: 404 });
+      }
+
+      const storedPin = String(worker.horario_trabajo?.pin || worker.pin || "").trim();
+      const inputPin = String(pin).trim();
+
+      if (storedPin && storedPin === inputPin) {
+        const palette = getDoctorPalette(worker.id_trabajador);
+        const cleanName = (worker.nombre || "").trim();
+        const displayName = cleanName.startsWith("Dr") || cleanName.startsWith("Dra") || cleanName.startsWith("👨‍⚕️") || cleanName.startsWith("👩‍⚕️")
+          ? cleanName
+          : `Dr. ${cleanName}`;
+
+        return NextResponse.json({
+          success: true,
+          valid: true,
+          doctor: {
+            id_trabajador: worker.id_trabajador,
+            id_clinica: worker.id_clinica,
+            nombre: worker.nombre,
+            displayName: displayName,
+            especialidad: worker.especialidad || "Odontología General",
+            rol: worker.rol || "doctor",
+            palette: palette,
+          },
+        });
+      } else {
+        return NextResponse.json({ success: false, error: "PIN incorrecto. Introduce los 4 dígitos correctos." }, { status: 401 });
+      }
+
+    } else if (action === "update_pin") {
+      const { id_trabajador, pin } = body;
+      const cleanPin = String(pin || "").trim().slice(0, 4);
+      if (!id_trabajador || cleanPin.length !== 4) {
+        return NextResponse.json({ success: false, error: "El PIN debe tener exactamente 4 dígitos" }, { status: 400 });
+      }
+
+      const { data: current } = await adminClient
+        .from("trabajadores_v2")
+        .select("horario_trabajo")
+        .eq("id_trabajador", Number(id_trabajador))
+        .single();
+
+      const currentHorario = current?.horario_trabajo || {};
+      const { error: updErr } = await adminClient
+        .from("trabajadores_v2")
+        .update({
+          horario_trabajo: { ...currentHorario, pin: cleanPin },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id_trabajador", Number(id_trabajador));
+
+      if (updErr) {
+        return NextResponse.json({ success: false, error: updErr.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ success: true, message: `PIN actualizado a ${cleanPin} correctamente.` });
     }
 
     return NextResponse.json({ success: false, error: "Acción no reconocida o parámetros incompletos" }, { status: 400 });

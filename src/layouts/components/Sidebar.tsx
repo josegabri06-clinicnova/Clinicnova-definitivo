@@ -19,6 +19,12 @@ const menuItems = [
     icon: 'ri-dashboard-line',
   },
   {
+    name: 'Equipo & Doctores',
+    path: '/admin/equipo',
+    icon: 'ri-team-line',
+    badge: 'PIN',
+  },
+  {
     name: 'Clínicas',
     path: '/admin/clinicas',
     icon: 'ri-hospital-line',

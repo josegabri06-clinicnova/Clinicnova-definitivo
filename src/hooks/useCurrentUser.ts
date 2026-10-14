@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { isSuperAdminEmail } from '@/utils/superadmin';
 
 export interface CurrentUser {
   nombre: string;
@@ -46,6 +47,7 @@ export function useCurrentUser() {
 
         const authEmail = session.user.email.toLowerCase().trim();
         const userId = session.user.id;
+        const isSuper = isSuperAdminEmail(authEmail) || authEmail === 'josegabri06@gmail.com';
 
         // 1. Consultar si tiene enlace en usuarios_clinica
         const { data: usuarioClinica } = await supabase
@@ -53,6 +55,24 @@ export function useCurrentUser() {
           .select('id_clinica, rol')
           .eq('user_id', userId)
           .maybeSingle();
+
+        // Si es SuperAdmin / Jose Gabriel, forzar siempre rol Director / Administrador
+        if (isSuper || usuarioClinica?.rol === 'superadmin') {
+          if (!cancelled) {
+            setUser({
+              nombre: 'Jose Gabriel',
+              email: authEmail,
+              rol: 'SuperAdmin / Director de Clínica',
+              especialidad: 'Dirección Médica & Gestión',
+              inicial: 'J',
+              id_trabajador: null,
+              id_clinica: usuarioClinica?.id_clinica || 1,
+              isDoctor: false,
+              isAdmin: true,
+            });
+          }
+          return;
+        }
 
         // 2. Consultar si está dado de alta en trabajadores_v2 por email
         const { data: trabajador, error: trabajadorError } = await supabase

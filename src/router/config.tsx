@@ -78,12 +78,14 @@ const HistorialMedico = React.lazy(() => import("../views/admin/historial-medico
 const Facturas = React.lazy(() => import("../views/admin/facturas/page"));
 const InformesFiscales = React.lazy(() => import("../views/admin/informes-fiscales/page"));
 const Configuracion = React.lazy(() => import("../views/admin/configuracion/page"));
+const Equipo = React.lazy(() => import("../views/admin/equipo/page"));
 const AdminLogin = React.lazy(() => import("../views/admin/login/page"));
 const ProcesarFactura = React.lazy(() => import("../views/admin/procesar-factura/page"));
 const NuevaContrasena = React.lazy(() => import("../views/admin/nueva-contrasena/page"));
 const Clinicas = React.lazy(() => import("../views/admin/clinicas/page"));
 const NuevaClinica = React.lazy(() => import("../views/admin/clinicas/nueva/page"));
 const Perfil = React.lazy(() => import("../views/admin/perfil/page"));
+const DoctorKiosk = React.lazy(() => import("../views/doctor/kiosk/page"));
 
 const LazyFallback = () => <SplashLoader />;
 
@@ -161,12 +163,17 @@ const routes: RouteObject[] = [
   { path: "/blog-automatizacion-clinicas-murcia", element: (<Suspense fallback={<LazyFallback />}><BlogMurciaPage /></Suspense>) },
   { path: "/blog-automatizacion-clinicas-valladolid", element: (<Suspense fallback={<LazyFallback />}><BlogValladolidPage /></Suspense>) },
 
+  // Doctor Kiosk / Tablet PIN Login
+  { path: "/doctor", element: (<Suspense fallback={<LazyFallback />}><DoctorKiosk /></Suspense>) },
+  { path: "/doctor/login", element: (<Suspense fallback={<LazyFallback />}><DoctorKiosk /></Suspense>) },
+
   // Admin routes
   { path: "/admin/login", element: (<Suspense fallback={<LazyFallback />}><AdminLogin /></Suspense>) },
   { path: "/admin/nueva-contrasena", element: (<Suspense fallback={<LazyFallback />}><NuevaContrasena /></Suspense>) },
   { path: "/admin", element: <Navigate to="/admin/dashboard" replace /> },
   { path: "/admin", element: <AdminRoutes />, children: [
     { path: "dashboard", element: (<Suspense fallback={<LazyFallback />}><Dashboard /></Suspense>) },
+    { path: "equipo", element: (<Suspense fallback={<LazyFallback />}><Equipo /></Suspense>) },
     { path: "clinicas", element: (<Suspense fallback={<LazyFallback />}><Clinicas /></Suspense>) },
     { path: "clinicas/nueva", element: (<Suspense fallback={<LazyFallback />}><NuevaClinica /></Suspense>) },
     { path: "pacientes", element: (<Suspense fallback={<LazyFallback />}><Pacientes /></Suspense>) },

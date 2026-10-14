@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { estadosCita } from '../../../mocks/citas';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
+import { useDoctorSession } from '../../../context/DoctorSessionContext';
 import AppointmentModal from './components/AppointmentModal';
 import CalendarView from './components/CalendarView';
 import ListView from './components/ListView';
@@ -24,6 +25,7 @@ interface Appointment {
 
 export default function CitasPage() {
   const { user: currentUser } = useCurrentUser();
+  const { activeDoctor, isDoctorMode, exitDoctorMode } = useDoctorSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCitaId = searchParams.get('citaId');
 
@@ -39,12 +41,17 @@ export default function CitasPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
-  // Si el usuario autenticado es un doctor (subcuenta), fijar su filtro personal automáticamente
+  // Sincronizar filtro según si estamos en modo Doctor (PIN) o en subcuenta asignada
   useEffect(() => {
-    if (currentUser.isDoctor && currentUser.id_trabajador) {
+    if (isDoctorMode && activeDoctor) {
+      setSelectedDoctorFilter(String(activeDoctor.id_trabajador));
+    } else if (currentUser.isDoctor && !currentUser.isAdmin && currentUser.id_trabajador) {
       setSelectedDoctorFilter(String(currentUser.id_trabajador));
+    } else {
+      // Director General: puede ver todos los doctores
+      setSelectedDoctorFilter('all');
     }
-  }, [currentUser]);
+  }, [isDoctorMode, activeDoctor, currentUser.isDoctor, currentUser.isAdmin, currentUser.id_trabajador]);
 
   // Apertura directa de cita por ID (desde campanita de notificaciones o deep link)
   const openAppointmentById = async (targetId: string | number) => {
@@ -518,6 +525,37 @@ export default function CitasPage() {
         </div>
       </div>
 
+      {/* Banner de Modo Doctor Activo (Sesión con PIN) */}
+      {isDoctorMode && activeDoctor && (
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-100/60 border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+              <i className="ri-stethoscope-fill"></i>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-purple-950">
+                  Agenda del Especialista: {activeDoctor.displayName}
+                </h2>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-200/80 text-purple-900 border border-purple-300">
+                  <i className="ri-key-2-line mr-1"></i>Sesión PIN
+                </span>
+              </div>
+              <p className="text-xs text-purple-700">
+                Mostrando únicamente tus citas y pacientes programados · {filteredAppointments.length} citas activas
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => exitDoctorMode()}
+            className="px-4 py-2 rounded-xl bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-xs font-bold transition-all shadow-2xs cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-auto"
+            title="Volver a la vista del Director de la Clínica"
+          >
+            <i className="ri-logout-box-r-line"></i> Salir a Vista Director
+          </button>
+        </div>
+      )}
+
       {/* Stats Grid - Tarjetas de Estado Interactivas con Semáforo de No-Show */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
         {estadosCita.map((estado) => {
@@ -712,6 +750,48 @@ export default function CitasPage() {
 
       {/* Main Content Card */}
       <div className="bg-white rounded-xl border border-gray-200 p-4 md:p-6">
+        {/* Barra de Filtro Rápido por Doctor para el Director General */}
+        {(!isDoctorMode || !activeDoctor) && doctores.length > 0 && (
+          <div className="mb-4 p-3 bg-slate-50/80 rounded-xl border border-gray-200/80 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider mr-1 flex items-center gap-1.5">
+              <i className="ri-shield-user-line text-sky-600"></i> Vista Director:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedDoctorFilter('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                selectedDoctorFilter === 'all'
+                  ? 'bg-gray-900 text-white border-gray-900 shadow-xs'
+                  : 'bg-white hover:bg-gray-100 text-gray-700 border-gray-200'
+              }`}
+            >
+              🏥 Todos los Doctores ({appointments.length})
+            </button>
+            {doctores.map((doc) => {
+              const count = appointments.filter(a => Number(a.id_trabajador) === Number(doc.id_trabajador)).length;
+              const isSelected = selectedDoctorFilter === String(doc.id_trabajador);
+              return (
+                <button
+                  key={doc.id_trabajador}
+                  type="button"
+                  onClick={() => setSelectedDoctorFilter(String(doc.id_trabajador))}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border flex items-center gap-1.5 ${
+                    isSelected
+                      ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                      : 'bg-white hover:bg-teal-50 text-gray-700 border-gray-200 hover:border-teal-300'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-white' : (doc.palette?.dot || 'bg-teal-500')}`}></span>
+                  <span>{doc.displayName}</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${isSelected ? 'bg-teal-700 text-white' : 'bg-gray-100 text-gray-600'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Controls - Stacked on mobile */}
         <div className="flex flex-col gap-3 md:gap-4 mb-4 md:mb-6">
           {/* View Toggle Buttons */}
@@ -755,7 +835,12 @@ export default function CitasPage() {
             </div>
 
             {/* Selector de Especialista / Subcuenta */}
-            {currentUser.isDoctor && !currentUser.isAdmin ? (
+            {isDoctorMode && activeDoctor ? (
+              <div className="min-h-[44px] px-3.5 py-2 bg-purple-50 border border-purple-200 rounded-lg flex items-center gap-2 text-purple-900 text-sm font-semibold">
+                <i className="ri-stethoscope-line text-purple-600"></i>
+                <span className="truncate">Mi Agenda: {activeDoctor.displayName}</span>
+              </div>
+            ) : currentUser.isDoctor && !currentUser.isAdmin ? (
               <div className="min-h-[44px] px-3.5 py-2 bg-sky-50 border border-sky-200 rounded-lg flex items-center gap-2 text-sky-800 text-sm font-semibold">
                 <i className="ri-stethoscope-line text-sky-600"></i>
                 <span className="truncate">Mi Agenda: {currentUser.nombre}</span>

@@ -6,14 +6,13 @@ import MobileBottomNav from './components/MobileBottomNav';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useNoIndex } from '../hooks/useNoIndex';
+import { DoctorSessionProvider, useDoctorSession } from '../context/DoctorSessionContext';
 
-export default function DashboardLayout() {
-  useNoIndex();
-
-  // Sidebar cerrado por defecto en móvil
+function DashboardLayoutContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const { user } = useCurrentUser() ?? {};
+  const { activeDoctor, isDoctorMode, exitDoctorMode } = useDoctorSession();
 
   // Detectar tamaño de pantalla y ajustar sidebar
   useEffect(() => {
@@ -25,25 +24,21 @@ export default function DashboardLayout() {
       }
     };
 
-    // Ejecutar al montar
     handleResize();
-
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Guard against missing user data to prevent runtime errors
-  const userName = user?.nombre ?? 'Usuario';
-  const userEmail = user?.email ?? '';
-  const userInicial = user?.inicial ?? '';
-  const userRol = user?.rol ?? '';
+  const userName = isDoctorMode ? (activeDoctor?.displayName || activeDoctor?.nombre || 'Doctor') : (user?.nombre ?? 'Usuario');
+  const userEmail = isDoctorMode ? (activeDoctor?.especialidad || 'Especialista') : (user?.email ?? '');
+  const userInicial = isDoctorMode ? (activeDoctor?.nombre?.charAt(0) || 'D') : (user?.inicial ?? '');
+  const userRol = isDoctorMode ? 'Doctor (PIN)' : (user?.rol ?? '');
 
   const handleSidebarToggle = () => {
     setSidebarOpen(!sidebarOpen);
   };
 
   const handleCloseSidebar = () => {
-    // Solo cerrar en móvil
     if (window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
@@ -73,6 +68,32 @@ export default function DashboardLayout() {
           userInicial={userInicial}
         />
 
+        {/* Doctor Mode Banner */}
+        {isDoctorMode && activeDoctor && (
+          <div className="bg-gradient-to-r from-teal-800 via-teal-900 to-sky-950 text-white px-4 py-2.5 flex items-center justify-between text-xs sm:text-sm font-medium shadow-md border-b border-teal-600/40 z-20 animate-fade-in">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse flex-shrink-0"></span>
+              <span className="font-extrabold tracking-wide uppercase text-[11px] bg-teal-700/60 px-2 py-0.5 rounded border border-teal-500/40 hidden sm:inline">
+                Modo Doctor con PIN
+              </span>
+              <span className="font-bold text-white truncate">
+                {activeDoctor.displayName || activeDoctor.nombre}
+              </span>
+              <span className="text-teal-200/80 text-xs hidden md:inline truncate">
+                · {activeDoctor.especialidad || 'Odontología'} (Viendo solo tu agenda personal)
+              </span>
+            </div>
+            <button
+              onClick={exitDoctorMode}
+              className="bg-white hover:bg-teal-50 text-teal-900 px-3 py-1 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 flex-shrink-0"
+              title="Volver a la vista completa de Director"
+            >
+              <i className="ri-logout-box-r-line"></i>
+              <span>Salir a Director</span>
+            </button>
+          </div>
+        )}
+
         {/* Page Content with bottom padding for mobile navigation bar */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 pb-24 lg:pb-6">
           <Outlet />
@@ -91,5 +112,14 @@ export default function DashboardLayout() {
         onClose={() => setShowInstallPrompt(false)}
       />
     </div>
+  );
+}
+
+export default function DashboardLayout() {
+  useNoIndex();
+  return (
+    <DoctorSessionProvider>
+      <DashboardLayoutContent />
+    </DoctorSessionProvider>
   );
 }
