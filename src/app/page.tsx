@@ -1,69 +1,94 @@
-import Image from "next/image";
+import type { Metadata } from "next";
+import ClientHome from "./ClientHome";
 
-export default function Home() {
+export const metadata: Metadata = {
+  title: "ClinicNova | Software Clínico & Asistente IA para WhatsApp 24/7",
+  description:
+    "Automatiza la captación de citas, recordatorios interactivos y rescate de cancelaciones por WhatsApp 24/7 en tu clínica dental, estética o médica.",
+  alternates: {
+    canonical: "https://clinic-nova.com",
+  },
+  openGraph: {
+    title: "ClinicNova | Software Clínico & Asistente IA para WhatsApp 24/7",
+    description:
+      "Automatiza citas y recordatorios en tu clínica médica, dental o estética con IA oficial de Meta Cloud API.",
+    url: "https://clinic-nova.com",
+    siteName: "ClinicNova",
+    type: "website",
+  },
+};
+
+export default function Page() {
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "¿Cómo funciona la gestión automatizada por WhatsApp?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "ClinicNova se conecta oficialmente a la API de WhatsApp de Meta y comprende el lenguaje natural de los pacientes para agendar citas, verificar disponibilidad y enviar recordatorios 24/7.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "¿Cuánto tiempo tarda la puesta en marcha?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "En menos de 72 horas tu clínica queda totalmente configurada y operativa con doctores, duraciones de consulta y tratamientos.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "¿Qué ocurre si un paciente cancela o anula su cita?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "El sistema actualiza el calendario en tiempo real y ofrece el hueco cancelado a pacientes en lista de espera automáticamente para evitar sillones vacíos.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "¿Se sincroniza con el calendario de la clínica?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Sí, cuenta con sincronización bidireccional en tiempo real con Google Calendar y sistemas de gestión de clínica.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "¿Cumple con el RGPD y normativas sanitarias?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Totalmente. Utilizamos infraestructura oficial certificada de Meta Cloud API con cifrado de extremo a extremo y cumplimos el RGPD europeo para datos de salud.",
+        },
+      },
+    ],
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <>
+      {/* Schema FAQ Estructurado directo en servidor */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+      />
+
+      {/* Contenido semántico SSR para indexación de Google e IAs */}
+      <section className="sr-only">
+        <h1>ClinicNova: Software de Gestión para Clínicas Privadas con IA y WhatsApp</h1>
+        <p>
+          Automatiza la captación de citas médicas, recordatorios interactivos anti-ausencias y
+          rescate de cancelaciones 24/7 con integración oficial de Meta Cloud API y Google Calendar.
+        </p>
+        <h2>Especialidades Médicas</h2>
+        <p>Clínicas Dentales, Medicina Estética, Policlínicas y Centros de Fisioterapia.</p>
+        <h2>Tarifas</h2>
+        <p>Puesta en marcha: 1.000 € pago único. Suscripción: 590 €/mes todo incluido sin permanencia.</p>
+      </section>
+
+      {/* Aplicación Interactiva en Cliente */}
+      <ClientHome />
+    </>
   );
 }
