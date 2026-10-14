@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { estadosCita } from '../../../../mocks/citas';
 import { useDoctorSession } from '../../../../context/DoctorSessionContext';
 
@@ -125,7 +125,22 @@ export default function AppointmentModal({
     tags?: string[];
   }>({});
 
+  const prevIsOpenRef = useRef(false);
+  const prevAppointmentIdRef = useRef<any>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   useEffect(() => {
+    const currentAptId = appointment ? (appointment.id || appointment.id_cita || null) : null;
+    const justOpened = isOpen && !prevIsOpenRef.current;
+    const aptChanged = isOpen && currentAptId !== prevAppointmentIdRef.current;
+
+    prevIsOpenRef.current = isOpen;
+    prevAppointmentIdRef.current = currentAptId;
+
+    // Solo inicializar cuando el modal se acaba de abrir o cuando se cambia de cita seleccionada
+    if (!isOpen) return;
+    if (!justOpened && !aptChanged) return;
+
     if (appointment) {
       const parsed = parseNotes(appointment.notas || '');
       const matchedByWorkerId = docList.find(d => Number(d.id_trabajador) === Number(appointment.id_trabajador));
@@ -183,10 +198,12 @@ export default function AppointmentModal({
       setOriginalMeta({});
       setActiveTab('edit'); // Directo a creación si es cita nueva
     }
-  }, [appointment, isOpen, doctores, isDoctorMode, activeDoctor]);
+  }, [isOpen, appointment]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent | React.MouseEvent) => {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
     if (!formData.pacienteNombre.trim()) {
       alert('Por favor introduce el nombre del paciente');
       return;
@@ -203,17 +220,24 @@ export default function AppointmentModal({
 
     const recomposedNotes = parts.length > 0 ? parts.join(' | ') : finalNotas;
 
-    onSave({
-      ...formData,
-      fecha: cleanDate,
-      hora: cleanTime,
-      estado: normalizeStatus(formData.estado),
-      tipo: formData.tipo || 'Consulta General',
-      notas: recomposedNotes,
-      doctor: formData.doctor,
-      id_trabajador: formData.id_trabajador,
-    });
-    onClose();
+    setIsSubmitting(true);
+    try {
+      await onSave({
+        ...formData,
+        fecha: cleanDate,
+        hora: cleanTime,
+        estado: normalizeStatus(formData.estado),
+        tipo: formData.tipo || 'Consulta General',
+        notas: recomposedNotes,
+        doctor: formData.doctor,
+        id_trabajador: formData.id_trabajador,
+      });
+      onClose();
+    } catch (err: any) {
+      console.error('Error al guardar cita en modal:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const [isChangingStatus, setIsChangingStatus] = useState<string | null>(null);
@@ -963,20 +987,20 @@ export default function AppointmentModal({
                     </div>
                   ) : (
                     <select
-                      value={formData.doctor}
+                      value={String(formData.id_trabajador)}
                       onChange={(e) => {
-                        const selVal = e.target.value;
-                        const matched = docList.find(d => d.displayName === selVal || d.nombre === selVal);
+                        const selId = Number(e.target.value);
+                        const matched = docList.find(d => Number(d.id_trabajador) === selId);
                         setFormData({
                           ...formData,
-                          doctor: matched ? (matched.displayName || matched.nombre) : selVal,
-                          id_trabajador: matched ? matched.id_trabajador : formData.id_trabajador,
+                          id_trabajador: selId,
+                          doctor: matched ? (matched.displayName || matched.nombre) : (selId === 2 ? 'Dr. Manuel' : 'Dr. Jose'),
                         });
                       }}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm font-medium bg-white"
                     >
                       {docList.map((doc) => (
-                        <option key={doc.id_trabajador} value={doc.displayName || doc.nombre}>
+                        <option key={doc.id_trabajador} value={String(doc.id_trabajador)}>
                           {doc.displayName || `👨‍⚕️ ${doc.nombre}`} ({doc.especialidad || 'Odontología General'})
                         </option>
                       ))}
@@ -1061,10 +1085,18 @@ export default function AppointmentModal({
               </button>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleSubmit}
-                className="w-full sm:w-auto px-6 py-2.5 bg-sky-500 text-white rounded-xl hover:bg-sky-600 transition-colors font-semibold text-sm shadow-sm cursor-pointer"
+                className="w-full sm:w-auto px-6 py-2.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl transition-colors font-semibold text-sm shadow-sm cursor-pointer flex items-center justify-center gap-2"
               >
-                {appointment ? 'Guardar Cambios' : 'Crear Cita'}
+                {isSubmitting ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                    <span>{appointment ? 'Guardando...' : 'Creando cita...'}</span>
+                  </>
+                ) : (
+                  appointment ? 'Guardar Cambios' : 'Crear Cita'
+                )}
               </button>
             </>
           )}

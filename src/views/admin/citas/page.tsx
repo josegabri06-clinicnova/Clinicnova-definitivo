@@ -181,7 +181,15 @@ export default function CitasPage() {
       const data = await res.json();
 
       if (data.success && Array.isArray(data.doctores)) {
-        setDoctores(data.doctores);
+        setDoctores((prev) => {
+          if (
+            prev.length === data.doctores.length &&
+            prev.every((d, i) => d.id_trabajador === data.doctores[i]?.id_trabajador && d.nombre === data.doctores[i]?.nombre)
+          ) {
+            return prev;
+          }
+          return data.doctores;
+        });
       }
 
       const citas = data.success ? data.citas : [];
@@ -345,6 +353,7 @@ export default function CitasPage() {
     } catch (error: any) {
       console.error('Error al guardar cita:', error);
       alert('Error al guardar la cita: ' + (error.message || 'Por favor intenta de nuevo.'));
+      throw error;
     }
   };
 
