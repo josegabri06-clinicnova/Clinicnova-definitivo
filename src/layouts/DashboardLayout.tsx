@@ -29,6 +29,31 @@ function DashboardLayoutContent() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Auto-bloqueo por inactividad a los 3 minutos en ordenador compartido
+  useEffect(() => {
+    if (!isDoctorMode) return;
+
+    let timer: NodeJS.Timeout;
+
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        console.log('[ClinicNova] Inactividad de 3 minutos detectada: Bloqueando pantalla del box...');
+        exitDoctorMode();
+        window.location.href = '/doctor';
+      }, 3 * 60 * 1000); // 3 minutos
+    };
+
+    const activityEvents = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'click'];
+    activityEvents.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      clearTimeout(timer);
+      activityEvents.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [isDoctorMode, exitDoctorMode]);
+
   const userName = isDoctorMode ? (activeDoctor?.displayName || activeDoctor?.nombre || 'Doctor') : (user?.nombre ?? 'Usuario');
   const userEmail = isDoctorMode ? (activeDoctor?.especialidad || 'Especialista') : (user?.email ?? '');
   const userInicial = isDoctorMode ? (activeDoctor?.nombre?.charAt(0) || 'D') : (user?.inicial ?? '');
@@ -84,12 +109,15 @@ function DashboardLayoutContent() {
               </span>
             </div>
             <button
-              onClick={exitDoctorMode}
-              className="bg-white hover:bg-teal-50 text-teal-900 px-3 py-1 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 flex-shrink-0"
-              title="Volver a la vista completa de Director"
+              onClick={() => {
+                exitDoctorMode();
+                window.location.href = '/doctor';
+              }}
+              className="bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-900 border border-rose-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 flex-shrink-0"
+              title="Bloquear pantalla y volver al selector de doctores"
             >
-              <i className="ri-logout-box-r-line"></i>
-              <span>Salir a Director</span>
+              <i className="ri-lock-line"></i>
+              <span>Bloquear / Cambiar Doctor</span>
             </button>
           </div>
         )}

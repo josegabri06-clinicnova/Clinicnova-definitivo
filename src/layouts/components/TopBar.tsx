@@ -403,32 +403,36 @@ export default function TopBar({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Selector de subcuenta con PIN de doctor */}
+        {/* Modo Doctor vs Modo Director */}
         {isDoctorMode && activeDoctor ? (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs font-semibold shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <i className="ri-stethoscope-line text-purple-600 text-sm"></i>
-            <span className="max-w-[120px] sm:max-w-none truncate">{activeDoctor.displayName}</span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <i className="ri-stethoscope-line text-purple-600 text-sm"></i>
+              <span className="max-w-[130px] sm:max-w-none truncate">{activeDoctor.displayName}</span>
+            </div>
             <button
               onClick={() => {
                 exitDoctorMode();
-                navigate('/admin/citas');
+                navigate('/doctor');
               }}
-              className="ml-1 px-1.5 py-0.5 rounded bg-purple-200/70 hover:bg-purple-300 text-[11px] font-bold text-purple-900 cursor-pointer transition-colors"
-              title="Volver a vista Director General"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              title="Bloquear pantalla del ordenador y salir al Kiosco de doctores"
             >
-              Salir
+              <i className="ri-lock-line text-sm"></i>
+              <span className="hidden sm:inline">Bloquear / Salir</span>
+              <span className="sm:hidden">Salir</span>
             </button>
           </div>
         ) : (
           <button
-            onClick={handleOpenDoctorPinModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-teal-50 to-emerald-50 hover:from-teal-100 hover:to-emerald-100 text-teal-800 border border-teal-200 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-            title="Entrar a subcuenta de doctor con PIN de 4 dígitos"
+            onClick={() => navigate('/doctor')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300/80 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+            title="Dejar este ordenador bloqueado en Modo Box para los doctores con PIN"
           >
-            <i className="ri-key-2-line text-teal-600 text-sm"></i>
-            <span className="hidden sm:inline">Entrar con PIN</span>
-            <span className="sm:hidden">PIN</span>
+            <i className="ri-tablet-line text-teal-600 text-sm"></i>
+            <span className="hidden sm:inline">Modo Box (PIN)</span>
+            <span className="sm:hidden">Box</span>
           </button>
         )}
 

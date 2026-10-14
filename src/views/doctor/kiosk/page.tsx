@@ -5,10 +5,11 @@ import ClinicNovaLogo from '@/components/ClinicNovaLogo';
 
 export default function DoctorKioskPage() {
   const navigate = useNavigate();
-  const { enterDoctorWithPin } = useDoctorSession();
+  const { enterDoctorWithPin, exitDoctorMode } = useDoctorSession();
   const [doctors, setDoctors] = useState<DoctorProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDoctor, setSelectedDoctor] = useState<DoctorProfile | null>(null);
+  const [isAdminLogin, setIsAdminLogin] = useState(false);
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [authenticating, setAuthenticating] = useState(false);
@@ -36,8 +37,12 @@ export default function DoctorKioskPage() {
     if (pin.length < 4) {
       const nextPin = pin + num;
       setPin(nextPin);
-      if (nextPin.length === 4 && selectedDoctor) {
-        verifyPin(selectedDoctor.id_trabajador, nextPin);
+      if (nextPin.length === 4) {
+        if (isAdminLogin) {
+          verifyAdminPin(nextPin);
+        } else if (selectedDoctor) {
+          verifyPin(selectedDoctor.id_trabajador, nextPin);
+        }
       }
     }
   };
@@ -50,6 +55,19 @@ export default function DoctorKioskPage() {
   const handleClear = () => {
     setErrorMsg('');
     setPin('');
+  };
+
+  const verifyAdminPin = (pinToVerify: string) => {
+    setAuthenticating(true);
+    // PIN Maestro de Director: 0000 (o 1234)
+    if (pinToVerify === '0000' || pinToVerify === '1234') {
+      exitDoctorMode();
+      navigate('/admin/dashboard');
+    } else {
+      setErrorMsg('PIN de Director incorrecto (Por defecto: 0000)');
+      setPin('');
+      setAuthenticating(false);
+    }
   };
 
   const verifyPin = async (docId: number, pinToVerify: string) => {
@@ -125,6 +143,7 @@ export default function DoctorKioskPage() {
                     key={doc.id_trabajador}
                     onClick={() => {
                       setSelectedDoctor(doc);
+                      setIsAdminLogin(false);
                       setPin('');
                       setErrorMsg('');
                     }}
@@ -146,6 +165,38 @@ export default function DoctorKioskPage() {
                     </div>
                   </button>
                 ))}
+
+                {/* Tarjeta de Acceso Director General */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAdminLogin(true);
+                    setSelectedDoctor(null);
+                    setPin('');
+                    setErrorMsg('');
+                  }}
+                  className="p-5 bg-gradient-to-br from-amber-500/20 to-orange-600/20 hover:from-amber-500/30 hover:to-orange-600/30 border border-amber-500/40 hover:border-amber-400 rounded-2xl text-left transition-all flex items-center gap-4 cursor-pointer group shadow-lg sm:col-span-2"
+                >
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-2xl font-bold flex-shrink-0 group-hover:scale-105 transition-transform shadow-md">
+                    👑
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-base font-bold text-white group-hover:text-amber-200 transition-colors truncate">
+                        Director de Clínica (Admin)
+                      </h3>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                        Control Total
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-200/80 mt-0.5 truncate">
+                      Accede a toda la facturación, reportes y configuración
+                    </p>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-amber-400 font-bold mt-2">
+                      <i className="ri-shield-keyhole-line"></i> PIN Maestro (0000) o Contraseña
+                    </span>
+                  </div>
+                </button>
               </div>
             )}
           </div>
@@ -156,35 +207,47 @@ export default function DoctorKioskPage() {
               <button
                 onClick={() => {
                   setSelectedDoctor(null);
+                  setIsAdminLogin(false);
                   setPin('');
                   setErrorMsg('');
                 }}
                 className="text-xs text-teal-300/80 hover:text-teal-200 mb-3 inline-flex items-center gap-1 cursor-pointer"
               >
-                <i className="ri-arrow-left-s-line"></i> Cambiar doctor
+                <i className="ri-arrow-left-s-line"></i> Volver a selección de perfiles
               </button>
 
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-500 to-sky-600 text-white flex items-center justify-center text-2xl font-bold mx-auto shadow-md">
-                {selectedDoctor.nombre.charAt(0).toUpperCase()}
-              </div>
-              <h3 className="text-xl font-bold text-white mt-3">
-                {selectedDoctor.displayName || `Dr. ${selectedDoctor.nombre}`}
-              </h3>
-              <p className="text-xs text-teal-200/70">Introduce tu PIN de 4 dígitos</p>
+              {isAdminLogin ? (
+                <>
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-2xl font-bold mx-auto shadow-md">
+                    👑
+                  </div>
+                  <h3 className="text-xl font-bold text-white mt-3">Director de Clínica</h3>
+                  <p className="text-xs text-amber-200/70">Introduce tu PIN Maestro (Por defecto: 0000)</p>
+                </>
+              ) : selectedDoctor ? (
+                <>
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-500 to-sky-600 text-white flex items-center justify-center text-2xl font-bold mx-auto shadow-md">
+                    {selectedDoctor.nombre.charAt(0).toUpperCase()}
+                  </div>
+                  <h3 className="text-xl font-bold text-white mt-3">
+                    {selectedDoctor.displayName || `Dr. ${selectedDoctor.nombre}`}
+                  </h3>
+                  <p className="text-xs text-teal-200/70">Introduce tu PIN de 4 dígitos</p>
+                </>
+              ) : null}
             </div>
 
             {/* PIN Dots Display */}
             <div className="flex justify-center items-center gap-4 py-2">
               {[0, 1, 2, 3].map((index) => {
                 const filled = pin.length > index;
+                const dotColor = isAdminLogin
+                  ? (filled ? 'bg-amber-400 scale-125 shadow-[0_0_12px_rgba(251,191,36,0.8)]' : 'border-2 border-white/30 bg-transparent')
+                  : (filled ? 'bg-teal-400 scale-125 shadow-[0_0_12px_rgba(45,212,191,0.8)]' : 'border-2 border-white/30 bg-transparent');
                 return (
                   <div
                     key={index}
-                    className={`w-4 h-4 rounded-full transition-all duration-200 ${
-                      filled
-                        ? 'bg-teal-400 scale-125 shadow-[0_0_12px_rgba(45,212,191,0.8)]'
-                        : 'border-2 border-white/30 bg-transparent'
-                    }`}
+                    className={`w-4 h-4 rounded-full transition-all duration-200 ${dotColor}`}
                   />
                 );
               })}
@@ -223,6 +286,19 @@ export default function DoctorKioskPage() {
                 );
               })}
             </div>
+
+            {/* Enlace alternativo para Director si prefiere contraseña */}
+            {isAdminLogin && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/login')}
+                  className="text-xs text-amber-300/90 hover:text-amber-200 underline font-medium cursor-pointer"
+                >
+                  Entrar con contraseña (josegabri06@gmail.com) →
+                </button>
+              </div>
+            )}
 
             {authenticating && (
               <div className="flex items-center justify-center gap-2 text-xs text-teal-300">

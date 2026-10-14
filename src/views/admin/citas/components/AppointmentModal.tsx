@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { estadosCita } from '../../../../mocks/citas';
+import { useDoctorSession } from '../../../../context/DoctorSessionContext';
 
 interface AppointmentModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export default function AppointmentModal({
   appointment,
   doctores = [],
 }: AppointmentModalProps) {
+  const { isDoctorMode, activeDoctor } = useDoctorSession();
   const [activeTab, setActiveTab] = useState<'details' | 'edit'>('details');
 
   const defaultDoctores = [
@@ -161,7 +163,10 @@ export default function AppointmentModal({
 
       setActiveTab('details'); // SIEMPRE abrir en Ficha Ejecutiva cuando se hace clic en una cita
     } else {
-      const defaultDoc = docList[0];
+      const defaultDoc = (isDoctorMode && activeDoctor)
+        ? (docList.find(d => Number(d.id_trabajador) === Number(activeDoctor.id_trabajador)) || activeDoctor)
+        : docList[0];
+
       setFormData({
         pacienteId: '',
         pacienteNombre: '',
@@ -178,7 +183,7 @@ export default function AppointmentModal({
       setOriginalMeta({});
       setActiveTab('edit'); // Directo a creación si es cita nueva
     }
-  }, [appointment, isOpen, doctores]);
+  }, [appointment, isOpen, doctores, isDoctorMode, activeDoctor]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -946,25 +951,37 @@ export default function AppointmentModal({
                   <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
                     Doctor / Especialista *
                   </label>
-                  <select
-                    value={formData.doctor}
-                    onChange={(e) => {
-                      const selVal = e.target.value;
-                      const matched = docList.find(d => d.displayName === selVal || d.nombre === selVal);
-                      setFormData({
-                        ...formData,
-                        doctor: matched ? (matched.displayName || matched.nombre) : selVal,
-                        id_trabajador: matched ? matched.id_trabajador : formData.id_trabajador,
-                      });
-                    }}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm font-medium bg-white"
-                  >
-                    {docList.map((doc) => (
-                      <option key={doc.id_trabajador} value={doc.displayName || doc.nombre}>
-                        {doc.displayName || `👨‍⚕️ ${doc.nombre}`} ({doc.especialidad || 'Odontología General'})
-                      </option>
-                    ))}
-                  </select>
+                  {isDoctorMode && activeDoctor ? (
+                    <div className="w-full px-4 py-2.5 bg-purple-50 border border-purple-200 rounded-xl text-sm font-bold text-purple-900 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <i className="ri-stethoscope-line text-purple-600"></i>
+                        <span>{activeDoctor.displayName}</span>
+                      </div>
+                      <span className="text-[10px] bg-purple-200/80 text-purple-800 px-2 py-0.5 rounded-md font-semibold">
+                        Tu Agenda
+                      </span>
+                    </div>
+                  ) : (
+                    <select
+                      value={formData.doctor}
+                      onChange={(e) => {
+                        const selVal = e.target.value;
+                        const matched = docList.find(d => d.displayName === selVal || d.nombre === selVal);
+                        setFormData({
+                          ...formData,
+                          doctor: matched ? (matched.displayName || matched.nombre) : selVal,
+                          id_trabajador: matched ? matched.id_trabajador : formData.id_trabajador,
+                        });
+                      }}
+                      className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm font-medium bg-white"
+                    >
+                      {docList.map((doc) => (
+                        <option key={doc.id_trabajador} value={doc.displayName || doc.nombre}>
+                          {doc.displayName || `👨‍⚕️ ${doc.nombre}`} ({doc.especialidad || 'Odontología General'})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div>

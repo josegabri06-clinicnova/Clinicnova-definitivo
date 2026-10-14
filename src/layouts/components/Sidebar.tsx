@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isSuperAdminEmail } from '@/utils/superadmin';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
+import { useDoctorSession } from '@/context/DoctorSessionContext';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -71,6 +72,7 @@ const menuItems = [
 export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, userName, userEmail, userInicial }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isDoctorMode, activeDoctor, exitDoctorMode } = useDoctorSession();
 
   // Check if user is superadmin
   const isSuperAdmin = isSuperAdminEmail(userEmail);
@@ -78,6 +80,11 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
   const handleMenuItemClick = () => {
     // Cerrar sidebar en móvil al hacer clic en un ítem
     onClose();
+  };
+
+  const handleLockDoctorMode = () => {
+    exitDoctorMode();
+    navigate('/doctor');
   };
 
   return (
@@ -99,7 +106,7 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
         <div className="flex flex-col h-full">
           {/* Logo oficial de ClinicNova (Tipografía Espectacular) */}
           <div className="flex items-center justify-between h-16 px-5 border-b border-gray-200">
-            <Link to="/admin/dashboard" className="flex items-center group py-2">
+            <Link to={isDoctorMode ? "/admin/citas" : "/admin/dashboard"} className="flex items-center group py-2">
               {isOpen ? (
                 <ClinicNovaLogo size="md" />
               ) : (
@@ -123,12 +130,26 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
           <nav className="flex-1 overflow-y-auto py-4">
             <ul className="space-y-1 px-3">
               {menuItems.map((item) => {
+                // Si estamos en Modo Doctor con PIN, aislar estrictamente a tareas clínicas
+                if (isDoctorMode) {
+                  const doctorAllowedPaths = ['/admin/dashboard', '/admin/citas', '/admin/pacientes', '/admin/historial-medico'];
+                  if (!doctorAllowedPaths.includes(item.path)) {
+                    return null;
+                  }
+                }
+
                 // Hide superadmin-only items for non-superadmin users
                 if (item.superAdminOnly && !isSuperAdmin) {
                   return null;
                 }
 
                 const isActive = location.pathname === item.path;
+                let itemName = item.name;
+                if (isDoctorMode) {
+                  if (item.path === '/admin/dashboard') itemName = 'Mi Día';
+                  if (item.path === '/admin/citas') itemName = 'Mi Agenda';
+                }
+
                 return (
                   <li key={item.path}>
                     <Link
@@ -143,8 +164,8 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
                       <i className={`${item.icon} text-xl ${isActive ? 'text-sky-600' : 'text-gray-500'}`}></i>
                       {isOpen && (
                         <div className="flex items-center justify-between flex-1 min-w-0">
-                          <span className="truncate">{item.name}</span>
-                          {item.badge && (
+                          <span className="truncate">{itemName}</span>
+                          {item.badge && !isDoctorMode && (
                             <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-700 border border-indigo-200/50">
                               {item.badge}
                             </span>
@@ -157,23 +178,29 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
               })}
             </ul>
 
-            {/* Banner de Instalación App en Móvil / Tablet */}
-            {isOpen && onOpenInstall && (
-              <div className="p-3.5 mx-3 mt-4 rounded-xl bg-gradient-to-br from-sky-500/10 via-indigo-500/10 to-transparent border border-sky-200/60 shadow-2xs">
-                <div className="flex items-center gap-2.5">
-                  <img src="/icons/clinicnova-icon.svg" alt="App" className="w-8 h-8 rounded-lg shadow-2xs flex-shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-gray-900 leading-tight">ClinicNova Móvil</p>
-                    <p className="text-[10px] text-gray-500 truncate">App para Móvil y Tablet</p>
-                  </div>
-                </div>
+            {/* Botón de Bloqueo / Cambio de Doctor para ordenador compartido */}
+            {isDoctorMode ? (
+              <div className="p-3 mx-2 mt-4 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={onOpenInstall}
-                  className="w-full mt-2.5 py-1.5 px-2.5 bg-white hover:bg-sky-50 border border-sky-300 text-sky-700 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                  onClick={handleLockDoctorMode}
+                  className="w-full py-2.5 px-3 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors"
+                  title="Bloquear pantalla y cambiar de doctor"
                 >
-                  <i className="ri-download-2-line text-xs"></i>
-                  <span>Instalar Aplicación</span>
+                  <i className="ri-lock-line text-sm"></i>
+                  {isOpen ? <span>Bloquear / Cambiar Doctor</span> : null}
+                </button>
+              </div>
+            ) : (
+              <div className="p-3 mx-2 mt-4 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => navigate('/doctor')}
+                  className="w-full py-2 px-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  title="Dejar este ordenador listo en la pantalla de PIN para los doctores"
+                >
+                  <i className="ri-tablet-line text-teal-600 text-sm"></i>
+                  {isOpen ? <span>Dejar en Modo Box (PIN)</span> : null}
                 </button>
               </div>
             )}
