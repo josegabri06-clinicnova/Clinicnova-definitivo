@@ -44,7 +44,13 @@ export default function AdminLogin() {
       if (signInError) throw signInError;
 
       if (data.user) {
-        navigate('/admin/dashboard');
+        try {
+          sessionStorage.removeItem('clinicnova_active_profile');
+          sessionStorage.removeItem('clinicnova_doctor_session');
+          localStorage.removeItem('clinicnova_active_profile');
+          localStorage.removeItem('clinicnova_doctor_session');
+        } catch {}
+        navigate('/admin/perfiles');
       }
     } catch (err: any) {
       setError('Credenciales no válidas. Comprueba tu usuario y contraseña.');

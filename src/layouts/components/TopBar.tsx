@@ -51,7 +51,7 @@ export default function TopBar({
   userInicial,
 }: TopBarProps) {
   const navigate = useNavigate();
-  const { activeDoctor, isDoctorMode, exitDoctorMode, enterDoctorWithPin } = useDoctorSession();
+  const { activeProfile, activeDoctor, isDoctorMode, lockProfile, logoutClinic, enterDoctorWithPin } = useDoctorSession();
   const [showDoctorPinModal, setShowDoctorPinModal] = useState(false);
   const [doctorsList, setDoctorsList] = useState<DoctorProfile[]>([]);
   const [selectedDoctorForPin, setSelectedDoctorForPin] = useState<DoctorProfile | null>(null);
@@ -347,9 +347,14 @@ export default function TopBar({
     }
   };
 
+  const handleLockTerminal = () => {
+    lockProfile();
+    navigate('/admin/perfiles');
+  };
+
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut();
+      await logoutClinic();
       navigate('/admin/login');
     } catch (error) {
       console.error('Error during logout:', error);
@@ -413,8 +418,8 @@ export default function TopBar({
             </div>
             <button
               onClick={() => {
-                exitDoctorMode();
-                navigate('/doctor');
+                lockProfile();
+                navigate('/admin/perfiles');
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all cursor-pointer shadow-2xs"
               title="Bloquear pantalla del ordenador y salir al Kiosco de doctores"
@@ -573,6 +578,16 @@ export default function TopBar({
           )}
         </div>
 
+        {/* Botón Rápido Cambiar Perfil / Bloquear Terminal */}
+        <button
+          onClick={handleLockTerminal}
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+          title="Bloquear terminal y cambiar de perfil con PIN"
+        >
+          <i className="ri-lock-password-line text-sm text-teal-600"></i>
+          <span>Cambiar Perfil</span>
+        </button>
+
         {/* Menú de usuario */}
         <div className="relative">
           <button
@@ -595,8 +610,16 @@ export default function TopBar({
                 className="fixed inset-0 z-10"
                 onClick={() => setShowUserMenu(false)}
               ></div>
-              <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg border border-gray-200 py-2 z-20"
+              <div className="absolute right-0 mt-2 w-60 bg-white rounded-lg border border-gray-200 py-2 z-20"
                 style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.08)' }}>
+                <button
+                  onClick={() => { handleLockTerminal(); setShowUserMenu(false); }}
+                  className="w-full px-4 py-2.5 text-left text-sm text-teal-700 bg-teal-50/50 hover:bg-teal-100/70 flex items-center gap-3 cursor-pointer font-semibold"
+                >
+                  <i className="ri-lock-password-line text-base text-teal-600"></i>
+                  Bloquear / Cambiar Perfil
+                </button>
+                <div className="border-t border-gray-100 my-1"></div>
                 <button
                   onClick={() => { navigate('/admin/configuracion'); setShowUserMenu(false); }}
                   className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-3 cursor-pointer"
@@ -626,7 +649,7 @@ export default function TopBar({
                   className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3 cursor-pointer"
                 >
                   <i className="ri-logout-box-line"></i>
-                  Cerrar sesión
+                  Cerrar sesión de la clínica
                 </button>
               </div>
             </>

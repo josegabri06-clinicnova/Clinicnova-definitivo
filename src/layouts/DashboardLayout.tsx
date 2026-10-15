@@ -12,7 +12,7 @@ function DashboardLayoutContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const { user } = useCurrentUser() ?? {};
-  const { activeDoctor, isDoctorMode, exitDoctorMode } = useDoctorSession();
+  const { activeProfile, activeDoctor, isDoctorMode, lockProfile } = useDoctorSession();
 
   // Detectar tamaño de pantalla y ajustar sidebar
   useEffect(() => {
@@ -31,16 +31,16 @@ function DashboardLayoutContent() {
 
   // Auto-bloqueo por inactividad a los 3 minutos en ordenador compartido
   useEffect(() => {
-    if (!isDoctorMode) return;
+    if (!activeProfile && !isDoctorMode) return;
 
     let timer: NodeJS.Timeout;
 
     const resetTimer = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        console.log('[ClinicNova] Inactividad de 3 minutos detectada: Bloqueando pantalla del box...');
-        exitDoctorMode();
-        window.location.href = '/doctor';
+        console.log('[ClinicNova] Inactividad de 3 minutos detectada: Bloqueando pantalla del terminal...');
+        lockProfile();
+        window.location.href = '/admin/perfiles';
       }, 3 * 60 * 1000); // 3 minutos
     };
 
@@ -52,12 +52,18 @@ function DashboardLayoutContent() {
       clearTimeout(timer);
       activityEvents.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
-  }, [isDoctorMode, exitDoctorMode]);
+  }, [activeProfile, isDoctorMode, lockProfile]);
 
-  const userName = isDoctorMode ? (activeDoctor?.displayName || activeDoctor?.nombre || 'Doctor') : (user?.nombre ?? 'Usuario');
-  const userEmail = isDoctorMode ? (activeDoctor?.especialidad || 'Especialista') : (user?.email ?? '');
-  const userInicial = isDoctorMode ? (activeDoctor?.nombre?.charAt(0) || 'D') : (user?.inicial ?? '');
-  const userRol = isDoctorMode ? 'Doctor (PIN)' : (user?.rol ?? '');
+  const userName = isDoctorMode
+    ? (activeDoctor?.displayName || activeDoctor?.nombre || 'Doctor')
+    : (activeProfile?.displayName || user?.nombre || 'Director');
+  const userEmail = isDoctorMode
+    ? (activeDoctor?.especialidad || 'Especialista')
+    : (user?.email ?? '');
+  const userInicial = isDoctorMode
+    ? (activeDoctor?.nombre?.charAt(0) || 'D')
+    : (userName.charAt(0) || 'A');
+  const userRol = isDoctorMode ? 'Doctor (PIN)' : 'Director General (PIN)';
 
   const handleSidebarToggle = () => {
     setSidebarOpen(!sidebarOpen);
@@ -110,14 +116,14 @@ function DashboardLayoutContent() {
             </div>
             <button
               onClick={() => {
-                exitDoctorMode();
-                window.location.href = '/doctor';
+                lockProfile();
+                window.location.href = '/admin/perfiles';
               }}
               className="bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-900 border border-rose-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 flex-shrink-0"
-              title="Bloquear pantalla y volver al selector de doctores"
+              title="Bloquear pantalla y volver al selector de perfiles"
             >
               <i className="ri-lock-line"></i>
-              <span>Bloquear / Cambiar Doctor</span>
+              <span>Bloquear / Cambiar Perfil</span>
             </button>
           </div>
         )}

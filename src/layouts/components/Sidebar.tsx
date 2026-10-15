@@ -84,7 +84,7 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
 
   const handleLockDoctorMode = () => {
     exitDoctorMode();
-    navigate('/doctor');
+    navigate('/admin/perfiles');
   };
 
   return (
@@ -195,12 +195,15 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
               <div className="p-3 mx-2 mt-4 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => navigate('/doctor')}
+                  onClick={() => {
+                    exitDoctorMode();
+                    navigate('/admin/perfiles');
+                  }}
                   className="w-full py-2 px-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                  title="Dejar este ordenador listo en la pantalla de PIN para los doctores"
+                  title="Bloquear pantalla y volver a la selección de perfiles con PIN"
                 >
-                  <i className="ri-tablet-line text-teal-600 text-sm"></i>
-                  {isOpen ? <span>Dejar en Modo Box (PIN)</span> : null}
+                  <i className="ri-lock-password-line text-teal-600 text-sm"></i>
+                  {isOpen ? <span>Cambiar Perfil (PIN)</span> : null}
                 </button>
               </div>
             )}

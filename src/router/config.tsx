@@ -86,6 +86,7 @@ const Clinicas = React.lazy(() => import("../views/admin/clinicas/page"));
 const NuevaClinica = React.lazy(() => import("../views/admin/clinicas/nueva/page"));
 const Perfil = React.lazy(() => import("../views/admin/perfil/page"));
 const DoctorKiosk = React.lazy(() => import("../views/doctor/kiosk/page"));
+const PerfilesSelector = React.lazy(() => import("../views/admin/perfiles/page"));
 
 const LazyFallback = () => <SplashLoader />;
 
@@ -163,12 +164,13 @@ const routes: RouteObject[] = [
   { path: "/blog-automatizacion-clinicas-murcia", element: (<Suspense fallback={<LazyFallback />}><BlogMurciaPage /></Suspense>) },
   { path: "/blog-automatizacion-clinicas-valladolid", element: (<Suspense fallback={<LazyFallback />}><BlogValladolidPage /></Suspense>) },
 
-  // Doctor Kiosk / Tablet PIN Login
-  { path: "/doctor", element: (<Suspense fallback={<LazyFallback />}><DoctorKiosk /></Suspense>) },
-  { path: "/doctor/login", element: (<Suspense fallback={<LazyFallback />}><DoctorKiosk /></Suspense>) },
+  // Doctor & Terminal Kiosk aliases
+  { path: "/doctor", element: <Navigate to="/admin/perfiles" replace /> },
+  { path: "/doctor/login", element: <Navigate to="/admin/perfiles" replace /> },
 
   // Admin routes
   { path: "/admin/login", element: (<Suspense fallback={<LazyFallback />}><AdminLogin /></Suspense>) },
+  { path: "/admin/perfiles", element: (<Suspense fallback={<LazyFallback />}><ProtectedRoute><PerfilesSelector /></ProtectedRoute></Suspense>) },
   { path: "/admin/nueva-contrasena", element: (<Suspense fallback={<LazyFallback />}><NuevaContrasena /></Suspense>) },
   { path: "/admin", element: <Navigate to="/admin/dashboard" replace /> },
   { path: "/admin", element: <AdminRoutes />, children: [
