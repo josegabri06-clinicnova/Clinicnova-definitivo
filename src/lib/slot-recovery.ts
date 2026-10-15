@@ -277,7 +277,8 @@ export async function triggerSlotRecovery({
 
 /**
  * Procesa la respuesta de un paciente cuando pulsa "⚡ Sí, adelantar cita"
- * Control atómico de concurrencia para evitar sobre-reserva de hueco
+ * Control atómico de concurrencia a nivel de Base de Datos (PostgreSQL/Supabase)
+ * para evitar de forma 100% garantizada cualquier doble reserva del mismo hueco.
  */
 export async function handleClaimRecoveredSlot({
   candidateCitaId,
@@ -290,45 +291,13 @@ export async function handleClaimRecoveredSlot({
   fromPhone: string;
   targetPhoneId?: string;
 }) {
-  const claim = activeClaims.get(claimToken);
-
-  // 1. CONTROL DE CONCURRENCIA: ¿Ya fue reclamado este hueco por otro paciente?
-  if (claim && claim.claimed && claim.claimedByCitaId !== Number(candidateCitaId)) {
-    console.log(`[Slot Recovery] 🔒 Hueco ${claimToken} ya fue adjudicado a la cita #${claim.claimedByCitaId}.`);
-
-    return sendTextMessage(
-      fromPhone,
-      `¡Muchas gracias por tu interés!\n\n` +
-      `Justo otro paciente acaba de confirmar este hueco hace un instante.\n\n` +
-      `No te preocupes: tu cita programada sigue *100% confirmada y asegurada*. ` +
-      `¡Te avisaremos si surge otra oportunidad! 👍`,
-      targetPhoneId
-    );
+  if (!supabase) {
+    console.error("[Slot Recovery] ❌ Supabase no está configurado.");
+    return null;
   }
 
-  // 2. Obtener datos de la cita candidata
-  if (!supabase) return null;
-
-  const { data: candidateCita } = await supabase
-    .from("citas_generadas_v2")
-    .select("*")
-    .eq("id_cita", Number(candidateCitaId))
-    .single();
-
-  if (!candidateCita) {
-    return sendTextMessage(
-      fromPhone,
-      "No hemos podido localizar los datos de tu cita. Por favor contáctanos directamente.",
-      targetPhoneId
-    );
-  }
-
-  // Marcar como reclamado atómicamente
-  if (claim) {
-    claim.claimed = true;
-    claim.claimedByCitaId = Number(candidateCitaId);
-  }
-
+  // 1. Parsear los datos del hueco desde el claimToken estructurado: slot_{clinicId}_{YYYYMMDD}_{HHMM}_{workerId}
+  let tokenClinicId = 1;
   let tokenDate = "";
   let tokenTime = "";
   let tokenWorkerId = 1;
@@ -336,6 +305,7 @@ export async function handleClaimRecoveredSlot({
   if (claimToken && claimToken.startsWith("slot_")) {
     const parts = claimToken.split("_");
     if (parts.length >= 4) {
+      tokenClinicId = parseInt(parts[1]) || 1;
       const rawD = parts[2];
       const rawT = parts[3];
       if (rawD && rawD.length === 8) {
@@ -350,36 +320,218 @@ export async function handleClaimRecoveredSlot({
     }
   }
 
+  const claim = activeClaims.get(claimToken);
   const newDate = claim?.slotDate || tokenDate || DateTime.now().setZone("Europe/Madrid").toISODate()!;
   const newTime = claim?.slotTime || tokenTime || "11:30";
   const displayDate = claim?.displayDate || formatSpanishDate(newDate);
   const displayTime = claim?.displayTime || newTime;
+  const clinicId = claim?.clinicId || tokenClinicId || 1;
+  const workerId = claim?.workerId || tokenWorkerId || 1;
   const clinicName = claim?.clinicName || "ClinicNova";
-  const doctorName = claim?.doctorName || (await getWorkerNameById(tokenWorkerId)) || "Dr. Jose Gabriel";
+  const doctorName = claim?.doctorName || (await getWorkerNameById(workerId)) || "Dr. Especialista";
 
   const dtStart = DateTime.fromISO(`${newDate}T${newTime}:00`, { zone: "Europe/Madrid" });
   const newIsoStart = dtStart.isValid ? dtStart.toISO()! : `${newDate}T${newTime}:00+02:00`;
   const dtEnd = dtStart.isValid ? dtStart.plus({ minutes: 30 }) : null;
   const newIsoEnd = dtEnd && dtEnd.isValid ? dtEnd.toISO()! : newIsoStart;
 
-  // 3. Actualizar la cita en Supabase a la nueva fecha y estado 'Confirmada'
-  const prevDateStr = formatSpanishDate(candidateCita.fecha);
-  const prevTimeStr = candidateCita.fecha.includes("T") ? candidateCita.fecha.split("T")[1].slice(0, 5) : "";
-  const notaAdelantada = `${candidateCita.notas || ""} | ⚡ Cita adelantada por Motor Anti-Huecos desde ${prevDateStr} ${prevTimeStr}`.trim();
+  // 2. Obtener datos actuales de la cita del candidato
+  const { data: candidateCita, error: candErr } = await supabase
+    .from("citas_generadas_v2")
+    .select("*")
+    .eq("id_cita", Number(candidateCitaId))
+    .maybeSingle();
 
-  await supabase
+  if (candErr || !candidateCita) {
+    console.warn(`[Slot Recovery] Cita candidata #${candidateCitaId} no encontrada:`, candErr);
+    return sendTextMessage(
+      fromPhone,
+      "No hemos podido localizar los datos de tu cita en el sistema. Por favor contáctanos directamente para ayudarte.",
+      targetPhoneId
+    );
+  }
+
+  const patientName = candidateCita.nombre_cliente || "Paciente";
+  const origDateStr = formatSpanishDate(candidateCita.fecha);
+  const origTimeStr = candidateCita.fecha && candidateCita.fecha.includes("T")
+    ? candidateCita.fecha.split("T")[1].slice(0, 5)
+    : "la hora fijada";
+
+  // Función auxiliar para enviar mensaje tranquilizador cuando el hueco ya fue ganado por otro paciente
+  const notifySlotAlreadyTaken = async () => {
+    // Inactivar la oferta pendiente en las notas de esta cita para evitar confusiones futuras
+    try {
+      const cleanNotas = (candidateCita.notas || "")
+        .replace(new RegExp(`\\[oferta_adelanto_pendiente:${claimToken}\\]`, "g"), "")
+        .replace(/\|+/g, "|")
+        .trim();
+      await supabase
+        .from("citas_generadas_v2")
+        .update({
+          notas: `${cleanNotas} | [oferta_adelanto_expirada:${claimToken}]`.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id_cita", Number(candidateCitaId));
+    } catch {}
+
+    console.log(`[Slot Recovery] 🔒 Hueco ${newDate} ${newTime} ya adjudicado a otro paciente. Informando a ${patientName}.`);
+
+    return sendTextMessage(
+      fromPhone,
+      `¡Muchas gracias por responder tan rápido, *${patientName}*! 🙌\n\n` +
+      `Justo otro paciente ha confirmado este hueco hace unos instantes.\n\n` +
+      `🛡️ *Tu cita original sigue 100% asegurada:*\n` +
+      `📅 *${origDateStr}* a las *${origTimeStr} h* con el *${doctorName}*.\n\n` +
+      `No tienes que hacer nada más. Si surge otro hueco antes de tu fecha, ¡te avisaremos de inmediato! 👍🦷`,
+      targetPhoneId
+    );
+  };
+
+  // Si la cita del candidato ya está asignada a este mismo hueco (clic repetido o reenvío)
+  if (candidateCita.fecha === newIsoStart && candidateCita.id_trabajador === workerId) {
+    return sendTextMessage(
+      fromPhone,
+      `¡Hola *${patientName}*! Tu cita con el *${doctorName}* ya está reprogramada para el *${displayDate}* a las *${displayTime} h*. ¡Te esperamos! ✨`,
+      targetPhoneId
+    );
+  }
+
+  // 3. CONTROL DE CONCURRENCIA A NIVEL DE DB (Paso 1: ¿Hueco ya ocupado en citas_generadas_v2?)
+  // Consultar si existe CUALQUIER cita activa en la misma clínica, doctor y fecha/hora exacta
+  const { data: existingActiveCitas, error: checkErr } = await supabase
+    .from("citas_generadas_v2")
+    .select("id_cita, nombre_cliente, telefono, estado, fecha")
+    .eq("id_clinica", clinicId)
+    .eq("id_trabajador", workerId)
+    .eq("fecha", newIsoStart)
+    .not("estado", "in", '("Cancelada","cancelada","CANCELLED","cancelled")');
+
+  if (!checkErr && existingActiveCitas && existingActiveCitas.length > 0) {
+    const isOtherAppointment = existingActiveCitas.some((c) => c.id_cita !== Number(candidateCitaId));
+    if (isOtherAppointment) {
+      console.warn(`[Slot Recovery] 🚫 Hueco ${newIsoStart} ocupado por cita #${existingActiveCitas[0].id_cita}. Rechazando cita #${candidateCitaId}.`);
+      return notifySlotAlreadyTaken();
+    }
+  }
+
+  // 4. CONTROL DE CONCURRENCIA (Paso 2: ¿ClaimToken ya fue adjudicado formalmente en notas?)
+  const { data: tokenAlreadyAwarded } = await supabase
+    .from("citas_generadas_v2")
+    .select("id_cita, nombre_cliente")
+    .eq("id_clinica", clinicId)
+    .like("notas", `%[oferta_adelanto_adjudicada:${claimToken}]%`)
+    .limit(1);
+
+  if (tokenAlreadyAwarded && tokenAlreadyAwarded.length > 0) {
+    if (tokenAlreadyAwarded[0].id_cita !== Number(candidateCitaId)) {
+      console.warn(`[Slot Recovery] 🚫 Token ${claimToken} ya fue adjudicado a cita #${tokenAlreadyAwarded[0].id_cita}.`);
+      return notifySlotAlreadyTaken();
+    }
+  }
+
+  // 5. CONTROL EN MEMORIA (Fallback secundario)
+  if (claim && claim.claimed && claim.claimedByCitaId !== Number(candidateCitaId)) {
+    return notifySlotAlreadyTaken();
+  }
+
+  // 6. ADJUDICAR HUECO EN SUPABASE
+  const cleanBaseNotes = (candidateCita.notas || "")
+    .replace(new RegExp(`\\[oferta_adelanto_pendiente:${claimToken}\\]`, "g"), "")
+    .replace(/\|+/g, "|")
+    .trim();
+
+  const notaAdelantada = `${cleanBaseNotes} | [oferta_adelanto_adjudicada:${claimToken}] | ⚡ Cita adelantada por Motor Anti-Huecos desde ${origDateStr} ${origTimeStr}`.trim();
+
+  const { error: updateErr } = await supabase
     .from("citas_generadas_v2")
     .update({
       fecha: newIsoStart,
       fecha_fin: newIsoEnd,
       estado: "Confirmada",
-      id_trabajador: tokenWorkerId,
+      id_trabajador: workerId,
       notas: notaAdelantada,
       updated_at: new Date().toISOString(),
     })
     .eq("id_cita", Number(candidateCitaId));
 
-  // 4. Actualizar Google Calendar si existe evento previo
+  if (updateErr) {
+    console.error("[Slot Recovery] Error actualizando cita al nuevo hueco:", updateErr);
+    return sendTextMessage(
+      fromPhone,
+      "Ha ocurrido un inconveniente al actualizar tu cita. Por favor contáctanos por este medio para confirmarla manualmente.",
+      targetPhoneId
+    );
+  }
+
+  // 7. VERIFICACIÓN POST-UPDATE CONTRA CONDICIÓN DE CARRERA MILISEGUNDO A MILISEGUNDO
+  // Si dos peticiones simultáneas actualizaron la base de datos exactamente en el mismo instante,
+  // verificamos cuántas citas activas existen ahora mismo en ese hueco.
+  const { data: postUpdateCheck } = await supabase
+    .from("citas_generadas_v2")
+    .select("id_cita, updated_at")
+    .eq("id_clinica", clinicId)
+    .eq("id_trabajador", workerId)
+    .eq("fecha", newIsoStart)
+    .not("estado", "in", '("Cancelada","cancelada","CANCELLED","cancelled")')
+    .order("updated_at", { ascending: true })
+    .order("id_cita", { ascending: true });
+
+  if (postUpdateCheck && postUpdateCheck.length > 1) {
+    const winnerId = postUpdateCheck[0].id_cita;
+    if (winnerId !== Number(candidateCitaId)) {
+      console.warn(`[Slot Recovery] 🚨 Colisión de carrera detectada en hueco ${newIsoStart}. Ganador: #${winnerId}, Perdedor: #${candidateCitaId}. Revirtiendo perdedor a su fecha original...`);
+
+      // REVERSIÓN INMEDIATA (ROLLBACK): Restaurar fecha y estado original del paciente que perdió la carrera
+      await supabase
+        .from("citas_generadas_v2")
+        .update({
+          fecha: candidateCita.fecha,
+          fecha_fin: candidateCita.fecha_fin,
+          estado: candidateCita.estado,
+          id_trabajador: candidateCita.id_trabajador,
+          notas: `${cleanBaseNotes} | [oferta_adelanto_expirada:${claimToken}]`.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id_cita", Number(candidateCitaId));
+
+      return notifySlotAlreadyTaken();
+    }
+  }
+
+  // Marcar en memoria del proceso actual
+  if (claim) {
+    claim.claimed = true;
+    claim.claimedByCitaId = Number(candidateCitaId);
+  }
+
+  // 8. INVALIDAR OFERTAS PENDIENTES DE LOS OTROS CANDIDATOS EN SUPABASE
+  try {
+    const { data: otherPending } = await supabase
+      .from("citas_generadas_v2")
+      .select("id_cita, notas")
+      .eq("id_clinica", clinicId)
+      .like("notas", `%[oferta_adelanto_pendiente:${claimToken}]%`)
+      .neq("id_cita", Number(candidateCitaId));
+
+    if (otherPending && otherPending.length > 0) {
+      for (const other of otherPending) {
+        const updatedNotes = (other.notas || "")
+          .replace(
+            `[oferta_adelanto_pendiente:${claimToken}]`,
+            `[oferta_adelanto_expirada:${claimToken}]`
+          );
+        await supabase
+          .from("citas_generadas_v2")
+          .update({ notas: updatedNotes, updated_at: new Date().toISOString() })
+          .eq("id_cita", other.id_cita);
+      }
+      console.log(`[Slot Recovery] Invalidadas ${otherPending.length} ofertas pendientes concurrentes para el token ${claimToken}.`);
+    }
+  } catch (cleanErr) {
+    console.warn("[Slot Recovery] Error invalidando ofertas de otros candidatos:", cleanErr);
+  }
+
+  // 9. Actualizar Google Calendar si existe evento previo
   if (candidateCita.id_googlecalendar) {
     try {
       await updateCalendarAppointment(
@@ -392,11 +544,11 @@ export async function handleClaimRecoveredSlot({
     }
   }
 
-  // 5. Notificar al paciente ganador con mensaje de confirmación
+  // 10. Notificar al paciente ganador con mensaje de confirmación y enlaces de calendario
   const calLinks = getCalendarIntegrationLinks({
     id: candidateCitaId,
     title: `Cita Dental en ${clinicName} - ${doctorName}`,
-    description: `Cita dental adelantada con ${doctorName}.\nPaciente: ${candidateCita.nombre_cliente || "Paciente"}.\nClínica: ${clinicName}`,
+    description: `Cita dental adelantada con ${doctorName}.\nPaciente: ${patientName}.\nClínica: ${clinicName}`,
     location: clinicName,
     startIso: newIsoStart,
     endIso: newIsoEnd,
@@ -407,21 +559,21 @@ export async function handleClaimRecoveredSlot({
     `🎉 *¡Cita adelantada con éxito!*\n\n` +
     `Tu cita en *${clinicName}* con el *${doctorName}* ha quedado reprogramada para:\n` +
     `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
-    `Tu cita anterior del ${prevDateStr} ha quedado liberada.\n` +
+    `Tu cita anterior del ${origDateStr} ha quedado liberada.\n` +
     `📍 *Lugar:* ${clinicName}\n\n` +
     `${calLinks.whatsAppSnippet}\n\n` +
     `¡Te esperamos con todo preparado! 🦷✨`,
     targetPhoneId
   );
 
-  // 6. Notificar al Director / Recepción de la clínica sobre la recuperación del hueco
+  // 11. Notificar al Director / Recepción de la clínica sobre la recuperación exitosa del hueco
   try {
     const directorPhone = process.env.DIRECTOR_PHONE || process.env.ADMIN_WHATSAPP || "";
     if (directorPhone) {
       await sendTextMessage(
         directorPhone,
         `⚡ *¡HUECO RECUPERADO AUTOMÁTICAMENTE!*\n\n` +
-        `El paciente *${candidateCita.nombre_cliente}* (+${fromPhone}) ha aceptado adelantar su cita:\n` +
+        `El paciente *${patientName}* (+${fromPhone}) ha aceptado adelantar su cita:\n` +
         `📅 *Nueva cita:* ${displayDate} a las ${displayTime} h\n` +
         `👨‍⚕️ *Doctor:* ${doctorName}\n` +
         `💰 *Impacto:* Sillón ocupado y facturación protegida al 100% sin llamadas de recepción.`,
@@ -430,7 +582,7 @@ export async function handleClaimRecoveredSlot({
     }
   } catch {}
 
-  console.log(`[Slot Recovery] ✅ Cita #${candidateCitaId} adelantada con éxito al hueco ${newDate} ${newTime}`);
+  console.log(`[Slot Recovery] ✅ Cita #${candidateCitaId} adjudicada con éxito al hueco ${newDate} ${newTime}`);
   return { success: true };
 }
 

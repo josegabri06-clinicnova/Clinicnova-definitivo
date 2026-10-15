@@ -143,37 +143,29 @@ export async function processIncomingMessage({
         candidateCitaId = String(pendingCitas[0].id_cita);
         const match = pendingCitas[0].notas?.match(/\[oferta_adelanto_pendiente:(.*?)\]/);
         if (match) claimToken = match[1];
-      }
-
-      // 2. Si no tiene el tag explícito en notas, buscar la cita activa más próxima del paciente
-      if (!candidateCitaId) {
-        const { data: userCitas } = await supabase
+      } else {
+        // 2. Comprobar si tenía una oferta que acaba de expirar/ser ganada por otro paciente
+        const { data: expiredCitas } = await supabase
           .from("citas_generadas_v2")
-          .select("id_cita, fecha")
+          .select("id_cita, fecha, notas, nombre_cliente")
           .or(`telefono.eq.${normFrom},telefono.eq.${shortFrom},telefono.eq.${fullWithPlus}`)
           .in("estado", ["Confirmada", "confirmada", "Pendiente", "pendiente"])
+          .like("notas", "%[oferta_adelanto_expirada:%")
           .order("id_cita", { ascending: false })
           .limit(1);
 
-        if (userCitas && userCitas.length > 0) {
-          candidateCitaId = String(userCitas[0].id_cita);
-        }
-      }
-
-      // 3. Si no tiene claimToken, reconstruirlo a partir del hueco cancelado más reciente
-      if (!claimToken) {
-        const { data: recentCancelled } = await supabase
-          .from("citas_generadas_v2")
-          .select("id_cita, fecha, id_trabajador, id_clinica")
-          .in("estado", ["Cancelada", "cancelada", "CANCELLED", "cancelled"])
-          .order("id_cita", { ascending: false })
-          .limit(1);
-
-        if (recentCancelled && recentCancelled.length > 0) {
-          const cSlot = recentCancelled[0];
-          const cDate = (cSlot.fecha || "").split("T")[0];
-          const cTime = (cSlot.fecha || "").includes("T") ? cSlot.fecha.split("T")[1].slice(0, 5) : "11:30";
-          claimToken = `slot_${cSlot.id_clinica || 1}_${cDate.replace(/-/g, "")}_${cTime.replace(/:/g, "")}_${cSlot.id_trabajador || 1}`;
+        if (expiredCitas && expiredCitas.length > 0) {
+          const expC = expiredCitas[0];
+          const expDate = (expC.fecha || "").split("T")[0];
+          const expTime = (expC.fecha || "").includes("T") ? expC.fecha.split("T")[1].slice(0, 5) : "";
+          return sendTextMessage(
+            from,
+            `¡Hola *${expC.nombre_cliente || "Paciente"}*! 👋\n\n` +
+            `Este hueco libre ya fue adjudicado al primer paciente que confirmó hace unos instantes.\n\n` +
+            `🛡️ *Tu cita programada para el ${expDate}${expTime ? ` a las ${expTime} h` : ""} sigue 100% confirmada y asegurada*.\n\n` +
+            `¡Te avisaremos de inmediato si surge otra oportunidad de adelanto! 👍🦷`,
+            targetPhoneId
+          );
         }
       }
     }
@@ -186,10 +178,10 @@ export async function processIncomingMessage({
         targetPhoneId,
       });
     } else {
-      console.warn(`[Bot Engine] isSlotAccept activo pero cita no localizada para ${from}. candidateCitaId: ${candidateCitaId}, claimToken: ${claimToken}`);
+      console.warn(`[Bot Engine] isSlotAccept activo pero cita o token no localizado para ${from}.`);
       return sendTextMessage(
         from,
-        "Hemos recibido tu interés en adelantar tu cita. Estamos procesándolo con el equipo de recepción y te confirmaremos en unos instantes. ¡Muchas gracias!",
+        "Hemos recibido tu interés en adelantar tu cita. En este momento no hay un hueco disponible asignado a tu perfil. Tu cita programada se mantiene sin ningún cambio. ¡Muchas gracias!",
         targetPhoneId
       );
     }

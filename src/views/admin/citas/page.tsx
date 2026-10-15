@@ -34,7 +34,12 @@ export default function CitasPage() {
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [currentView, setCurrentView] = useState<ViewType>('calendar');
+  const [currentView, setCurrentView] = useState<ViewType>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return 'list';
+    }
+    return 'calendar';
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -566,7 +571,7 @@ export default function CitasPage() {
       )}
 
       {/* Stats Grid - Tarjetas de Estado Interactivas con Semáforo de No-Show */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 md:gap-4">
         {estadosCita.map((estado) => {
           const isSelected = filterStatus.toLowerCase() === estado.value.toLowerCase();
           const count = getStatusCount(estado.value);
@@ -595,7 +600,7 @@ export default function CitasPage() {
               onClick={() => {
                 setFilterStatus(isSelected ? 'all' : estado.value);
               }}
-              className={`text-left rounded-xl border p-3 md:p-4 transition-all duration-200 cursor-pointer relative group ${
+              className={`text-left rounded-xl border p-2.5 sm:p-3 md:p-4 transition-all duration-200 cursor-pointer relative group ${
                 isSelected
                   ? 'bg-sky-50/70 border-sky-500 ring-2 ring-sky-500 shadow-md transform -translate-y-0.5'
                   : 'bg-white border-gray-200 hover:border-sky-300 hover:shadow-sm hover:bg-gray-50/60'
@@ -804,28 +809,30 @@ export default function CitasPage() {
         {/* Controls - Stacked on mobile */}
         <div className="flex flex-col gap-3 md:gap-4 mb-4 md:mb-6">
           {/* View Toggle Buttons */}
-          <div className="flex gap-2">
+          <div className="flex bg-gray-100/90 p-1 rounded-xl w-full sm:w-auto shadow-inner border border-gray-200/60">
             <button
-              onClick={() => setCurrentView('calendar')}
-              className={`flex-1 md:flex-none min-h-[44px] px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap ${
-                currentView === 'calendar'
-                  ? 'bg-sky-500 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              type="button"
+              onClick={() => setCurrentView('list')}
+              className={`flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                currentView === 'list'
+                  ? 'bg-white text-gray-900 shadow-sm border border-gray-200/70 font-extrabold'
+                  : 'text-gray-600 hover:text-gray-900 font-semibold'
               }`}
             >
-              <i className="ri-calendar-line mr-2"></i>
-              Calendario
+              <i className={`ri-list-check text-base ${currentView === 'list' ? 'text-sky-600' : 'text-gray-400'}`}></i>
+              <span>Agenda de Citas</span>
             </button>
             <button
-              onClick={() => setCurrentView('list')}
-              className={`flex-1 md:flex-none min-h-[44px] px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap ${
-                currentView === 'list'
-                  ? 'bg-sky-500 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              type="button"
+              onClick={() => setCurrentView('calendar')}
+              className={`flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                currentView === 'calendar'
+                  ? 'bg-white text-gray-900 shadow-sm border border-gray-200/70 font-extrabold'
+                  : 'text-gray-600 hover:text-gray-900 font-semibold'
               }`}
             >
-              <i className="ri-list-check mr-2"></i>
-              Lista
+              <i className={`ri-calendar-line text-base ${currentView === 'calendar' ? 'text-sky-600' : 'text-gray-400'}`}></i>
+              <span>Calendario Mensual</span>
             </button>
           </div>
 
