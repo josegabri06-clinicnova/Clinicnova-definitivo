@@ -31,18 +31,7 @@ interface ClinicState {
 }
 
 export default function Configuracion() {
-  const [activeTab, setActiveTab] = useState<'clinic' | 'team' | 'billing' | 'fianzas' | 'reviews' | 'account' | 'preferences'>('clinic');
-
-  // Estados de Fianzas & Pasarela Stripe
-  const [fianzaSettings, setFianzaSettings] = useState({
-    stripeEnabled: true,
-    stripePublishableKey: 'pk_live_51Pxxxxxxxxxxxxxxxxxxxxxx',
-    primeraVisitaEnabled: true,
-    primeraVisitaAmount: 30,
-    cirugiasEnabled: true,
-    cirugiasAmount: 100,
-    policyDays: 24,
-  });
+  const [activeTab, setActiveTab] = useState<'clinic' | 'team' | 'billing' | 'reviews' | 'account' | 'preferences'>('clinic');
 
   // Estados de Google Reviews Booster
   const [reviewSettings, setReviewSettings] = useState({
@@ -515,17 +504,7 @@ export default function Configuracion() {
                 PRO
               </span>
             </button>
-            <button
-              onClick={() => setActiveTab('fianzas')}
-              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'fianzas'
-                  ? 'bg-white text-amber-700 shadow-xs border border-gray-200/80 font-bold'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
-              }`}
-            >
-              <i className="ri-secure-payment-line text-amber-600 text-sm"></i>
-              <span>Fianzas Stripe</span>
-            </button>
+
             <button
               onClick={() => setActiveTab('reviews')}
               className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
@@ -1039,7 +1018,7 @@ export default function Configuracion() {
                           <i className="ri-check-line text-emerald-600"></i> <strong>WhatsApp Cloud Ilimitado</strong>
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> 💳 Módulo de Fianzas Stripe Integrado
+                          <i className="ri-check-line text-emerald-600"></i> Integración CRM y Multi-Sede Avanzada
                         </li>
                         <li className="flex items-center gap-2">
                           <i className="ri-check-line text-emerald-600"></i> Soporte VIP 24/7 y Onboarding Dedicado
@@ -1087,143 +1066,6 @@ export default function Configuracion() {
                       </div>
                     </div>
                   ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB: FIANZAS & STRIPE */}
-          {activeTab === 'fianzas' && (
-            <div className="space-y-6 animate-in fade-in max-w-4xl">
-              <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-200/80 space-y-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold">
-                    <i className="ri-shield-keyhole-line text-lg"></i>
-                  </div>
-                  <h3 className="text-base font-bold text-amber-950">
-                    Blindaje Financiero Anti-NoShow (Fianzas con Stripe)
-                  </h3>
-                </div>
-                <p className="text-xs text-amber-900 leading-relaxed max-w-2xl">
-                  Las clínicas dentales y médicas pierden entre un 12% y un 18% de sus ingresos por pacientes que no se presentan a primeras visitas o cirugías. Exigir una pequeña fianza (30€ a 100€) enviada por WhatsApp reduce el No-Show a prácticamente el 0%.
-                </p>
-              </div>
-
-              {/* Configuración de Reglas de Fianza */}
-              <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-xs space-y-6">
-                <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  Reglas de Fianza Automatizadas
-                </h4>
-
-                <div className="space-y-4">
-                  {/* Regla 1: Primera Consulta */}
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="text-xs font-bold text-slate-900">
-                        Fianza en Primeras Consultas y Revisiones
-                      </p>
-                      <p className="text-[11px] text-slate-500 max-w-md">
-                        Envía un enlace de pago al agendar cita de primera vez. Si el paciente no paga en 4 horas, el hueco se libera automáticamente.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1 text-xs font-bold">
-                        <input
-                          type="number"
-                          value={fianzaSettings.primeraVisitaAmount}
-                          onChange={(e) =>
-                            setFianzaSettings({
-                              ...fianzaSettings,
-                              primeraVisitaAmount: Number(e.target.value),
-                            })
-                          }
-                          className="w-12 text-center outline-none"
-                        />
-                        <span>€</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={fianzaSettings.primeraVisitaEnabled}
-                        onChange={(e) =>
-                          setFianzaSettings({
-                            ...fianzaSettings,
-                            primeraVisitaEnabled: e.target.checked,
-                          })
-                        }
-                        className="w-5 h-5 text-amber-600 rounded-md cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Regla 2: Cirugías e Implantes */}
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="text-xs font-bold text-slate-900">
-                        Fianza en Tratamientos High-Ticket (Cirugías, Implantes, Ortodoncia)
-                      </p>
-                      <p className="text-[11px] text-slate-500 max-w-md">
-                        Citas que requieren reserva de quirófano o más de 60 minutos de doctor.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1 text-xs font-bold">
-                        <input
-                          type="number"
-                          value={fianzaSettings.cirugiasAmount}
-                          onChange={(e) =>
-                            setFianzaSettings({
-                              ...fianzaSettings,
-                              cirugiasAmount: Number(e.target.value),
-                            })
-                          }
-                          className="w-12 text-center outline-none"
-                        />
-                        <span>€</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={fianzaSettings.cirugiasEnabled}
-                        onChange={(e) =>
-                          setFianzaSettings({
-                            ...fianzaSettings,
-                            cirugiasEnabled: e.target.checked,
-                          })
-                        }
-                        className="w-5 h-5 text-amber-600 rounded-md cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Vista Previa de la Plantilla WhatsApp de Fianza */}
-                <div className="p-4 rounded-2xl bg-[#EFEAE2] border border-slate-300 space-y-2">
-                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
-                    <i className="ri-whatsapp-fill text-emerald-600"></i> Mensaje que recibirá el paciente por WhatsApp:
-                  </span>
-                  <div className="bg-white rounded-2xl p-3.5 shadow-xs text-xs max-w-md space-y-1.5 border border-slate-200">
-                    <p className="font-medium text-slate-800">
-                      ¡Hola Carlos! 👋 Para formalizar y asegurar tu cita de Primera Consulta en Clínica ClinicNova, puedes abonar la fianza de <strong>30 €</strong> a través de nuestra pasarela de pago seguro:
-                    </p>
-                    <p className="text-indigo-600 font-bold underline">
-                      👉 https://clinic-nova.com/pagar?cita=104
-                    </p>
-                    <p className="text-[10px] text-slate-400 italic">
-                      *(Este importe se descontará íntegramente del coste de tu tratamiento al acudir a la clínica).*
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-4 border-t border-slate-200">
-                  <button
-                    onClick={() => {
-                      setShowSuccessMessage(true);
-                      setSuccessMessageText('Configuración de fianzas Stripe guardada');
-                      setTimeout(() => setShowSuccessMessage(false), 3000);
-                    }}
-                    className="px-6 py-2.5 bg-amber-600 text-white font-bold text-xs rounded-xl hover:bg-amber-700 transition-colors shadow-sm cursor-pointer"
-                  >
-                    Guardar Configuración de Fianzas
-                  </button>
                 </div>
               </div>
             </div>

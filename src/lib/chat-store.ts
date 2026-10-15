@@ -29,33 +29,9 @@ export interface ChatConversation {
   } | null;
 }
 
-// Memoria compartida serverless en caso de que la tabla aún no exista en Supabase
-const memoryMessages: ChatMessage[] = [
-  {
-    id: "demo-msg-1",
-    phone: "34611223344",
-    sender: "patient",
-    text: "Hola, ¿tenéis hueco para una limpieza o revisión esta semana?",
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-  {
-    id: "demo-msg-2",
-    phone: "34611223344",
-    sender: "bot",
-    text: "¡Hola! 👋 Claro que sí. Tenemos disponibilidad este jueves a las 11:30h con el Dr. Jose o el viernes a las 16:00h. ¿Te viene bien alguno de estos horarios?",
-    created_at: new Date(Date.now() - 3600000 * 2 + 60000).toISOString(),
-  },
-  {
-    id: "demo-msg-3",
-    phone: "34611223344",
-    sender: "patient",
-    text: "El viernes a las 16:00h perfecto",
-    created_at: new Date(Date.now() - 3600000 * 1).toISOString(),
-  },
-];
-
 /**
- * Normaliza número de teléfono para indexación consistente
+ * Normaliza número de teléfono para indexación consistente (solo dígitos)
+ * Si empieza por 6 o 7 con 9 dígitos, antepone 34 (España)
  */
 export function normalizeChatPhone(phone: string): string {
   if (!phone) return "";
@@ -67,7 +43,59 @@ export function normalizeChatPhone(phone: string): string {
 }
 
 /**
- * Registra un mensaje en el almacén de chat
+ * Compara dos números de teléfono considerando el prefijo internacional de España (+34)
+ */
+export function arePhonesEqual(p1?: string | null, p2?: string | null): boolean {
+  if (!p1 || !p2) return false;
+  const n1 = normalizeChatPhone(p1);
+  const n2 = normalizeChatPhone(p2);
+  if (n1 && n2 && n1 === n2) return true;
+
+  const d1 = p1.replace(/\D/g, "");
+  const d2 = p2.replace(/\D/g, "");
+  if (d1 === d2) return true;
+  if (d1.length === 9 && `34${d1}` === d2) return true;
+  if (d2.length === 9 && `34${d2}` === d1) return true;
+  return false;
+}
+
+/**
+ * Formato visual limpio del número de teléfono
+ */
+export function formatPhoneDisplay(phone: string): string {
+  const clean = normalizeChatPhone(phone);
+  if (!clean) return "";
+  if (clean.startsWith("34") && clean.length === 11) {
+    const p = clean.slice(2);
+    return `+34 ${p.slice(0, 3)} ${p.slice(3, 5)} ${p.slice(5, 7)} ${p.slice(7, 9)}`;
+  }
+  return `+${clean}`;
+}
+
+/**
+ * Obtiene todas las variantes posibles de un teléfono para matching en Supabase
+ */
+export function getPhoneQueryVariants(phone: string): string[] {
+  const clean = normalizeChatPhone(phone);
+  const variants = new Set<string>();
+  if (!clean) return [];
+
+  variants.add(clean);
+  variants.add(`+${clean}`);
+  if (clean.startsWith("34") && clean.length === 11) {
+    const without34 = clean.slice(2);
+    variants.add(without34);
+    variants.add(`+34${without34}`);
+  } else if (clean.length === 9) {
+    variants.add(`34${clean}`);
+    variants.add(`+34${clean}`);
+  }
+  return Array.from(variants);
+}
+
+/**
+ * Registra un mensaje de chat en Supabase de forma 100% persistente
+ * Guarda en session_data.chat_history de bot_sessions y en whatsapp_conversations
  */
 export async function recordChatMessage({
   phone,
@@ -81,105 +109,191 @@ export async function recordChatMessage({
   metadata?: any;
 }): Promise<ChatMessage> {
   const cleanPhone = normalizeChatPhone(phone);
+  const nowIso = new Date().toISOString();
+
   const newMsg: ChatMessage = {
     id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     phone: cleanPhone,
     sender,
     text: text.trim(),
-    created_at: new Date().toISOString(),
+    created_at: nowIso,
     metadata,
   };
 
-  // Guardar en memoria
-  memoryMessages.push(newMsg);
+  if (!supabase || !cleanPhone) {
+    return newMsg;
+  }
 
-  // Intentar persistir en Supabase si la tabla existe
   try {
-    if (supabase) {
-      await supabase.from("whatsapp_chat_messages").insert({
-        phone: cleanPhone,
-        sender,
-        text: newMsg.text,
-        metadata: metadata || null,
-        created_at: newMsg.created_at,
-      });
+    // 1. Obtener sesiones existentes en bot_sessions (sin maybeSingle para evitar error PGRST116 si hay múltiples variantes)
+    const phoneVariants = getPhoneQueryVariants(cleanPhone);
+    const { data: sessions } = await supabase
+      .from("bot_sessions")
+      .select("*")
+      .in("patient_phone", phoneVariants)
+      .order("updated_at", { ascending: false });
 
-      // Actualizar tabla de conversaciones
-      await supabase
-        .from("whatsapp_conversations")
-        .upsert(
-          {
-            client_id: 1,
-            phone_number_id: process.env.META_WA_PHONE_NUMBER_ID || "922866517583306",
-            customer_phone: cleanPhone,
-            last_sender: sender,
-            last_message_at: newMsg.created_at,
-            updated_at: newMsg.created_at,
-          },
-          { onConflict: "client_id,customer_phone" }
-        );
-    }
+    const existingSession = sessions && sessions.length > 0 ? sessions[0] : null;
+
+    const currentHistory: ChatMessage[] = Array.isArray(
+      existingSession?.session_data?.chat_history
+    )
+      ? existingSession.session_data.chat_history
+      : [];
+
+    // Añadir nuevo mensaje y mantener los últimos 150
+    const updatedHistory = [...currentHistory, newMsg].slice(-150);
+
+    const targetPhone = existingSession?.patient_phone || cleanPhone;
+    const sessionData = {
+      ...(existingSession?.session_data || {}),
+      chat_history: updatedHistory,
+      last_sender: sender,
+    };
+
+    // Actualizar bot_sessions
+    await supabase.from("bot_sessions").upsert(
+      {
+        patient_phone: targetPhone,
+        patient_name: existingSession?.patient_name || null,
+        state: existingSession?.state || "IDLE",
+        session_data: sessionData,
+        updated_at: nowIso,
+      },
+      { onConflict: "patient_phone" }
+    );
+
+    // 2. Actualizar whatsapp_conversations
+    await supabase.from("whatsapp_conversations").upsert(
+      {
+        client_id: 1,
+        phone_number_id: process.env.META_WA_PHONE_NUMBER_ID || "922866517583306",
+        customer_phone: cleanPhone,
+        last_sender: sender,
+        last_message_at: nowIso,
+        updated_at: nowIso,
+      },
+      { onConflict: "client_id,customer_phone" }
+    );
   } catch (err) {
-    // Graceful fallback to memory store
-    console.warn("[ChatStore] Persistencia opcional en tabla omitida:", err);
+    console.warn("[ChatStore] Error persistiendo mensaje en Supabase:", err);
   }
 
   return newMsg;
 }
 
 /**
- * Obtiene el historial de mensajes para un teléfono
+ * Obtiene el historial real de mensajes para un teléfono
+ * Robusto contra desconexiones y formatos de número
  */
 export async function getChatMessagesForPhone(phone: string): Promise<ChatMessage[]> {
   const cleanPhone = normalizeChatPhone(phone);
+  if (!cleanPhone || !supabase) return [];
 
-  // Intentar cargar de Supabase
+  const phoneVariants = getPhoneQueryVariants(cleanPhone);
+
   try {
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("whatsapp_chat_messages")
-        .select("*")
-        .eq("phone", cleanPhone)
-        .order("created_at", { ascending: true })
-        .limit(100);
+    // 1. Cargar todas las sesiones que coincidan con las variantes del teléfono
+    const { data: sessions, error } = await supabase
+      .from("bot_sessions")
+      .select("patient_name, session_data, updated_at")
+      .in("patient_phone", phoneVariants)
+      .order("updated_at", { ascending: false });
 
-      if (!error && data && data.length > 0) {
-        return data as ChatMessage[];
+    let messages: ChatMessage[] = [];
+    if (!error && sessions && sessions.length > 0) {
+      // Buscar la sesión que tiene mensajes o concatenar
+      const mapById = new Map<string, ChatMessage>();
+      for (const s of sessions) {
+        if (Array.isArray(s.session_data?.chat_history)) {
+          for (const m of s.session_data.chat_history) {
+            if (m && m.text) {
+              const key = m.id || `${m.created_at}_${m.text}`;
+              if (!mapById.has(key)) {
+                mapById.set(key, m);
+              }
+            }
+          }
+        }
+      }
+      messages = Array.from(mapById.values());
+    }
+
+    // 2. Si no hay mensajes registrados pero tiene citas, generar evento informativo de la cita
+    if (messages.length === 0) {
+      const { data: citas } = await supabase
+        .from("citas_generadas_v2")
+        .select("id_cita, fecha, nombre_cliente, motivo, estado, id_trabajador, created_at")
+        .in("telefono", phoneVariants)
+        .order("fecha", { ascending: false })
+        .limit(3);
+
+      if (citas && citas.length > 0) {
+        messages = citas.map((c: any) => ({
+          id: `appt-event-${c.id_cita}`,
+          phone: cleanPhone,
+          sender: "bot",
+          text: `📅 Cita agendada para ${c.nombre_cliente || "el paciente"}: ${c.motivo || "Consulta"} el ${c.fecha?.split("T")[0] || c.fecha} (${c.estado || "Programada"}).`,
+          created_at: c.created_at || new Date().toISOString(),
+          metadata: { id_cita: c.id_cita },
+        }));
       }
     }
-  } catch (e) {
-    // Continuar con memoria
+
+    return messages.sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+  } catch (err) {
+    console.error("[ChatStore] Error cargando mensajes:", err);
+    return [];
   }
-
-  // Filtrar de memoria
-  const filtered = memoryMessages
-    .filter((m) => normalizeChatPhone(m.phone) === cleanPhone)
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-
-  return filtered;
 }
 
 /**
- * Obtiene la lista de conversaciones activas con metadata del paciente y citas
+ * Obtiene la lista oficial de conversaciones activas con pacientes REALES
+ * Cero datos inventados o mocks. Nombres 100% reales de la clínica.
  */
 export async function getConversationsList(): Promise<ChatConversation[]> {
+  if (!supabase) return [];
+
   const convMap = new Map<string, ChatConversation>();
 
-  // 1. Obtener pacientes de citas_generadas_v2 para enriquecer con citas recientes
-  const phonesWithAppointments = new Map<string, any>();
   try {
-    if (supabase) {
+    // 1. Cargar pacientes registrados en clientes para matching de nombres reales
+    const clientNameMap = new Map<string, string>();
+    try {
+      const { data: dbClientes } = await supabase
+        .from("clientes")
+        .select("nombre, telefono")
+        .limit(300);
+
+      if (dbClientes) {
+        for (const cl of dbClientes) {
+          if (!cl.telefono) continue;
+          const cp = normalizeChatPhone(cl.telefono);
+          if (cl.nombre && cl.nombre.trim()) {
+            clientNameMap.set(cp, cl.nombre.trim());
+          }
+        }
+      }
+    } catch {
+      // Ignorar fallo en clientes
+    }
+
+    // 2. Cargar citas para obtener nombres y próxima cita de cada teléfono
+    const appointmentsMap = new Map<string, any>();
+    try {
       const { data: citas } = await supabase
         .from("citas_generadas_v2")
-        .select("id_cita, fecha, nombre_cliente, telefono, motivo, estado, id_trabajador")
+        .select("id_cita, fecha, nombre_cliente, telefono, motivo, estado, id_trabajador, created_at")
         .order("fecha", { ascending: false })
-        .limit(150);
+        .limit(300);
 
       if (citas) {
         for (const c of citas) {
           if (!c.telefono) continue;
-          const clean = normalizeChatPhone(c.telefono);
-          if (!phonesWithAppointments.has(clean)) {
+          const cp = normalizeChatPhone(c.telefono);
+          if (!appointmentsMap.has(cp)) {
             let fechaStr = c.fecha || "";
             let horaStr = "10:00";
             if (fechaStr.includes("T")) {
@@ -187,110 +301,164 @@ export async function getConversationsList(): Promise<ChatConversation[]> {
               fechaStr = d;
               horaStr = t.slice(0, 5);
             }
-            phonesWithAppointments.set(clean, {
+            appointmentsMap.set(cp, {
               id_cita: c.id_cita,
               fecha: fechaStr,
               hora: horaStr,
               motivo: c.motivo || "Consulta General",
               doctor: c.id_trabajador === 2 ? "Dr. Manuel" : "Dr. Jose",
               estado: c.estado || "Pendiente",
-              nombre: c.nombre_cliente || "Paciente",
+              nombre: (c.nombre_cliente || "").trim(),
+              created_at: c.created_at || new Date().toISOString(),
             });
           }
         }
       }
+    } catch {
+      // Ignorar fallo en citas
     }
-  } catch (err) {
-    console.warn("[ChatStore] Error cargando citas para conversaciones:", err);
-  }
 
-  // 2. Cargar de whatsapp_conversations si existe
-  try {
-    if (supabase) {
+    // 3. Cargar whatsapp_conversations (para takeover y estado)
+    const takeoverMap = new Map<string, any>();
+    try {
       const { data: dbConvs } = await supabase
         .from("whatsapp_conversations")
-        .select("*")
-        .order("last_message_at", { ascending: false })
-        .limit(50);
+        .select("*");
 
-      if (dbConvs && dbConvs.length > 0) {
+      if (dbConvs) {
         for (const row of dbConvs) {
-          const clean = normalizeChatPhone(row.customer_phone);
-          const appt = phonesWithAppointments.get(clean);
-
-          convMap.set(clean, {
-            id: String(row.id || clean),
-            phone: clean,
-            patient_name: appt?.nombre || `Paciente +${clean}`,
-            last_message: row.last_sender === "bot" ? "🤖 Bot respondió" : "Mensaje de WhatsApp",
-            last_sender: (row.last_sender as any) || "patient",
-            last_message_at: row.last_message_at || row.updated_at || new Date().toISOString(),
-            human_takeover: Boolean(row.human_takeover),
-            human_takeover_until: row.human_takeover_until || null,
-            unread_count: row.last_sender === "patient" ? 1 : 0,
-            next_appointment: appt || null,
-          });
+          const cp = normalizeChatPhone(row.customer_phone);
+          takeoverMap.set(cp, row);
         }
+      }
+    } catch {
+      // Ignorar fallo
+    }
+
+    // 4. Cargar sesiones reales de WhatsApp (bot_sessions)
+    const { data: sessions } = await supabase
+      .from("bot_sessions")
+      .select("patient_phone, patient_name, state, session_data, updated_at")
+      .order("updated_at", { ascending: false })
+      .limit(100);
+
+    if (sessions && sessions.length > 0) {
+      for (const s of sessions) {
+        if (!s.patient_phone) continue;
+        const cleanPhone = normalizeChatPhone(s.patient_phone);
+        if (!cleanPhone) continue;
+
+        if (convMap.has(cleanPhone)) continue;
+
+        const appt = appointmentsMap.get(cleanPhone);
+        const takeoverRow = takeoverMap.get(cleanPhone);
+
+        // Resolución estricta del nombre real:
+        // 1. Nombre en clientes
+        // 2. Nombre en bot_sessions (nombre real de su perfil WhatsApp)
+        // 3. Nombre en la cita
+        // 4. Formato limpio de teléfono como fallback (NUNCA un nombre inventado)
+        let resolvedName =
+          clientNameMap.get(cleanPhone) ||
+          (s.patient_name && s.patient_name.trim() ? s.patient_name.trim() : null) ||
+          (appt?.nombre && appt.nombre.trim() ? appt.nombre.trim() : null) ||
+          formatPhoneDisplay(cleanPhone);
+
+        if (resolvedName.toLowerCase() === "paciente" || resolvedName.startsWith("Paciente +")) {
+          resolvedName = formatPhoneDisplay(cleanPhone);
+        }
+
+        // Último mensaje
+        const history: ChatMessage[] = Array.isArray(s.session_data?.chat_history)
+          ? s.session_data.chat_history
+          : [];
+        let lastMsg = "Conversación iniciada en WhatsApp";
+        let lastSender: "patient" | "bot" | "human_agent" = "patient";
+        let lastTime = s.updated_at || new Date().toISOString();
+
+        if (history.length > 0) {
+          const latest = history[history.length - 1];
+          lastMsg = latest.text;
+          lastSender = latest.sender;
+          lastTime = latest.created_at || lastTime;
+        } else if (appt) {
+          lastMsg = `Cita: ${appt.motivo} (${appt.fecha})`;
+          lastSender = "bot";
+        }
+
+        convMap.set(cleanPhone, {
+          id: `conv-${cleanPhone}`,
+          phone: cleanPhone,
+          patient_name: resolvedName,
+          last_message: lastMsg,
+          last_sender: (takeoverRow?.last_sender as any) || lastSender,
+          last_message_at: takeoverRow?.last_message_at || lastTime,
+          human_takeover: Boolean(takeoverRow?.human_takeover),
+          human_takeover_until: takeoverRow?.human_takeover_until || null,
+          unread_count: lastSender === "patient" ? 1 : 0,
+          next_appointment: appt || null,
+        });
+      }
+    }
+
+    // 5. Incluir cualquier conversación de whatsapp_conversations
+    for (const [cp, row] of takeoverMap.entries()) {
+      if (!convMap.has(cp)) {
+        const appt = appointmentsMap.get(cp);
+        const resolvedName =
+          clientNameMap.get(cp) ||
+          (appt?.nombre && appt.nombre.trim() ? appt.nombre.trim() : null) ||
+          formatPhoneDisplay(cp);
+
+        convMap.set(cp, {
+          id: `conv-${cp}`,
+          phone: cp,
+          patient_name: resolvedName,
+          last_message: row.last_sender === "bot" ? "🤖 Bot respondió" : "Mensaje de WhatsApp",
+          last_sender: (row.last_sender as any) || "patient",
+          last_message_at: row.last_message_at || row.updated_at || new Date().toISOString(),
+          human_takeover: Boolean(row.human_takeover),
+          human_takeover_until: row.human_takeover_until || null,
+          unread_count: row.last_sender === "patient" ? 1 : 0,
+          next_appointment: appt || null,
+        });
+      }
+    }
+
+    // 6. Incluir pacientes de citas_generadas_v2 para que nunca falte un paciente con cita en la clínica
+    for (const [cp, appt] of appointmentsMap.entries()) {
+      if (!convMap.has(cp)) {
+        const resolvedName =
+          clientNameMap.get(cp) ||
+          (appt.nombre && appt.nombre.trim() ? appt.nombre.trim() : null) ||
+          formatPhoneDisplay(cp);
+
+        convMap.set(cp, {
+          id: `conv-${cp}`,
+          phone: cp,
+          patient_name: resolvedName,
+          last_message: `📅 Cita agendada: ${appt.motivo} (${appt.fecha})`,
+          last_sender: "bot",
+          last_message_at: appt.created_at || new Date().toISOString(),
+          human_takeover: false,
+          human_takeover_until: null,
+          unread_count: 0,
+          next_appointment: appt,
+        });
       }
     }
   } catch (err) {
-    console.warn("[ChatStore] Error leyendo whatsapp_conversations:", err);
+    console.error("[ChatStore] Error obteniendo lista de conversaciones:", err);
   }
 
-  // 3. Complementar con mensajes en memoria
-  for (const msg of memoryMessages) {
-    const clean = normalizeChatPhone(msg.phone);
-    const appt = phonesWithAppointments.get(clean);
-    const existing = convMap.get(clean);
-
-    if (!existing) {
-      convMap.set(clean, {
-        id: `conv-${clean}`,
-        phone: clean,
-        patient_name: appt?.nombre || `Paciente +${clean}`,
-        last_message: msg.text,
-        last_sender: msg.sender,
-        last_message_at: msg.created_at,
-        human_takeover: false,
-        human_takeover_until: null,
-        unread_count: msg.sender === "patient" ? 1 : 0,
-        next_appointment: appt || null,
-      });
-    } else {
-      if (new Date(msg.created_at) > new Date(existing.last_message_at)) {
-        existing.last_message = msg.text;
-        existing.last_sender = msg.sender;
-        existing.last_message_at = msg.created_at;
-      }
-    }
-  }
-
-  // 4. Si la lista está vacía, generar conversaciones de muestra de pacientes reales con citas
-  if (convMap.size === 0) {
-    for (const [phone, appt] of phonesWithAppointments.entries()) {
-      if (convMap.size >= 8) break;
-      convMap.set(phone, {
-        id: `conv-${phone}`,
-        phone,
-        patient_name: appt.nombre,
-        last_message: `Cita programada: ${appt.motivo} (${appt.fecha})`,
-        last_sender: "bot",
-        last_message_at: new Date(Date.now() - convMap.size * 3600000 * 3).toISOString(),
-        human_takeover: false,
-        human_takeover_until: null,
-        unread_count: 0,
-        next_appointment: appt,
-      });
-    }
-  }
-
+  // Ordenar de forma determinista por fecha del último mensaje descendente
   return Array.from(convMap.values()).sort(
     (a, b) => new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime()
   );
 }
 
 /**
- * Modifica el estado de Takeover Humano
+ * Modifica el estado de Takeover Humano en Supabase
  */
 export async function toggleChatTakeover(
   phone: string,
@@ -302,24 +470,22 @@ export async function toggleChatTakeover(
     ? new Date(Date.now() + pauseMinutes * 60 * 1000).toISOString()
     : null;
 
-  try {
-    if (supabase) {
-      await supabase
-        .from("whatsapp_conversations")
-        .upsert(
-          {
-            client_id: 1,
-            phone_number_id: process.env.META_WA_PHONE_NUMBER_ID || "922866517583306",
-            customer_phone: cleanPhone,
-            human_takeover: active,
-            human_takeover_until: takeoverUntil,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "client_id,customer_phone" }
-        );
+  if (supabase && cleanPhone) {
+    try {
+      await supabase.from("whatsapp_conversations").upsert(
+        {
+          client_id: 1,
+          phone_number_id: process.env.META_WA_PHONE_NUMBER_ID || "922866517583306",
+          customer_phone: cleanPhone,
+          human_takeover: active,
+          human_takeover_until: takeoverUntil,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "client_id,customer_phone" }
+      );
+    } catch (err) {
+      console.warn("[ChatStore] Error actualizando takeover en DB:", err);
     }
-  } catch (err) {
-    console.warn("[ChatStore] Error actualizando takeover en DB:", err);
   }
 
   return {

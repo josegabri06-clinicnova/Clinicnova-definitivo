@@ -245,41 +245,7 @@ export default function AppointmentModal({
   const [isChangingStatus, setIsChangingStatus] = useState<string | null>(null);
   const [sendingReminder, setSendingReminder] = useState(false);
   const [reminderFeedback, setReminderFeedback] = useState<string | null>(null);
-  const [showFianzaModal, setShowFianzaModal] = useState(false);
-  const [fianzaAmount, setFianzaAmount] = useState('30');
-  const [fianzaSending, setFianzaSending] = useState(false);
-  const [fianzaFeedback, setFianzaFeedback] = useState<string | null>(null);
 
-  const handleRequestFianza = async () => {
-    if (!formData.telefono || fianzaSending) return;
-    setFianzaSending(true);
-    setFianzaFeedback(null);
-    try {
-      const res = await fetch('/api/citas/payment-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id_cita: appointment?.id || appointment?.id_cita,
-          monto: Number(fianzaAmount),
-          concepto: `Fianza ${formData.tipo}`,
-          pacienteNombre: formData.pacienteNombre,
-          telefono: formData.telefono,
-          sendWhatsAppNow: true,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setFianzaFeedback(`✅ Enlace de fianza (${fianzaAmount}€) enviado por WhatsApp con éxito.`);
-        setShowFianzaModal(false);
-      } else {
-        setFianzaFeedback(`❌ Error: ${data.error || 'No se pudo generar el enlace'}`);
-      }
-    } catch (e: any) {
-      setFianzaFeedback(`❌ Error de conexión: ${e.message}`);
-    } finally {
-      setFianzaSending(false);
-    }
-  };
 
   const handleSend48hReminder = async () => {
     if (!formData.telefono) {
@@ -720,19 +686,9 @@ export default function AppointmentModal({
                 </div>
               </div>
 
-              {/* Feedback de fianza */}
-              {fianzaFeedback && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold flex items-center justify-between">
-                  <span>{fianzaFeedback}</span>
-                  <button onClick={() => setFianzaFeedback(null)} className="text-emerald-600 hover:text-emerald-900">
-                    <i className="ri-close-line"></i>
-                  </button>
-                </div>
-              )}
-
               {/* Botones de Comunicación Inmediata con el Paciente */}
               {formData.telefono && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -746,16 +702,6 @@ export default function AppointmentModal({
                     <span>Bandeja WhatsApp</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowFianzaModal(true)}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs transition-all shadow-xs cursor-pointer"
-                    title="Enviar enlace seguro de depósito Stripe por WhatsApp"
-                  >
-                    <i className="ri-secure-payment-line text-sm"></i>
-                    <span>Pedir Fianza Stripe</span>
-                  </button>
-
                   <a
                     href={`tel:${cleanPhoneDigits}`}
                     className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition-all cursor-pointer"
@@ -763,60 +709,6 @@ export default function AppointmentModal({
                     <i className="ri-phone-fill text-sm text-gray-500"></i>
                     <span>Llamar Paciente</span>
                   </a>
-                </div>
-              )}
-
-              {/* Popover / Formulario para Solicitar Fianza */}
-              {showFianzaModal && (
-                <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3 animate-in fade-in">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-                      <i className="ri-secure-payment-fill text-amber-600"></i> Solicitar Depósito / Fianza por WhatsApp
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowFianzaModal(false)}
-                      className="text-amber-800 hover:text-amber-950 p-1"
-                    >
-                      <i className="ri-close-line text-base"></i>
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {['30', '50', '100'].map((amt) => (
-                      <button
-                        key={amt}
-                        type="button"
-                        onClick={() => setFianzaAmount(amt)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                          fianzaAmount === amt
-                            ? 'bg-amber-600 text-white border-amber-600'
-                            : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100'
-                        }`}
-                      >
-                        {amt} €
-                      </button>
-                    ))}
-                    <input
-                      type="number"
-                      value={fianzaAmount}
-                      onChange={(e) => setFianzaAmount(e.target.value)}
-                      placeholder="Importe..."
-                      className="w-24 px-2.5 py-1 text-xs bg-white border border-amber-300 rounded-lg font-bold"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleRequestFianza}
-                      disabled={fianzaSending || !fianzaAmount}
-                      className="ml-auto px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                    >
-                      {fianzaSending ? (
-                        <i className="ri-loader-4-line animate-spin"></i>
-                      ) : (
-                        <i className="ri-send-plane-2-fill"></i>
-                      )}
-                      <span>Enviar Link</span>
-                    </button>
-                  </div>
                 </div>
               )}
 
