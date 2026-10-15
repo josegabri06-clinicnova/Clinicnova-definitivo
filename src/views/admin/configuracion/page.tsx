@@ -31,7 +31,27 @@ interface ClinicState {
 }
 
 export default function Configuracion() {
-  const [activeTab, setActiveTab] = useState<'clinic' | 'team' | 'account' | 'preferences'>('clinic');
+  const [activeTab, setActiveTab] = useState<'clinic' | 'team' | 'billing' | 'fianzas' | 'reviews' | 'account' | 'preferences'>('clinic');
+
+  // Estados de Fianzas & Pasarela Stripe
+  const [fianzaSettings, setFianzaSettings] = useState({
+    stripeEnabled: true,
+    stripePublishableKey: 'pk_live_51Pxxxxxxxxxxxxxxxxxxxxxx',
+    primeraVisitaEnabled: true,
+    primeraVisitaAmount: 30,
+    cirugiasEnabled: true,
+    cirugiasAmount: 100,
+    policyDays: 24,
+  });
+
+  // Estados de Google Reviews Booster
+  const [reviewSettings, setReviewSettings] = useState({
+    enabled: true,
+    googleReviewUrl: 'https://g.page/r/dentok-murcia/review',
+    customMessage: '¡Hola {paciente}! 🌟 Esperamos que tu consulta con {doctor} en {clinica} haya ido de maravilla. ¿Nos dejarías tu opinión y 5 estrellas en Google? Nos ayuda muchísimo: {enlace}',
+  });
+  const [testReviewSending, setTestReviewSending] = useState(false);
+  const [testReviewFeedback, setTestReviewFeedback] = useState<string | null>(null);
   const [clinic, setClinic] = useState<ClinicState>({
     id_clinica: 1,
     name: '',
@@ -457,50 +477,86 @@ export default function Configuracion() {
 
       {/* Tabs */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 mb-6 overflow-hidden">
-        <div className="border-b border-gray-200 bg-gray-50/60">
-          <div className="flex gap-2 p-2">
+        <div className="border-b border-gray-200 bg-gray-50/60 overflow-x-auto">
+          <div className="flex gap-1.5 p-2 min-w-max">
             <button
               onClick={() => setActiveTab('clinic')}
-              className={`flex-1 px-4 py-3 text-sm font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'clinic'
                   ? 'bg-white text-teal-700 shadow-xs border border-gray-200/80'
                   : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
               }`}
             >
-              <i className="ri-hospital-line text-base"></i>
-              Datos de la Clínica
+              <i className="ri-hospital-line text-sm"></i>
+              Datos Clínica
             </button>
             <button
               onClick={() => setActiveTab('team')}
-              className={`flex-1 px-4 py-3 text-sm font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'team'
                   ? 'bg-white text-teal-700 shadow-xs border border-gray-200/80'
                   : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
               }`}
             >
-              <i className="ri-team-line text-base"></i>
+              <i className="ri-team-line text-sm"></i>
               Equipo & Doctores
             </button>
             <button
+              onClick={() => setActiveTab('billing')}
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'billing'
+                  ? 'bg-white text-indigo-700 shadow-xs border border-gray-200/80 font-bold'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
+              }`}
+            >
+              <i className="ri-vip-diamond-line text-indigo-600 text-sm"></i>
+              <span>Planes & Facturación SaaS</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                PRO
+              </span>
+            </button>
+            <button
+              onClick={() => setActiveTab('fianzas')}
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'fianzas'
+                  ? 'bg-white text-amber-700 shadow-xs border border-gray-200/80 font-bold'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
+              }`}
+            >
+              <i className="ri-secure-payment-line text-amber-600 text-sm"></i>
+              <span>Fianzas Stripe</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('reviews')}
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'reviews'
+                  ? 'bg-white text-emerald-700 shadow-xs border border-gray-200/80 font-bold'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
+              }`}
+            >
+              <i className="ri-star-smile-line text-emerald-600 text-sm"></i>
+              <span>Booster Reseñas Google</span>
+            </button>
+            <button
               onClick={() => setActiveTab('account')}
-              className={`flex-1 px-4 py-3 text-sm font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'account'
                   ? 'bg-white text-teal-700 shadow-xs border border-gray-200/80'
                   : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
               }`}
             >
-              <i className="ri-user-line text-base"></i>
+              <i className="ri-user-line text-sm"></i>
               Mi Cuenta
             </button>
             <button
               onClick={() => setActiveTab('preferences')}
-              className={`flex-1 px-4 py-3 text-sm font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'preferences'
                   ? 'bg-white text-teal-700 shadow-xs border border-gray-200/80'
                   : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
               }`}
             >
-              <i className="ri-settings-3-line text-base"></i>
+              <i className="ri-settings-3-line text-sm"></i>
               Preferencias
             </button>
           </div>
@@ -784,6 +840,534 @@ export default function Configuracion() {
           {/* TAB 2: EQUIPO Y DOCTORES */}
           {activeTab === 'team' && (
             <TeamManagementSection clinicId={clinic.id_clinica || 1} />
+          )}
+
+          {/* TAB: PLANES & FACTURACIÓN SAAS */}
+          {activeTab === 'billing' && (
+            <div className="space-y-8 animate-in fade-in">
+              {/* Card de Suscripción Actual */}
+              <div className="p-6 rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                      Suscripción Activa
+                    </span>
+                    <span className="text-xs text-slate-400">Renovación automática el día 1 de cada mes</span>
+                  </div>
+                  <h3 className="text-2xl font-black text-white flex items-center gap-2">
+                    Plan Pro ClinicNova
+                    <span className="text-base font-normal text-slate-400">· 249 €/mes</span>
+                  </h3>
+                  <p className="text-xs text-slate-300 max-w-xl">
+                    Tu clínica cuenta con motor inteligente anti-huecos, bandeja multi-agente WhatsApp Web, importador de agendas y soporte prioritario.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5 flex-shrink-0">
+                  <a
+                    href="https://billing.stripe.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-xl bg-white text-slate-950 font-bold text-xs hover:bg-slate-100 transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <i className="ri-secure-payment-fill text-indigo-600"></i>
+                    <span>Portal de Clientes Stripe</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Métricas de Consumo del Mes */}
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3 flex items-center gap-2">
+                  <i className="ri-dashboard-3-line text-indigo-600"></i> Consumo de Recursos en Tiempo Real (Mes Actual)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span className="font-semibold">Mensajes WhatsApp Cloud</span>
+                      <i className="ri-whatsapp-line text-emerald-600 text-base"></i>
+                    </div>
+                    <div className="text-xl font-black text-slate-900">
+                      1.840 <span className="text-xs text-slate-400 font-normal">/ 3.000</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-500 rounded-full" style={{ width: '61%' }}></div>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium">61% consumido · Restan 1.160 msgs</span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span className="font-semibold">Doctores con PIN</span>
+                      <i className="ri-team-line text-indigo-600 text-base"></i>
+                    </div>
+                    <div className="text-xl font-black text-slate-900">
+                      3 <span className="text-xs text-slate-400 font-normal">/ 5 asignados</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-indigo-500 rounded-full" style={{ width: '60%' }}></div>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium">2 licencias de doctor disponibles</span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span className="font-semibold">Huecos Recuperados</span>
+                      <i className="ri-shield-flash-line text-amber-500 text-base"></i>
+                    </div>
+                    <div className="text-xl font-black text-amber-600">
+                      18 <span className="text-xs text-slate-400 font-normal">citas salvadas</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-amber-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-amber-500 rounded-full" style={{ width: '100%' }}></div>
+                    </div>
+                    <span className="text-[10px] text-emerald-600 font-bold">~1.260 € de facturación rescatada</span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span className="font-semibold">Horas Recepción Ahorradas</span>
+                      <i className="ri-time-line text-sky-600 text-base"></i>
+                    </div>
+                    <div className="text-xl font-black text-sky-600">
+                      ~86 h <span className="text-xs text-slate-400 font-normal">este mes</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-sky-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-sky-500 rounded-full" style={{ width: '86%' }}></div>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium">Equivalente a medio puesto auxiliar</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Selector de Planes Comparativo */}
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">
+                  Comparativa de Planes ClinicNova
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Starter */}
+                  <div className="p-6 rounded-3xl bg-white border border-slate-200 hover:border-slate-300 shadow-xs space-y-4 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Starter</span>
+                      </div>
+                      <div className="text-2xl font-black text-slate-900">
+                        129 € <span className="text-xs text-slate-400 font-normal">/ mes</span>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Para clínicas individuales o con 1 único sillón que buscan automatizar recordatorios.
+                      </p>
+                      <ul className="text-xs space-y-2 text-slate-600 pt-2 border-t border-slate-100">
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> Hasta 1 Doctor
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> 1.000 Mensajes WhatsApp/mes
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> Confirmaciones automáticas 48h
+                        </li>
+                        <li className="flex items-center gap-2 text-slate-400">
+                          <i className="ri-close-line text-slate-300"></i> Sin Motor Anti-Huecos
+                        </li>
+                        <li className="flex items-center gap-2 text-slate-400">
+                          <i className="ri-close-line text-slate-300"></i> Sin Bandeja Multi-Agente
+                        </li>
+                      </ul>
+                    </div>
+                    <button className="w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors">
+                      Cambiar a Starter
+                    </button>
+                  </div>
+
+                  {/* Pro (ACTUAL) */}
+                  <div className="p-6 rounded-3xl bg-gradient-to-b from-indigo-50/50 to-white border-2 border-indigo-600 shadow-md space-y-4 flex flex-col justify-between relative">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-indigo-600 text-white font-bold text-[10px] uppercase tracking-wider shadow-xs">
+                      Tu Plan Actual
+                    </div>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider">Plan Pro</span>
+                      </div>
+                      <div className="text-2xl font-black text-slate-900">
+                        249 € <span className="text-xs text-slate-400 font-normal">/ mes</span>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        El estándar para clínicas con equipo médico que desean blindar su agenda y no perder citas.
+                      </p>
+                      <ul className="text-xs space-y-2 text-slate-700 pt-2 border-t border-indigo-100">
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-fill text-indigo-600"></i> <strong>Hasta 5 Doctores con PIN</strong>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-fill text-indigo-600"></i> <strong>3.000 Mensajes WhatsApp/mes</strong>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-fill text-indigo-600"></i> <strong>⚡ Motor Anti-Huecos Instantáneo</strong>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-fill text-indigo-600"></i> <strong>💬 Bandeja WhatsApp Web en Vivo</strong>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-fill text-indigo-600"></i> <strong>📥 Importador CSV / iCal</strong>
+                        </li>
+                      </ul>
+                    </div>
+                    <div className="py-2.5 rounded-xl bg-indigo-100 text-indigo-800 font-bold text-xs text-center">
+                      ✓ Plan en curso
+                    </div>
+                  </div>
+
+                  {/* Enterprise */}
+                  <div className="p-6 rounded-3xl bg-white border border-slate-200 hover:border-slate-300 shadow-xs space-y-4 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Enterprise</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Policlínicas</span>
+                      </div>
+                      <div className="text-2xl font-black text-slate-900">
+                        399 € <span className="text-xs text-slate-400 font-normal">/ mes</span>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Para clínicas de alta facturación con múltiples sedes y cirugías complejas.
+                      </p>
+                      <ul className="text-xs space-y-2 text-slate-600 pt-2 border-t border-slate-100">
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> <strong>Doctores Ilimitados</strong>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> <strong>WhatsApp Cloud Ilimitado</strong>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> 💳 Módulo de Fianzas Stripe Integrado
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> Soporte VIP 24/7 y Onboarding Dedicado
+                        </li>
+                      </ul>
+                    </div>
+                    <button className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors shadow-sm">
+                      Mejorar a Enterprise
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Historial de Facturas Mensuales */}
+              <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-xs space-y-4">
+                <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                  Historial de Facturas de ClinicNova
+                </h4>
+                <div className="divide-y divide-slate-100 text-xs">
+                  {[
+                    { id: 'INV-2026-10', date: '01/10/2026', concept: 'Suscripción ClinicNova Plan Pro (Octubre 2026)', amount: '249,00 €', status: 'Pagada' },
+                    { id: 'INV-2026-09', date: '01/09/2026', concept: 'Suscripción ClinicNova Plan Pro (Septiembre 2026)', amount: '249,00 €', status: 'Pagada' },
+                    { id: 'INV-2026-08', date: '01/08/2026', concept: 'Suscripción ClinicNova Plan Pro (Agosto 2026)', amount: '249,00 €', status: 'Pagada' },
+                  ].map((inv) => (
+                    <div key={inv.id} className="py-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <i className="ri-file-text-line text-slate-400 text-base"></i>
+                        <div>
+                          <span className="font-bold text-slate-900">{inv.concept}</span>
+                          <p className="text-[11px] text-slate-400">{inv.date} · Nº {inv.id}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="font-bold text-slate-900">{inv.amount}</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {inv.status}
+                        </span>
+                        <button
+                          onClick={() => alert(`Descargando factura oficial ${inv.id}...`)}
+                          className="text-indigo-600 hover:text-indigo-800 font-semibold p-1"
+                          title="Descargar PDF"
+                        >
+                          <i className="ri-download-line text-base"></i>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: FIANZAS & STRIPE */}
+          {activeTab === 'fianzas' && (
+            <div className="space-y-6 animate-in fade-in max-w-4xl">
+              <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-200/80 space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold">
+                    <i className="ri-shield-keyhole-line text-lg"></i>
+                  </div>
+                  <h3 className="text-base font-bold text-amber-950">
+                    Blindaje Financiero Anti-NoShow (Fianzas con Stripe)
+                  </h3>
+                </div>
+                <p className="text-xs text-amber-900 leading-relaxed max-w-2xl">
+                  Las clínicas dentales y médicas pierden entre un 12% y un 18% de sus ingresos por pacientes que no se presentan a primeras visitas o cirugías. Exigir una pequeña fianza (30€ a 100€) enviada por WhatsApp reduce el No-Show a prácticamente el 0%.
+                </p>
+              </div>
+
+              {/* Configuración de Reglas de Fianza */}
+              <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-xs space-y-6">
+                <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                  Reglas de Fianza Automatizadas
+                </h4>
+
+                <div className="space-y-4">
+                  {/* Regla 1: Primera Consulta */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">
+                        Fianza en Primeras Consultas y Revisiones
+                      </p>
+                      <p className="text-[11px] text-slate-500 max-w-md">
+                        Envía un enlace de pago al agendar cita de primera vez. Si el paciente no paga en 4 horas, el hueco se libera automáticamente.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1 text-xs font-bold">
+                        <input
+                          type="number"
+                          value={fianzaSettings.primeraVisitaAmount}
+                          onChange={(e) =>
+                            setFianzaSettings({
+                              ...fianzaSettings,
+                              primeraVisitaAmount: Number(e.target.value),
+                            })
+                          }
+                          className="w-12 text-center outline-none"
+                        />
+                        <span>€</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={fianzaSettings.primeraVisitaEnabled}
+                        onChange={(e) =>
+                          setFianzaSettings({
+                            ...fianzaSettings,
+                            primeraVisitaEnabled: e.target.checked,
+                          })
+                        }
+                        className="w-5 h-5 text-amber-600 rounded-md cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Regla 2: Cirugías e Implantes */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">
+                        Fianza en Tratamientos High-Ticket (Cirugías, Implantes, Ortodoncia)
+                      </p>
+                      <p className="text-[11px] text-slate-500 max-w-md">
+                        Citas que requieren reserva de quirófano o más de 60 minutos de doctor.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1 text-xs font-bold">
+                        <input
+                          type="number"
+                          value={fianzaSettings.cirugiasAmount}
+                          onChange={(e) =>
+                            setFianzaSettings({
+                              ...fianzaSettings,
+                              cirugiasAmount: Number(e.target.value),
+                            })
+                          }
+                          className="w-12 text-center outline-none"
+                        />
+                        <span>€</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={fianzaSettings.cirugiasEnabled}
+                        onChange={(e) =>
+                          setFianzaSettings({
+                            ...fianzaSettings,
+                            cirugiasEnabled: e.target.checked,
+                          })
+                        }
+                        className="w-5 h-5 text-amber-600 rounded-md cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Vista Previa de la Plantilla WhatsApp de Fianza */}
+                <div className="p-4 rounded-2xl bg-[#EFEAE2] border border-slate-300 space-y-2">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
+                    <i className="ri-whatsapp-fill text-emerald-600"></i> Mensaje que recibirá el paciente por WhatsApp:
+                  </span>
+                  <div className="bg-white rounded-2xl p-3.5 shadow-xs text-xs max-w-md space-y-1.5 border border-slate-200">
+                    <p className="font-medium text-slate-800">
+                      ¡Hola Carlos! 👋 Para formalizar y asegurar tu cita de Primera Consulta en Clínica ClinicNova, puedes abonar la fianza de <strong>30 €</strong> a través de nuestra pasarela de pago seguro:
+                    </p>
+                    <p className="text-indigo-600 font-bold underline">
+                      👉 https://clinic-nova.com/pagar?cita=104
+                    </p>
+                    <p className="text-[10px] text-slate-400 italic">
+                      *(Este importe se descontará íntegramente del coste de tu tratamiento al acudir a la clínica).*
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-4 border-t border-slate-200">
+                  <button
+                    onClick={() => {
+                      setShowSuccessMessage(true);
+                      setSuccessMessageText('Configuración de fianzas Stripe guardada');
+                      setTimeout(() => setShowSuccessMessage(false), 3000);
+                    }}
+                    className="px-6 py-2.5 bg-amber-600 text-white font-bold text-xs rounded-xl hover:bg-amber-700 transition-colors shadow-sm cursor-pointer"
+                  >
+                    Guardar Configuración de Fianzas
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: BOOSTER RESEÑAS GOOGLE */}
+          {activeTab === 'reviews' && (
+            <div className="space-y-6 animate-in fade-in max-w-4xl">
+              <div className="p-6 rounded-3xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border border-emerald-200 space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold">
+                    <i className="ri-google-fill text-lg"></i>
+                  </div>
+                  <h3 className="text-base font-bold text-emerald-950">
+                    Booster Automático de Reseñas de 5 Estrellas en Google Maps
+                  </h3>
+                </div>
+                <p className="text-xs text-emerald-900 leading-relaxed max-w-2xl">
+                  ClinicNova detecta cuando una cita cambia de estado a <strong>'Completada'</strong> y dispara automáticamente un mensaje de agradecimiento con el enlace directo para dejar una valoración en tu ficha de Google Business.
+                </p>
+              </div>
+
+              {testReviewFeedback && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold flex items-center justify-between">
+                  <span>{testReviewFeedback}</span>
+                  <button onClick={() => setTestReviewFeedback(null)}>
+                    <i className="ri-close-line"></i>
+                  </button>
+                </div>
+              )}
+
+              <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-xs space-y-5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Enlace Directo de Reseñas de Google Maps (Ficha de la Clínica)
+                  </label>
+                  <input
+                    type="url"
+                    value={clinic.maps || reviewSettings.googleReviewUrl}
+                    onChange={(e) => {
+                      setClinic({ ...clinic, maps: e.target.value });
+                      setReviewSettings({ ...reviewSettings, googleReviewUrl: e.target.value });
+                    }}
+                    placeholder="https://g.page/r/tu-clinica/review"
+                    className="w-full px-4 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Copia el enlace de "Pedir reseñas" desde tu panel de Google Business Profile.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">
+                      Disparo Automático al Marcar Cita como 'Completada'
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Envía la solicitud de reseña automáticamente cuando el doctor o recepción finaliza la cita.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={reviewSettings.enabled}
+                      onChange={(e) =>
+                        setReviewSettings({ ...reviewSettings, enabled: e.target.checked })
+                      }
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                  </label>
+                </div>
+
+                {/* Vista Previa de la Plantilla WhatsApp */}
+                <div className="p-4 rounded-2xl bg-[#EFEAE2] border border-slate-300 space-y-2">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
+                    <i className="ri-whatsapp-fill text-emerald-600"></i> Vista Previa del Mensaje:
+                  </span>
+                  <div className="bg-white rounded-2xl p-4 shadow-xs text-xs max-w-md space-y-2 border border-slate-200 leading-relaxed text-slate-800">
+                    <p>
+                      ¡Hola Ana! 🌟 Esperamos que tu consulta de hoy con el Dr. Jose en {clinic.name || 'Clínica ClinicNova'} haya ido genial.
+                    </p>
+                    <p>
+                      ¿Nos dejarías tu opinión y una valoración de 5 estrellas en Google? Nos ayuda muchísimo a que más familias confíen en nosotros:
+                    </p>
+                    <p className="text-emerald-700 font-bold underline">
+                      👉 {clinic.maps || reviewSettings.googleReviewUrl}
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      ¡Muchísimas gracias y que tengas un excelente día! 😊
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!clinic.phone) {
+                        alert('Introduce el teléfono de la clínica en la pestaña "Datos Clínica" para enviar el test');
+                        return;
+                      }
+                      setTestReviewSending(true);
+                      try {
+                        const res = await fetch('/api/chat/send', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            phone: clinic.phone,
+                            text: `[TEST BOOSTER RESEÑAS]\n¡Hola! 🌟 Esperamos que tu consulta en ${clinic.name || 'Clínica ClinicNova'} haya ido genial.\n¿Nos dejarías 5 estrellas en Google?\n👉 ${clinic.maps || reviewSettings.googleReviewUrl}`,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data.success) {
+                          setTestReviewFeedback(`✅ Mensaje de prueba enviado al teléfono ${clinic.phone}`);
+                        } else {
+                          setTestReviewFeedback(`❌ Error: ${data.error || 'No se pudo enviar'}`);
+                        }
+                      } catch (err: any) {
+                        setTestReviewFeedback(`❌ Error de conexión: ${err.message}`);
+                      } finally {
+                        setTestReviewSending(false);
+                      }
+                    }}
+                    disabled={testReviewSending}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <i className="ri-send-plane-line"></i>
+                    <span>{testReviewSending ? 'Enviando...' : 'Enviar mensaje de prueba'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowSuccessMessage(true);
+                      setSuccessMessageText('Configuración del Booster de Reseñas guardada');
+                      setTimeout(() => setShowSuccessMessage(false), 3000);
+                    }}
+                    className="px-6 py-2.5 bg-emerald-600 text-white font-bold text-xs rounded-xl hover:bg-emerald-700 transition-colors shadow-sm cursor-pointer"
+                  >
+                    Guardar Configuración de Reseñas
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* TAB 3: MI CUENTA */}

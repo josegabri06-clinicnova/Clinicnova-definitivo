@@ -8,6 +8,7 @@ import {
   recordHumanAgentMessage,
   recordPatientMessage,
 } from "@/lib/whatsapp-service";
+import { recordChatMessage } from "@/lib/chat-store";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -127,6 +128,27 @@ export async function POST(request: NextRequest) {
       `[Webhook WhatsApp] 📩 Mensaje procesando de ${from} (${patientName}) para WABA PhoneId: ${phoneNumberId} (Clínica #${clientId}, Takeover: ${isTakeoverActive}):`,
       { text, buttonId, hasFlowJson: !!nfmReplyJson }
     );
+
+    // Registrar mensaje del paciente en el sistema de chat y actualizar conversación
+    const patientMsgText =
+      text ||
+      (nfmReplyJson
+        ? "📝 [Formulario Flow completado]"
+        : buttonId
+        ? `🔘 [Botón pulsado: ${buttonId}]`
+        : "Mensaje multimedia");
+
+    try {
+      await recordChatMessage({
+        phone: from,
+        sender: "patient",
+        text: patientMsgText,
+        metadata: { messageId, buttonId, hasFlowJson: !!nfmReplyJson },
+      });
+      await recordPatientMessage(clientId, phoneNumberId, from);
+    } catch (chatRecErr) {
+      console.warn("[Webhook WhatsApp] Error registrando mensaje en chat-store:", chatRecErr);
+    }
 
     // Si el takeover humano está activo y no es un Flow completado, pausar la respuesta automática del bot
     if (isTakeoverActive && !nfmReplyJson) {

@@ -74,6 +74,7 @@ const ProtectedRoute = React.lazy(() => import("../components/ProtectedRoute"));
 const Dashboard = React.lazy(() => import("../views/admin/dashboard/page"));
 const Pacientes = React.lazy(() => import("../views/admin/pacientes/page"));
 const Citas = React.lazy(() => import("../views/admin/citas/page"));
+const Chat = React.lazy(() => import("../views/admin/chat/page"));
 const HistorialMedico = React.lazy(() => import("../views/admin/historial-medico/page"));
 const Facturas = React.lazy(() => import("../views/admin/facturas/page"));
 const InformesFiscales = React.lazy(() => import("../views/admin/informes-fiscales/page"));
@@ -180,6 +181,7 @@ const routes: RouteObject[] = [
     { path: "clinicas/nueva", element: (<Suspense fallback={<LazyFallback />}><NuevaClinica /></Suspense>) },
     { path: "pacientes", element: (<Suspense fallback={<LazyFallback />}><Pacientes /></Suspense>) },
     { path: "citas", element: (<Suspense fallback={<LazyFallback />}><Citas /></Suspense>) },
+    { path: "chat", element: (<Suspense fallback={<LazyFallback />}><Chat /></Suspense>) },
     { path: "historial-medico", element: (<Suspense fallback={<LazyFallback />}><HistorialMedico /></Suspense>) },
     { path: "facturas", element: (<Suspense fallback={<LazyFallback />}><Facturas /></Suspense>) },
     { path: "procesar-factura", element: (<Suspense fallback={<LazyFallback />}><ProcesarFactura /></Suspense>) },

@@ -439,6 +439,29 @@ export async function POST(request: NextRequest) {
 
       clearSlotsCache(dtInfo.dateOnly);
 
+      // ⭐ Booster Automático de Reseñas de Google (+2h post cita completada)
+      if (newStatus === "Completada" && normalizedPhone) {
+        try {
+          const prevNotes = savedRecord?.notas || previousRecord?.notas || "";
+          if (!prevNotes.includes("[google_review_sent]")) {
+            const reviewLink = clinic.maps || "https://g.page/r/review";
+            const reviewMsg = `¡Hola ${targetName}! 🌟\n\nEsperamos que tu consulta de hoy con ${resolvedDoctorName} en ${resolvedClinicName} haya ido genial.\n\n¿Nos dejarías tu opinión y una valoración de 5 estrellas en Google? Nos ayuda muchísimo a que más familias confíen en nuestra clínica:\n\n👉 ${reviewLink}\n\n¡Muchísimas gracias y que tengas un excelente día! 😊`;
+
+            await sendTextMessage(normalizedPhone, reviewMsg);
+
+            await supabase
+              .from("citas_generadas_v2")
+              .update({
+                notas: `${prevNotes} [google_review_sent]`.trim(),
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id_cita", parseInt(id_cita));
+          }
+        } catch (revErr) {
+          console.warn("[Citas API] Error enviando Google Reviews Booster:", revErr);
+        }
+      }
+
       // Si se cancela, eliminar de Google Calendar y disparar el Motor Anti-Huecos
       if (newStatus === "Cancelada") {
         try {

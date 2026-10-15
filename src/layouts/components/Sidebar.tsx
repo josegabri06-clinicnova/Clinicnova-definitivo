@@ -43,6 +43,12 @@ const menuItems = [
     icon: 'ri-calendar-check-line',
   },
   {
+    name: 'Chat WhatsApp',
+    path: '/admin/chat',
+    icon: 'ri-whatsapp-line',
+    badge: 'En vivo',
+  },
+  {
     name: 'Historial Médico',
     path: '/admin/historial-medico',
     icon: 'ri-file-list-3-line',
@@ -166,7 +172,16 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
                         <div className="flex items-center justify-between flex-1 min-w-0">
                           <span className="truncate">{itemName}</span>
                           {item.badge && !isDoctorMode && (
-                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-700 border border-indigo-200/50">
+                            <span
+                              className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 ${
+                                item.badge === 'En vivo'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-300'
+                                  : 'bg-indigo-500/10 text-indigo-700 border border-indigo-200/50'
+                              }`}
+                            >
+                              {item.badge === 'En vivo' && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                              )}
                               {item.badge}
                             </span>
                           )}

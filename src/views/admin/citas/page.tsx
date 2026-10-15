@@ -5,6 +5,7 @@ import { estadosCita } from '../../../mocks/citas';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import { useDoctorSession } from '../../../context/DoctorSessionContext';
 import AppointmentModal from './components/AppointmentModal';
+import ImportAppointmentsModal from './components/ImportAppointmentsModal';
 import CalendarView from './components/CalendarView';
 import ListView from './components/ListView';
 
@@ -41,6 +42,7 @@ export default function CitasPage() {
     return 'calendar';
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -530,6 +532,14 @@ export default function CitasPage() {
             <span className="hidden sm:inline">{isRefreshing ? 'Actualizando...' : 'Recargar'}</span>
           </button>
           <button
+            onClick={() => setIsImportModalOpen(true)}
+            className="min-h-[44px] px-3 md:px-4 py-2 md:py-2.5 bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50 hover:border-emerald-300 rounded-lg transition-all font-medium text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            title="Importar agenda desde Excel, Gesden, Odontonet o iCal"
+          >
+            <i className="ri-file-upload-line text-lg text-emerald-600"></i>
+            <span className="hidden sm:inline">Importar Agenda</span>
+          </button>
+          <button
             onClick={handleCreateAppointment}
             className="min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto md:h-auto md:px-4 md:py-2.5 bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition-colors font-medium flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
           >
@@ -916,6 +926,16 @@ export default function CitasPage() {
         onSave={handleSaveAppointment}
         onStatusChange={handleChangeStatus}
         appointment={selectedAppointment}
+        doctores={doctores}
+      />
+
+      <ImportAppointmentsModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onSuccess={() => {
+          setIsImportModalOpen(false);
+          handleManualRefresh();
+        }}
         doctores={doctores}
       />
     </div>

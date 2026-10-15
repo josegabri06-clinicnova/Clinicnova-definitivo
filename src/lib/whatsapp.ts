@@ -450,7 +450,7 @@ export async function sendOfficialSlotRecoveryTemplate({
 /**
  * Envía un mensaje de texto simple por WhatsApp
  */
-export async function sendTextMessage(to: string, text: string, phoneNumberId?: string) {
+export async function sendTextMessage(to: string, text: string, phoneNumberId?: string, sender: "bot" | "human_agent" = "bot") {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return null;
@@ -475,6 +475,20 @@ export async function sendTextMessage(to: string, text: string, phoneNumberId?: 
     if (!response.ok) {
       console.error("[WhatsApp API] Error enviando texto:", data);
     }
+
+    // Auto-registrar en el live chat inbox
+    try {
+      const { recordChatMessage } = await import("./chat-store");
+      await recordChatMessage({
+        phone: to,
+        sender,
+        text,
+        metadata: { targetPhoneId, messageId: data?.messages?.[0]?.id },
+      });
+    } catch (logErr) {
+      // Ignorar error de log
+    }
+
     return data;
   } catch (error) {
     console.error("[WhatsApp API] Error de red enviando texto:", error);
@@ -538,6 +552,21 @@ export async function sendInteractiveButtons(
     if (!response.ok) {
       console.error("[WhatsApp API] Error enviando botones interactivos:", data);
     }
+
+    // Auto-registrar en el live chat inbox
+    try {
+      const { recordChatMessage } = await import("./chat-store");
+      const btnSummary = buttons.map((b) => `[${b.title}]`).join(" ");
+      await recordChatMessage({
+        phone: to,
+        sender: "bot",
+        text: `${bodyText}\n${btnSummary}`,
+        metadata: { targetPhoneId, buttons },
+      });
+    } catch (logErr) {
+      // Ignorar error de log
+    }
+
     return data;
   } catch (error) {
     console.error("[WhatsApp API] Error de red enviando botones:", error);
