@@ -42,6 +42,7 @@ export default function ChatPage() {
   const [loadingConvs, setLoadingConvs] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendingFlow, setSendingFlow] = useState(false);
   const [inputText, setInputText] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'human' | 'bot'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -224,6 +225,43 @@ export default function ChatPage() {
       }
     } catch (err) {
       console.error('[ChatPage] Error alternando takeover:', err);
+    }
+  };
+
+  // Enviar Flow Oficial de Meta directamente y reactivar Bot
+  const handleSendFlow = async (type: 'booking' | 'manage' = 'booking') => {
+    if (!selectedPhone || sendingFlow) return;
+    setSendingFlow(true);
+    try {
+      const res = await fetch('/api/chat/send-flow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: selectedPhone,
+          type,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.message) {
+        setMessages((prev) => [...prev, data.message]);
+        setConversations((prev) =>
+          prev.map((c) =>
+            arePhonesEqual(c.phone, selectedPhone)
+              ? {
+                  ...c,
+                  last_message: data.message.text,
+                  last_sender: 'bot',
+                  last_message_at: new Date().toISOString(),
+                  human_takeover: false,
+                }
+              : c
+          )
+        );
+      }
+    } catch (err) {
+      console.error('[ChatPage] Error enviando flow:', err);
+    } finally {
+      setSendingFlow(false);
     }
   };
 
@@ -626,14 +664,43 @@ export default function ChatPage() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Plantillas de Respuestas Rápidas */}
+              {/* Plantillas y Lanzadores de Flow */}
               <div className="px-2.5 md:px-4 py-1.5 md:py-2 bg-white/95 border-t border-slate-200/80 flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSendFlow('booking')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Enviar el formulario interactivo oficial de Meta para reservar cita"
+                >
+                  {sendingFlow ? (
+                    <i className="ri-loader-4-line text-xs animate-spin"></i>
+                  ) : (
+                    <i className="ri-calendar-event-fill text-xs text-emerald-200"></i>
+                  )}
+                  <span>🚀 Enviar Flow Cita</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSendFlow('manage')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Enviar el formulario interactivo oficial de Meta para modificar o anular cita"
+                >
+                  <i className="ri-repeat-line text-xs text-sky-200"></i>
+                  <span>🔄 Flow Modificar</span>
+                </button>
+
+                <div className="h-4 w-px bg-slate-200 mx-1 flex-shrink-0 hidden sm:block"></div>
+
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex-shrink-0 hidden sm:inline">
-                  <i className="ri-flashlight-line text-amber-500 mr-1"></i>Plantillas:
+                  <i className="ri-flashlight-line text-amber-500 mr-1"></i>Textos:
                 </span>
                 {cannedResponses.map((item, idx) => (
                   <button
                     key={idx}
+                    type="button"
                     onClick={() => setInputText(item.text)}
                     className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 border border-slate-200 text-slate-700 whitespace-nowrap transition-all cursor-pointer shadow-2xs"
                   >

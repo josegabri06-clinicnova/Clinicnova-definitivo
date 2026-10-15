@@ -8,7 +8,7 @@ import {
   recordHumanAgentMessage,
   recordPatientMessage,
 } from "@/lib/whatsapp-service";
-import { recordChatMessage } from "@/lib/chat-store";
+import { recordChatMessage, toggleChatTakeover } from "@/lib/chat-store";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -150,10 +150,34 @@ export async function POST(request: NextRequest) {
       console.warn("[Webhook WhatsApp] Error registrando mensaje en chat-store:", chatRecErr);
     }
 
-    // Si el takeover humano está activo y no es un Flow completado, pausar la respuesta automática del bot
-    if (isTakeoverActive && !nfmReplyJson) {
-      console.log(`[Webhook WhatsApp] ⏸️ Bot silenciado: Recepcionista atendiendo manualmente a ${from}.`);
-      return NextResponse.json({ status: "human_takeover_active" }, { status: 200 });
+    // 4. Comprobar si el mensaje expresa intención explícita de agendar, modificar o cancelar cita, o interacción interactiva con Flows
+    const normalizedIncoming = (text || "").toLowerCase().trim();
+    const isAppointmentBookingIntent =
+      /(reserv|agend|coger|pedir|quiero|necesito|solicitar|darme|sacar|horario|hueco|disponib).*(cita|hora|consulta|turno|dentista|visita)/i.test(normalizedIncoming) ||
+      /(quiero|necesito|puedo|para).*(coger|pedir|reservar|agendar).*(cita)?/i.test(normalizedIncoming) ||
+      /^(cita|pedir cita|coger cita|reservar|agendar|quiero una cita|quiero coger una cita|quiero cita|nueva cita|consulta)$/i.test(normalizedIncoming);
+
+    const isAppointmentManageIntent =
+      /(cambi|modif|mover|anul|cancel|pospon|reagend|reprogram).*(cita)?/i.test(normalizedIncoming);
+
+    const isInteractiveFlowAction = Boolean(buttonId) || Boolean(nfmReplyJson);
+
+    const shouldAutoResumeBot = isAppointmentBookingIntent || isAppointmentManageIntent || isInteractiveFlowAction;
+
+    // Si el takeover humano está activo:
+    // Si el paciente pide una cita o interactúa con un Flow, reactivamos automáticamente el bot para no perder la conversión
+    if (isTakeoverActive) {
+      if (shouldAutoResumeBot) {
+        console.log(`[Webhook WhatsApp] ⚡ Intención de cita detectada ("${text}") durante Modo Humano. Desactivando modo humano y reactivando bot automáticamente para ${from}.`);
+        try {
+          await toggleChatTakeover(from, false);
+        } catch (tErr) {
+          console.warn("[Webhook WhatsApp] Error al reactivar bot automáticamente:", tErr);
+        }
+      } else {
+        console.log(`[Webhook WhatsApp] ⏸️ Bot silenciado: Recepcionista atendiendo manualmente a ${from}.`);
+        return NextResponse.json({ status: "human_takeover_active" }, { status: 200 });
+      }
     }
 
     // Procesar de forma obligatoria y síncrona en el contexto Serverless
