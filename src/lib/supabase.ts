@@ -626,10 +626,12 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
   if (!supabase) return [];
 
   try {
-    const now = new Date();
-    // Ventana estricta para 24h: Entre 14h y 34h en el futuro (Mañana)
-    const minLeadTime = new Date(now.getTime() + 14 * 60 * 60 * 1000);
-    const maxLeadTime = new Date(now.getTime() + 34 * 60 * 60 * 1000);
+    // Calculado en zona horaria oficial de la clínica (Europe/Madrid)
+    // Cuando n8n ejecuta a las 09:00h, selecciona con exactitud todas las citas del día siguiente (Mañana)
+    const tz = "Europe/Madrid";
+    const tomorrow = DateTime.now().setZone(tz).plus({ days: 1 });
+    const startOfTomorrow = tomorrow.startOf("day").toISO()!;
+    const endOfTomorrow = tomorrow.endOf("day").toISO()!;
 
     const appointments: AppointmentRecord[] = [];
 
@@ -638,8 +640,8 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
       .select("*")
       .in("estado", ["confirmada", "Confirmada", "pendiente", "Pendiente", "CONFIRMED", "PENDING"])
       .or("recordatorio_enviado.is.null,recordatorio_enviado.eq.false")
-      .gte("fecha", minLeadTime.toISOString())
-      .lte("fecha", maxLeadTime.toISOString())
+      .gte("fecha", startOfTomorrow)
+      .lte("fecha", endOfTomorrow)
       .order("fecha", { ascending: true });
 
     if (!error && citasV2) {
