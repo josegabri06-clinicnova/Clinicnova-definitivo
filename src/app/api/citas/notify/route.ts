@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendTextMessage } from "@/lib/whatsapp";
+import {
+  sendTextMessage,
+  sendOfficialConfirmationTemplate,
+  sendOfficialModificationTemplate,
+  sendOfficialCancellationTemplate,
+} from "@/lib/whatsapp";
 import { createCalendarAppointment, deleteCalendarAppointment } from "@/lib/google-calendar";
 import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { sendAppointmentConfirmation48h } from "@/lib/bot-engine";
@@ -137,11 +142,56 @@ ${calLinks ? `${calLinks.whatsAppSnippet}\n\n` : ""}Tu agenda ha sido actualizad
 Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, solo dinos qué fecha te viene bien por este chat. ¡Un saludo cordial!`;
     }
 
-    // Enviar WhatsApp si hay número de teléfono válido
-    if (normalizedPhone && messageText) {
+    // Enviar WhatsApp si hay número de teléfono válido con Plantilla Oficial aprobada
+    if (normalizedPhone) {
       console.log(`[Citas Notify API] 📱 Enviando WhatsApp a ${normalizedPhone} para acción '${action}'...`);
-      whatsappResponse = await sendTextMessage(normalizedPhone, messageText);
-      whatsappSent = !!(whatsappResponse && (whatsappResponse.messages || whatsappResponse.id));
+
+      if (action === "create" || (action === "status_change" && status === "Confirmada")) {
+        try {
+          whatsappResponse = await sendOfficialConfirmationTemplate({
+            to: normalizedPhone,
+            patientName: patientName || "Paciente",
+            clinicName: clinicName || "Clínica ClinicNova",
+            date: dateFormatted,
+            time: `${timeFormatted} h`,
+            service: `${treatmentFormatted}${doctorFormatted}`,
+          });
+        } catch (e) {
+          console.warn("[Citas Notify API] Error plantilla confirmacion_cita:", e);
+        }
+      } else if (action === "update") {
+        try {
+          whatsappResponse = await sendOfficialModificationTemplate({
+            to: normalizedPhone,
+            patientName: patientName || "Paciente",
+            clinicName: clinicName || "Clínica ClinicNova",
+            date: dateFormatted,
+            time: `${timeFormatted} h`,
+            service: `${treatmentFormatted}${doctorFormatted}`,
+          });
+        } catch (e) {
+          console.warn("[Citas Notify API] Error plantilla modificacion_cita:", e);
+        }
+      } else if (action === "cancel" || status === "Cancelada") {
+        try {
+          whatsappResponse = await sendOfficialCancellationTemplate({
+            to: normalizedPhone,
+            patientName: patientName || "Paciente",
+            date: dateFormatted,
+            time: `${timeFormatted} h`,
+            clinicName: clinicName || "Clínica ClinicNova",
+          });
+        } catch (e) {
+          console.warn("[Citas Notify API] Error plantilla cancelacion_cita:", e);
+        }
+      }
+
+      // Fallback a texto si la plantilla fallase
+      if (!whatsappResponse || whatsappResponse.error) {
+        whatsappResponse = await sendTextMessage(normalizedPhone, messageText);
+      }
+
+      whatsappSent = !!(whatsappResponse && (whatsappResponse.messages || whatsappResponse.id) && !whatsappResponse.error);
       if (!whatsappSent) {
         console.warn("[Citas Notify API] ⚠️ Respuesta de Meta API:", whatsappResponse);
       } else {

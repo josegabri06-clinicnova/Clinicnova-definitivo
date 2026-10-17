@@ -19,6 +19,70 @@ function getMetaConfig() {
 }
 
 /**
+ * Reconstruye el texto legible de la plantilla oficial aprobada para registro en el Inbox
+ */
+function formatTemplateReadableText(templateName: string, components: any[] = []): string {
+  const bodyComp = components?.find((c) => c.type === "body");
+  const params: string[] = bodyComp?.parameters?.map((p: any) => p.text || "") || [];
+
+  switch (templateName) {
+    case "confirmacion_cita":
+      return (
+        `¡Hola ${params[0] || "Paciente"}! 👋 Te confirmamos que tu cita en ${params[1] || "nuestra clínica"} ha sido agendada con éxito:\n\n` +
+        `📅 Fecha: ${params[2] || ""}\n` +
+        `⏰ Hora: ${params[3] || ""}\n` +
+        `👨‍⚕️ Consulta: ${params[4] || ""}\n\n` +
+        `📍 Te esperamos en nuestra clínica. Si necesitas modificarla o tienes alguna duda, puedes responder directamente a este WhatsApp. ¡Muchas gracias!`
+      );
+    case "cancelacion_cita":
+      return (
+        `¡Hola ${params[0] || "Paciente"}! ❌ Te confirmamos que tu cita del ${params[1] || ""} a las ${params[2] || ""} en ${params[3] || "nuestra clínica"} ha sido cancelada correctamente.\n\n` +
+        `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, indícanoslo por este chat. ¡Un saludo cordial!`
+      );
+    case "modificacion_cita":
+      return (
+        `¡Hola ${params[0] || "Paciente"}! 🔄 Tu cita en ${params[1] || "nuestra clínica"} ha sido modificada con éxito:\n\n` +
+        `📅 Nueva Fecha: ${params[2] || ""}\n` +
+        `⏰ Nueva Hora: ${params[3] || ""}\n` +
+        `👨‍⚕️ Consulta: ${params[4] || ""}\n\n` +
+        `Tu agenda ha sido actualizada en nuestro sistema. Si necesitas cualquier otro cambio, respóndenos a este mensaje. ¡Hasta pronto!`
+      );
+    case "confirmacion_cita_48h":
+      return (
+        `Estimado/a ${params[0] || "Paciente"}, le recordamos que tiene una cita reservada en ${params[1] || "nuestra clínica"} para el ${params[2] || ""} a las ${params[3] || ""} con ${params[4] || "el especialista"}.\n\n` +
+        `Por favor, seleccione una opción abajo para gestionar su cita.\n` +
+        `⚠️Si no responde a este mensaje, entenderemos que todo está correcto y su cita se dará como confirmada automáticamente.\n` +
+        `[Confirmar cita] [Modificar cita] [Cancelar cita]`
+      );
+    case "recordatorio_cita_24h":
+      return (
+        `Hola ${params[0] || "Paciente"}, te recordamos tu cita programada para mañana en ${params[1] || "nuestra clínica"}:\n\n` +
+        `• Fecha: ${params[2] || ""}\n` +
+        `• Hora: ${params[3] || ""}\n` +
+        `• Especialista: ${params[4] || ""}\n\n` +
+        `¡Te esperamos puntual para tu consulta!`
+      );
+    case "coger_cita_dentok2":
+      return (
+        `👋 ¡Hola! Te compartimos el enlace oficial para reservar tu cita en ${params[0] || "Clínica ClinicNova"}.\n` +
+        `Horario: ${params[1] || "L-V 08:00-14:00 / 16:00-21:00"}\n[Reservar Cita]`
+      );
+    case "modificar_cita_dentok_solcitud":
+      return `Gestiona aquí tu cita\n[Gestionar Cita]`;
+    case "adelanto_cita_prioritaria":
+      return (
+        `¡Hola ${params[0] || "Paciente"}! ⚡ Tenemos un hueco disponible anticipado en ${params[1] || "nuestra clínica"} con ${params[2] || "el especialista"} el ${params[3] || ""} a las ${params[4] || ""}.\n` +
+        `[Sí, adelantar cita] [Mantener mi cita]`
+      );
+    default:
+      if (params.length > 0) {
+        return `📋 [Plantilla Meta: ${templateName}]\n${params.join(" · ")}`;
+      }
+      return `📋 [Plantilla Meta: ${templateName}]`;
+  }
+}
+
+/**
  * Envía una plantilla oficial aprobada en Meta (Template)
  * Por ejemplo: "coger_cita_dentok2" en idioma "en"
  */
@@ -65,6 +129,31 @@ export async function sendTemplateMessage({
     });
 
     const data = await response.json();
+    if (!response.ok || data?.error) {
+      console.error("[WhatsApp API] Error enviando Template:", data);
+      return data;
+    }
+
+    // Auto-registrar en el live chat inbox sólo cuando Meta acepta el mensaje
+    try {
+      const { recordChatMessage } = await import("./chat-store");
+      const readableText = formatTemplateReadableText(templateName, components);
+      await recordChatMessage({
+        phone: to,
+        sender: "bot",
+        text: readableText,
+        metadata: {
+          targetPhoneId,
+          templateName,
+          languageCode,
+          messageId: data?.messages?.[0]?.id,
+          type: "official_template",
+        },
+      });
+    } catch (logErr) {
+      // Ignorar error de log
+    }
+
     return data;
   } catch (error) {
     console.error("[WhatsApp API] Error de red enviando Template:", error);
@@ -472,11 +561,12 @@ export async function sendTextMessage(to: string, text: string, phoneNumberId?: 
     });
 
     const data = await response.json();
-    if (!response.ok) {
+    if (!response.ok || data?.error) {
       console.error("[WhatsApp API] Error enviando texto:", data);
+      return data;
     }
 
-    // Auto-registrar en el live chat inbox
+    // Auto-registrar en el live chat inbox sólo si fue exitoso
     try {
       const { recordChatMessage } = await import("./chat-store");
       await recordChatMessage({
@@ -549,11 +639,12 @@ export async function sendInteractiveButtons(
     });
 
     const data = await response.json();
-    if (!response.ok) {
+    if (!response.ok || data?.error) {
       console.error("[WhatsApp API] Error enviando botones interactivos:", data);
+      return data;
     }
 
-    // Auto-registrar en el live chat inbox
+    // Auto-registrar en el live chat inbox sólo si fue exitoso
     try {
       const { recordChatMessage } = await import("./chat-store");
       const btnSummary = buttons.map((b) => `[${b.title}]`).join(" ");
@@ -561,7 +652,7 @@ export async function sendInteractiveButtons(
         phone: to,
         sender: "bot",
         text: `${bodyText}\n${btnSummary}`,
-        metadata: { targetPhoneId, buttons },
+        metadata: { targetPhoneId, buttons, messageId: data?.messages?.[0]?.id },
       });
     } catch (logErr) {
       // Ignorar error de log
