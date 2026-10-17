@@ -39,6 +39,12 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
         `¡Hola ${params[0] || "Paciente"}! ❌ Te confirmamos que tu cita del ${params[1] || ""} a las ${params[2] || ""} en ${params[3] || "nuestra clínica"} ha sido cancelada correctamente.\n\n` +
         `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, indícanoslo por este chat. ¡Un saludo cordial!`
       );
+    case "cancelacion_cita_flow":
+      return (
+        `¡Hola ${params[0] || "Paciente"}! ❌ Te confirmamos que tu cita del ${params[1] || ""} a las ${params[2] || ""} en ${params[3] || "nuestra clínica"} ha sido cancelada correctamente.\n\n` +
+        `Si deseas reagendarla para otro día, pulsa el botón de abajo para reservar tu nuevo turno 👇\n` +
+        `[Reservar Cita]`
+      );
     case "modificacion_cita":
       return (
         `¡Hola ${params[0] || "Paciente"}! 🔄 Tu cita en ${params[1] || "nuestra clínica"} ha sido modificada con éxito:\n\n` +
@@ -335,7 +341,8 @@ export async function sendOfficialModificationTemplate({
 }
 
 /**
- * Envía la plantilla oficial de cancelación de cita (cancelacion_cita)
+ * Envía la plantilla oficial de cancelación de cita
+ * Prioriza "cancelacion_cita_flow" (con botón nativo Flow oficial) y fallback a "cancelacion_cita"
  */
 export async function sendOfficialCancellationTemplate({
   to,
@@ -344,6 +351,7 @@ export async function sendOfficialCancellationTemplate({
   time,
   clinicName,
   phoneNumberId,
+  flowToken,
 }: {
   to: string;
   patientName: string;
@@ -351,7 +359,49 @@ export async function sendOfficialCancellationTemplate({
   time: string;
   clinicName: string;
   phoneNumberId?: string;
+  flowToken?: string;
 }) {
+  // 1. Intentar prioritariamente la plantilla con botón nativo Flow de Reagendar
+  try {
+    const flowRes = await sendTemplateMessage({
+      to,
+      templateName: "cancelacion_cita_flow",
+      languageCode: "es",
+      phoneNumberId,
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: patientName },
+            { type: "text", text: date },
+            { type: "text", text: time },
+            { type: "text", text: clinicName },
+          ],
+        },
+        {
+          type: "button",
+          sub_type: "flow",
+          index: "0",
+          parameters: [
+            {
+              type: "action",
+              action: {
+                flow_token: flowToken || `book_reagendar_${to}`,
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    if (flowRes && !flowRes.error) {
+      return flowRes;
+    }
+  } catch (flowErr) {
+    console.warn("[WhatsApp API] Fallback a cancelacion_cita sin flow:", flowErr);
+  }
+
+  // 2. Fallback a plantilla clásica aprobada cancelacion_cita
   return sendTemplateMessage({
     to,
     templateName: "cancelacion_cita",
