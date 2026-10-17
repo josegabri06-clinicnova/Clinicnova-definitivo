@@ -53,6 +53,15 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
         `👨‍⚕️ Consulta: ${params[4] || ""}\n\n` +
         `Tu agenda ha sido actualizada en nuestro sistema. Si necesitas cualquier otro cambio, respóndenos a este mensaje. ¡Hasta pronto!`
       );
+    case "modificacion_cita_flow":
+      return (
+        `¡Hola ${params[0] || "Paciente"}! 🔄 Tu cita en ${params[1] || "nuestra clínica"} ha sido modificada con éxito:\n\n` +
+        `📅 Nueva Fecha: ${params[2] || ""}\n` +
+        `⏰ Nueva Hora: ${params[3] || ""}\n` +
+        `👨‍⚕️ Consulta: ${params[4] || ""}\n\n` +
+        `Tu agenda ha sido actualizada en nuestro sistema. Si necesitas realizar cualquier otro cambio, pulsa en el botón de abajo 👇\n` +
+        `[Gestionar Cita]`
+      );
     case "confirmacion_cita_48h":
       return (
         `Estimado/a ${params[0] || "Paciente"}, le recordamos que tiene una cita reservada en ${params[1] || "nuestra clínica"} para el ${params[2] || ""} a las ${params[3] || ""} con ${params[4] || "el especialista"}.\n\n` +
@@ -301,7 +310,8 @@ export async function sendOfficialConfirmationTemplate({
 }
 
 /**
- * Envía la plantilla oficial de modificación de cita (modificacion_cita)
+ * Envía la plantilla oficial de modificación de cita
+ * Prioriza "modificacion_cita_flow" (con botón nativo Flow oficial) y fallback a "modificacion_cita"
  */
 export async function sendOfficialModificationTemplate({
   to,
@@ -311,6 +321,7 @@ export async function sendOfficialModificationTemplate({
   time,
   service,
   phoneNumberId,
+  flowToken,
 }: {
   to: string;
   patientName: string;
@@ -319,7 +330,50 @@ export async function sendOfficialModificationTemplate({
   time: string;
   service: string;
   phoneNumberId?: string;
+  flowToken?: string;
 }) {
+  // 1. Intentar prioritariamente la plantilla con botón nativo Flow de Gestionar Cita
+  try {
+    const flowRes = await sendTemplateMessage({
+      to,
+      templateName: "modificacion_cita_flow",
+      languageCode: "es",
+      phoneNumberId,
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: patientName },
+            { type: "text", text: clinicName },
+            { type: "text", text: date },
+            { type: "text", text: time },
+            { type: "text", text: service },
+          ],
+        },
+        {
+          type: "button",
+          sub_type: "flow",
+          index: "0",
+          parameters: [
+            {
+              type: "action",
+              action: {
+                flow_token: flowToken || `manage_mod_${to}`,
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    if (flowRes && !flowRes.error) {
+      return flowRes;
+    }
+  } catch (flowErr) {
+    console.warn("[WhatsApp API] Fallback a modificacion_cita sin flow:", flowErr);
+  }
+
+  // 2. Fallback a plantilla clásica modificacion_cita
   return sendTemplateMessage({
     to,
     templateName: "modificacion_cita",
