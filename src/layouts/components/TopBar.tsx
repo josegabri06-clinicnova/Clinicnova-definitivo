@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
 import { useDoctorSession, DoctorProfile } from '../../context/DoctorSessionContext';
+import { playChime, showDesktopNotification, requestDesktopNotificationPermission } from '../../utils/audioAlert';
 
 interface TopBarProps {
   onMenuClick: () => void;
@@ -24,6 +25,15 @@ interface Notification {
   link: string;
   citaId?: number | string;
   facturaId?: number | string;
+}
+
+interface LiveToast {
+  id: string;
+  type: 'cita_cancelada' | 'cita_modificada' | 'cita_creada' | 'cita_adelantada';
+  title: string;
+  description: string;
+  time: string;
+  citaId?: number | string;
 }
 
 const timeAgo = (dateStr: string): string => {
@@ -143,7 +153,63 @@ export default function TopBar({
   });
   const notifRef = useRef<HTMLDivElement>(null);
 
+  // Control de alertas sonoras en recepción
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const stored = localStorage.getItem('clinicnova_sound_enabled');
+        return stored !== 'false';
+      }
+    } catch {}
+    return true;
+  });
+
+  // Banner emergente en vivo para el recepcionista
+  const [activeToast, setActiveToast] = useState<LiveToast | null>(null);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+
   const unreadCount = notifications.filter(n => !readIds.has(n.id)).length;
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem('clinicnova_sound_enabled', String(next));
+    } catch {}
+    if (next) {
+      playChime('test');
+      requestDesktopNotificationPermission().catch(() => {});
+    }
+  };
+
+  const triggerLiveAlert = (
+    toast: LiveToast,
+    chimeType: 'cancelada' | 'modificada' | 'creada' | 'adelantada'
+  ) => {
+    if (soundEnabled) {
+      playChime(chimeType);
+    }
+    setActiveToast(toast);
+
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setActiveToast(null);
+    }, 8000);
+
+    // Si la pestaña está oculta o minimizada en recepción, lanza notificación de escritorio
+    showDesktopNotification(toast.title, toast.description, () => {
+      if (toast.citaId) {
+        window.dispatchEvent(
+          new CustomEvent('open-appointment-detail', {
+            detail: { citaId: toast.citaId },
+          })
+        );
+        navigate(`/admin/citas?citaId=${toast.citaId}`);
+      }
+    });
+  };
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -293,8 +359,85 @@ export default function TopBar({
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'citas_generadas_v2' },
-        () => {
+        (payload: any) => {
           fetchNotifications();
+
+          if (!payload) return;
+          const { eventType, new: newRow, old: oldRow } = payload;
+          if (!newRow) return;
+
+          const patient = newRow.nombre_cliente || 'Paciente';
+          const motivo = newRow.motivo || 'Consulta';
+          let fechaStr = '';
+          if (newRow.fecha) {
+            try {
+              const d = new Date(newRow.fecha);
+              fechaStr = d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+              if (newRow.fecha.includes('T')) {
+                fechaStr += ' ' + newRow.fecha.split('T')[1].slice(0, 5) + 'h';
+              }
+            } catch {}
+          }
+
+          if (eventType === 'INSERT') {
+            triggerLiveAlert(
+              {
+                id: `toast-${newRow.id_cita}-${Date.now()}`,
+                type: 'cita_creada',
+                title: '📅 Nueva Cita Agendada',
+                description: `${patient} · ${motivo}${fechaStr ? ` (${fechaStr})` : ''}`,
+                time: 'Ahora mismo',
+                citaId: newRow.id_cita,
+              },
+              'creada'
+            );
+          } else if (eventType === 'UPDATE') {
+            const newEstado = (newRow.estado || '').toLowerCase().trim();
+            const oldEstado = (oldRow?.estado || '').toLowerCase().trim();
+            const newNotas = (newRow.notas || '').toLowerCase();
+
+            if (newEstado === 'cancelada' && oldEstado !== 'cancelada') {
+              triggerLiveAlert(
+                {
+                  id: `toast-${newRow.id_cita}-${Date.now()}`,
+                  type: 'cita_cancelada',
+                  title: '🚨 Cita Cancelada',
+                  description: `${patient} canceló su cita de ${motivo}${fechaStr ? ` (${fechaStr})` : ''}. Hueco liberado.`,
+                  time: 'Ahora mismo',
+                  citaId: newRow.id_cita,
+                },
+                'cancelada'
+              );
+            } else if (newNotas.includes('anti-huecos') || newNotas.includes('adelantad')) {
+              triggerLiveAlert(
+                {
+                  id: `toast-${newRow.id_cita}-${Date.now()}`,
+                  type: 'cita_adelantada',
+                  title: '⚡ Hueco Recuperado (WhatsApp)',
+                  description: `${patient} adelantó su turno a ${fechaStr}`,
+                  time: 'Ahora mismo',
+                  citaId: newRow.id_cita,
+                },
+                'adelantada'
+              );
+            } else if (
+              (oldRow?.fecha && newRow.fecha !== oldRow.fecha) ||
+              newNotas.includes('modific') ||
+              newNotas.includes('reagend')
+            ) {
+              triggerLiveAlert(
+                {
+                  id: `toast-${newRow.id_cita}-${Date.now()}`,
+                  type: 'cita_modificada',
+                  title: '🔄 Cita Reagendada',
+                  description: `${patient} modificó su cita para ${fechaStr}`,
+                  time: 'Ahora mismo',
+                  citaId: newRow.id_cita,
+                },
+                'modificada'
+              );
+            }
+          }
         }
       )
       .on(
@@ -452,6 +595,26 @@ export default function TopBar({
             <span>Instalar App</span>
           </button>
         )}
+
+        {/* Control de sonido de alertas para recepción */}
+        <button
+          onClick={handleToggleSound}
+          className={`relative w-10 h-10 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+            soundEnabled
+              ? 'text-teal-600 hover:bg-teal-50'
+              : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
+          }`}
+          title={
+            soundEnabled
+              ? 'Alertas sonoras activas (Clic para silenciar)'
+              : 'Alertas sonoras silenciadas (Clic para activar)'
+          }
+        >
+          <i className={`${soundEnabled ? 'ri-volume-up-line text-xl' : 'ri-volume-mute-line text-xl'}`}></i>
+          {soundEnabled && (
+            <span className="absolute bottom-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>
+          )}
+        </button>
 
         {/* Botón de notificaciones con badge en tiempo real */}
         <div className="relative" ref={notifRef}>
@@ -802,6 +965,79 @@ export default function TopBar({
               >
                 <i className="ri-settings-3-line"></i> Gestionar PINs
               </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Flotante de Alerta en Tiempo Real para Recepción */}
+      {activeToast && (
+        <div className="fixed top-4 right-4 z-50 max-w-sm sm:max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex items-start gap-3.5 animate-in slide-in-from-top-3 fade-in duration-300">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-xs ${
+              activeToast.type === 'cita_cancelada'
+                ? 'bg-rose-100 text-rose-600'
+                : activeToast.type === 'cita_adelantada'
+                ? 'bg-amber-100 text-amber-600'
+                : activeToast.type === 'cita_modificada'
+                ? 'bg-sky-100 text-sky-600'
+                : 'bg-teal-100 text-teal-600'
+            }`}
+          >
+            <i
+              className={`text-xl ${
+                activeToast.type === 'cita_cancelada'
+                  ? 'ri-close-circle-fill'
+                  : activeToast.type === 'cita_adelantada'
+                  ? 'ri-flashlight-fill'
+                  : activeToast.type === 'cita_modificada'
+                  ? 'ri-history-line'
+                  : 'ri-calendar-check-fill'
+              }`}
+            ></i>
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-bold text-slate-900 leading-tight">
+                {activeToast.title}
+              </h4>
+              <button
+                onClick={() => setActiveToast(null)}
+                className="text-slate-400 hover:text-slate-600 p-0.5 rounded-lg transition-colors cursor-pointer"
+                title="Cerrar aviso"
+              >
+                <i className="ri-close-line text-lg"></i>
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 mt-1 leading-snug">
+              {activeToast.description}
+            </p>
+            <div className="mt-2.5 flex items-center gap-2">
+              {activeToast.citaId && (
+                <button
+                  onClick={() => {
+                    const cid = activeToast.citaId;
+                    setActiveToast(null);
+                    window.dispatchEvent(
+                      new CustomEvent('open-appointment-detail', {
+                        detail: { citaId: cid },
+                      })
+                    );
+                    navigate(`/admin/citas?citaId=${cid}`);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                >
+                  <i className="ri-calendar-line text-xs"></i>
+                  <span>Ver Cita</span>
+                </button>
+              )}
+              <button
+                onClick={() => setActiveToast(null)}
+                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium transition-all cursor-pointer"
+              >
+                Descartar
+              </button>
             </div>
           </div>
         </div>
