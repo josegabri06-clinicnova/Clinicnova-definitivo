@@ -77,6 +77,15 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
         `• Especialista: ${params[4] || ""}\n\n` +
         `¡Te esperamos puntual para tu consulta!`
       );
+    case "recordatorio_24h_confirmar":
+      return (
+        `Hola ${params[0] || "Paciente"}, te recordamos tu cita programada para mañana en ${params[1] || "nuestra clínica"}:\n\n` +
+        `• 📅 Fecha: ${params[2] || ""}\n` +
+        `• ⏰ Hora: ${params[3] || ""}\n` +
+        `• 👨‍⚕️ Especialista: ${params[4] || ""}\n\n` +
+        `Por favor, pulsa el botón abajo para confirmar tu asistencia a la consulta. ¡Te esperamos!\n` +
+        `[Confirmar Asistencia] [Modificar Cita]`
+      );
     case "coger_cita_dentok2":
       return (
         `👋 ¡Hola! Te compartimos el enlace oficial para reservar tu cita en ${params[0] || "Clínica ClinicNova"}.\n` +
@@ -517,8 +526,10 @@ export async function sendOfficialConfirmation48hTemplate({
 }
 
 /**
- * Envía la plantilla oficial de recordatorio 24h (recordatorio_cita_24h)
- * con variables para Paciente, Clínica, Fecha, Hora, Doctor y Ubicación
+/**
+ * Envía la plantilla oficial de recordatorio 24h
+ * Prioriza "recordatorio_24h_confirmar" (con botones de Confirmar Asistencia y Modificar Cita)
+ * y realiza fallback automático a "recordatorio_cita_24h"
  */
 export async function sendOfficialReminder24hTemplate({
   to,
@@ -537,6 +548,35 @@ export async function sendOfficialReminder24hTemplate({
   doctor: string;
   phoneNumberId?: string;
 }) {
+  // 1. Intentar prioritariamente la plantilla oficial con botón de Confirmar Asistencia
+  try {
+    const btnRes = await sendTemplateMessage({
+      to,
+      templateName: "recordatorio_24h_confirmar",
+      languageCode: "es",
+      phoneNumberId,
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: patientName },
+            { type: "text", text: clinicName },
+            { type: "text", text: date },
+            { type: "text", text: time },
+            { type: "text", text: doctor },
+          ],
+        },
+      ],
+    });
+
+    if (btnRes && !btnRes.error) {
+      return btnRes;
+    }
+  } catch (err) {
+    console.warn("[WhatsApp API] Fallback a recordatorio_cita_24h:", err);
+  }
+
+  // 2. Fallback a la plantilla clásica recordatorio_cita_24h
   return sendTemplateMessage({
     to,
     templateName: "recordatorio_cita_24h",

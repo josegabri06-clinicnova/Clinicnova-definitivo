@@ -649,22 +649,7 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
         const notasStr = String(c.notas || "");
         if (notasStr.includes("[24h_sent]")) continue;
 
-        // Comprobar la antelación original con la que se reservó
-        const appointmentTime = new Date(c.fecha).getTime();
-        const createdTime = c.created_at ? new Date(c.created_at).getTime() : now.getTime();
-        const hoursInAdvance = (appointmentTime - createdTime) / (1000 * 60 * 60);
-
-        // Si la reserva fue realizada con >= 48h de antelación, requerimos confirmación de asistencia
-        if (hoursInAdvance >= 48) {
-          const isConfirmed =
-            notasStr.includes("Asistencia confirmada") ||
-            notasStr.includes("[confirmed_attendance]") ||
-            c.estado === "Confirmada";
-          if (!isConfirmed) {
-            // El paciente no confirmó su asistencia tras el aviso de 48h
-            continue;
-          }
-        }
+        // Toda cita activa que ocurra mañana recibe el recordatorio único de 24h con botón de confirmación
 
         appointments.push({
           id: String(c.id_cita),

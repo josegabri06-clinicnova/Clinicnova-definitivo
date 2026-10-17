@@ -40,32 +40,8 @@ export async function GET(request: NextRequest) {
     const resultsReviews: Array<{ id?: string; phone: string; status: string }> = [];
     const resultsRecalls: Array<{ id?: string; phone: string; status: string }> = [];
 
-    // 1. Procesar citas de 48h (Citas creadas con >24h de antelación que están a ~48h de ocurrir)
-    const appts48h = await getAppointmentsNeeding48hReminder();
-    console.log(`[Cron Automation] ⏳ Citas pendientes de confirmación 48h: ${appts48h.length}`);
-
-    for (const appt of appts48h) {
-      if (!appt.patient_phone) continue;
-      try {
-        await sendAppointmentConfirmation48h(appt);
-        if (appt.id) {
-          await mark48hReminderSent(appt.id);
-        }
-        results48h.push({
-          id: appt.id,
-          phone: appt.patient_phone,
-          status: "sent_48h",
-        });
-        console.log(`[Cron Automation] ✅ Confirmación 48h enviada a ${appt.patient_phone} (Cita: ${appt.appointment_date})`);
-      } catch (err: any) {
-        console.error(`[Cron Automation] ❌ Error enviando 48h a ${appt.patient_phone}:`, err);
-        results48h.push({
-          id: appt.id,
-          phone: appt.patient_phone,
-          status: `error: ${err.message}`,
-        });
-      }
-    }
+    // 1. Política Oficial: Desactivado aviso de 48h para enviar un ÚNICO recordatorio a las 24h previas con botón
+    // (Unificado a 24 horas para evitar saturar al paciente y maximizar ratio de confirmación)
 
     // 2. Procesar citas de 24h (Recordatorio final con detalles de fecha, hora y lugar)
     const appts24h = await getAppointmentsNeeding24hReminder();
@@ -151,8 +127,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       reminders_48h: {
-        processed: appts48h.length,
-        sent: results48h.filter((r) => r.status === "sent_48h").length,
+        status: "unificado_en_recordatorio_unico_24h",
+        processed: 0,
+        sent: 0,
         details: results48h,
       },
       reminders_24h: {
