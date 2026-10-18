@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { estadosCita } from '../../../../mocks/citas';
 import { useDoctorSession } from '../../../../context/DoctorSessionContext';
+import Patient360Drawer from '../../pacientes/components/Patient360Drawer';
 
 interface AppointmentModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export default function AppointmentModal({
 }: AppointmentModalProps) {
   const { isDoctorMode, activeDoctor } = useDoctorSession();
   const [activeTab, setActiveTab] = useState<'details' | 'edit'>('details');
+  const [showPatient360, setShowPatient360] = useState(false);
 
   const defaultDoctores = [
     { id_trabajador: 1, nombre: 'Dr. Jose', displayName: '👨‍⚕️ Dr. Jose', especialidad: 'Odontología General' },
@@ -686,31 +688,53 @@ export default function AppointmentModal({
                 </div>
               </div>
 
-              {/* Botones de Comunicación Inmediata con el Paciente */}
-              {formData.telefono && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      navigate(`/admin/chat?phone=${cleanPhoneDigits}`);
-                    }}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 font-semibold text-xs transition-all shadow-xs cursor-pointer"
-                    title="Abrir chat en vivo en la bandeja de entrada de ClinicNova"
-                  >
-                    <i className="ri-chat-voice-fill text-sm"></i>
-                    <span>Bandeja WhatsApp</span>
-                  </button>
+              {/* Botones de Comunicación y Gestión Clínica Rápida */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPatient360(true)}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
+                  title="Abrir Ficha 360: Odontograma, Historial Clínico y Facturas"
+                >
+                  <i className="ri-user-heart-line text-sm"></i>
+                  <span>Ficha 360°</span>
+                </button>
 
-                  <a
-                    href={`tel:${cleanPhoneDigits}`}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition-all cursor-pointer"
-                  >
-                    <i className="ri-phone-fill text-sm text-gray-500"></i>
-                    <span>Llamar Paciente</span>
-                  </a>
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setShowPatient360(true)}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs transition-all shadow-2xs cursor-pointer"
+                  title="Pasar consulta a facturación y cobro"
+                >
+                  <i className="ri-money-euro-circle-line text-sm text-amber-600"></i>
+                  <span>Pasar a Cobro</span>
+                </button>
+
+                {formData.telefono && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        navigate(`/admin/chat?phone=${cleanPhoneDigits}`);
+                      }}
+                      className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 font-semibold text-xs transition-all shadow-xs cursor-pointer"
+                      title="Abrir chat en vivo en la bandeja de entrada de ClinicNova"
+                    >
+                      <i className="ri-chat-voice-fill text-sm"></i>
+                      <span>WhatsApp</span>
+                    </button>
+
+                    <a
+                      href={`tel:${cleanPhoneDigits}`}
+                      className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs transition-all cursor-pointer"
+                    >
+                      <i className="ri-phone-fill text-sm text-gray-500"></i>
+                      <span>Llamar</span>
+                    </a>
+                  </>
+                )}
+              </div>
 
               {/* Grid de Información de Consulta */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1106,6 +1130,19 @@ export default function AppointmentModal({
           )}
         </div>
       </div>
+
+      {/* Drawer Ficha 360° Lanzado desde la Cita */}
+      {showPatient360 && (
+        <Patient360Drawer
+          patient={{
+            id_cliente: Number(formData.pacienteId || appointment?.id_cliente || 1),
+            nombre: formData.pacienteNombre || "Paciente",
+            telefono: formData.telefono || "",
+            id_clinica: appointment?.id_clinica || 1,
+          }}
+          onClose={() => setShowPatient360(false)}
+        />
+      )}
     </div>
   );
 }

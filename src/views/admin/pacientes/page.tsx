@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
+import Patient360Drawer from './components/Patient360Drawer';
 
 interface Paciente {
   id_cliente: number;
@@ -16,6 +17,7 @@ export default function PacientesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPaciente, setEditingPaciente] = useState<Paciente | null>(null);
+  const [selectedPatient360, setSelectedPatient360] = useState<Paciente | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
 
@@ -181,35 +183,47 @@ export default function PacientesPage() {
             </thead>
             <tbody>
               {paginatedPacientes.map((paciente) => (
-                <tr key={paciente.id_cliente} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                  <td className="py-4 px-4">
+                <tr key={paciente.id_cliente} className="border-b border-gray-100 hover:bg-slate-50 transition-colors">
+                  <td className="py-4 px-4 cursor-pointer" onClick={() => setSelectedPatient360(paciente)}>
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-sky-100 flex items-center justify-center">
-                        <i className="ri-user-line text-sky-600 text-lg"></i>
+                      <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-sm border border-teal-200 shadow-2xs">
+                        {paciente.nombre ? paciente.nombre.charAt(0).toUpperCase() : 'P'}
                       </div>
                       <div>
-                        <div className="font-medium text-gray-900 text-sm">
-                          {paciente.nombre}
+                        <div className="font-bold text-gray-900 text-sm hover:text-teal-600 transition-colors flex items-center gap-1.5">
+                          <span>{paciente.nombre}</span>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-teal-100 text-teal-800">
+                            Ficha 360°
+                          </span>
                         </div>
-                        <div className="text-xs text-gray-500">ID: {paciente.id_cliente}</div>
+                        <div className="text-xs text-gray-500">ID: #{paciente.id_cliente}</div>
                       </div>
                     </div>
                   </td>
                   <td className="py-4 px-4">
-                    <div className="text-sm text-gray-900">{paciente.telefono}</div>
+                    <div className="text-sm font-medium text-gray-900">{paciente.telefono}</div>
                   </td>
                   <td className="py-4 px-4">
-                    <div className="text-sm text-gray-900">{formatearFecha(paciente.created_at)}</div>
+                    <div className="text-sm text-gray-600">{formatearFecha(paciente.created_at)}</div>
                   </td>
                   <td className="py-4 px-4">
-                    <div className="text-sm text-gray-900">{formatearFecha(paciente.updated_at)}</div>
+                    <div className="text-sm text-gray-600">{formatearFecha(paciente.updated_at)}</div>
                   </td>
                   <td className="py-4 px-4">
                     <div className="flex items-center gap-2">
                       <button
+                        onClick={() => setSelectedPatient360(paciente)}
+                        className="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                        title="Abrir Ficha 360°: Odontograma, Historial Clínico, Facturas y Documentos"
+                      >
+                        <i className="ri-user-heart-line text-sm text-teal-600"></i>
+                        <span>Ficha 360°</span>
+                      </button>
+
+                      <button
                         onClick={() => handleOpenModal(paciente)}
                         className="w-8 h-8 flex items-center justify-center text-gray-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
-                        title="Editar"
+                        title="Editar datos de contacto"
                       >
                         <i className="ri-edit-line text-lg"></i>
                       </button>
@@ -260,6 +274,16 @@ export default function PacientesPage() {
                   <i className="ri-time-line text-gray-400"></i>
                   <span>Actualizado: {formatearFecha(paciente.updated_at)}</span>
                 </div>
+              </div>
+
+              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-2">
+                <button
+                  onClick={() => setSelectedPatient360(paciente)}
+                  className="flex-1 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <i className="ri-user-heart-line text-sm"></i>
+                  <span>Ver Ficha 360° / Facturas</span>
+                </button>
               </div>
             </div>
           ))}
@@ -385,6 +409,15 @@ export default function PacientesPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Drawer Ficha 360° Completa del Paciente */}
+      {selectedPatient360 && (
+        <Patient360Drawer
+          patient={selectedPatient360}
+          onClose={() => setSelectedPatient360(null)}
+          onPatientUpdated={cargarPacientes}
+        />
       )}
     </div>
   );
