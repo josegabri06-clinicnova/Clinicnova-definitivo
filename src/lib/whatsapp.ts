@@ -1081,7 +1081,7 @@ export async function sendPatientPortalInvitation({
   const clinicName = clinic.nombre_clinica || "Clínica Dental";
   const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}&name=${encodeURIComponent(patientName)}${mode === "manage" ? "&tab=citas" : ""}`;
 
-  const ctaTitle = mode === "manage" ? "🔄 Gestionar Mis Citas" : "📅 Reservar Cita";
+  const ctaTitle = mode === "manage" ? "🔄 Mis Citas" : "📅 Abrir Portal";
   const bodyText = mode === "manage"
     ? `¡Hola ${patientName}! 👋\n\nAccede a tu *Portal del Paciente en ${clinicName}* para consultar, modificar la fecha o anular tus citas activas en un solo paso:`
     : `¡Hola ${patientName}! 👋\n\nAccede a tu *Portal del Paciente en ${clinicName}* para reservar tu cita médica en un solo paso (Tratamiento, Especialista y Turno en tiempo real):`;
