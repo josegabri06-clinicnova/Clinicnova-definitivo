@@ -268,16 +268,25 @@ export async function processIncomingMessage({
     return executeReplicaBooking(from, clinic, targetPhoneId, buttonId, patientName);
   }
 
-  // 3. Si el usuario pulsa en CONFIRMAR CITA (Actuar de inmediato, sin enviar Flows)
+  // 3. CLASIFICADOR INTELIGENTE DE INTENCIONES (Confirmar vs Cancelar / No asistiré)
+  const cancelRegex = /(cancel|anul|no asistire|no asistiré|no voy a asistir|no puedo ir|no voy a poder|no podr[eé]|no puedo asistir|no podre asistir|no podré asistir|no voy a poder asistir|no me va bien|no me viene bien|imposible ir|imposible asistir|borrar cita|eliminar cita|quitar cita|dar de baja)/i;
+  const isCancelIntent =
+    cancelRegex.test(normalizedText) ||
+    normalizedButton === "btn_cancelar" ||
+    normalizedButton.includes("cancelar") ||
+    normalizedButton.includes("no asist") ||
+    normalizedText.includes("no asist");
+
+  // Si el usuario confirma asistencia (y no ha expresado cancelación)
   const isConfirmDirect =
-    normalizedButton.includes("confirmar") ||
-    normalizedButton.includes("confirmo") ||
-    normalizedText.includes("confirmar") ||
-    normalizedText.includes("confirmo") ||
-    normalizedText.includes("si, asistire") ||
-    normalizedText.includes("sí, asistiré") ||
-    normalizedText.includes("asistire") ||
-    normalizedText.includes("asistiré");
+    !isCancelIntent &&
+    (normalizedButton.includes("confirmar") ||
+      normalizedButton.includes("confirmo") ||
+      normalizedText.includes("confirmar") ||
+      normalizedText.includes("confirmo") ||
+      normalizedText.includes("si, asistire") ||
+      normalizedText.includes("sí, asistiré") ||
+      /(^|\s)(si\s*,?\s*)?asistir[eé]/i.test(normalizedText));
 
   if (isConfirmDirect) {
     const apptId = buttonId?.replace("btn_confirmar_", "") || "";
@@ -351,15 +360,57 @@ export async function processIncomingMessage({
     );
   }
 
-  // 4. CLASIFICADOR INTELIGENTE DE LENGUAJE NATURAL E INTENCIONES
-  // A) Intención de CANCELAR / ANULAR CITA
-  const cancelRegex = /(cancel|anul|no puedo ir|no voy a poder|no podr[eé]|no puedo asistir|no podre asistir|no podré asistir|no voy a poder asistir|no me va bien|no me viene bien|imposible ir|imposible asistir|borrar cita|eliminar cita|quitar cita|dar de baja)/i;
-  const isCancelIntent = cancelRegex.test(normalizedText) || normalizedButton === "btn_cancelar" || normalizedButton.includes("cancelar");
+  // 4. FLUJO DE CANCELACIÓN DIRECTA ("No asistiré", "Cancelar cita")
+  if (isCancelIntent) {
+    const upcoming = await getUpcomingAppointments(from, clinic.id_clinica, 0);
+    if (upcoming.length === 1) {
+      // 1 sola cita: pedir confirmación de anulación directamente en WhatsApp
+      return handleReplicaCancelConfirmation(from, clinic, targetPhoneId, upcoming[0].id);
+    } else if (upcoming.length > 1) {
+      // Múltiples citas: mostrar lista interactiva para elegir cuál anular
+      const rows = upcoming.slice(0, 10).map((a) => {
+        const dt = a.start_time
+          ? DateTime.fromISO(a.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
+          : null;
+        const fechaStr = dt && dt.isValid
+          ? dt.setLocale("es").toFormat("dd/MM HH:mm'h'")
+          : a.appointment_date;
+        return {
+          id: `btn_cancelar_ask_${a.id}`,
+          title: `🗑️ ${fechaStr}`.slice(0, 24),
+          description: `${a.patient_name || patientName} · ${a.doctor_name || "Doctor"}`.slice(0, 72),
+        };
+      });
 
-  // B) Intención de MODIFICAR / CAMBIAR / REAGENDAR CITA
+      return sendInteractiveList(
+        from,
+        `Hemos encontrado *${upcoming.length} citas activas* a tu nombre en *${clinic.nombre_clinica}*.\n\n` +
+        `Por favor, selecciona a continuación cuál de ellas deseas *cancelar*:`,
+        "📋 Seleccionar cita",
+        [
+          {
+            title: "Tus citas activas",
+            rows,
+          },
+        ],
+        "Cancelar Cita",
+        `${clinic.nombre_clinica} · Cuidado Dental`,
+        targetPhoneId
+      );
+    } else {
+      return sendTextMessage(
+        from,
+        `ℹ️ No hemos encontrado ninguna cita activa a tu nombre para cancelar en *${clinic.nombre_clinica}*.\n\n` +
+        `Si necesitas programar una consulta, escribe *"Cita"* para ver los huecos disponibles.`,
+        targetPhoneId
+      );
+    }
+  }
+
+  // 5. Intención de MODIFICAR / CAMBIAR / REAGENDAR CITA
   const modifyRegex = /(cambi|modif|reagend|reprogram|pospon|aplaz|mover (la )?cita|pasar (la )?cita|otr[oa] (d[ií]a|hora|fecha)|gestiona|mis? citas?)/i;
   const isModifyIntent =
-    (!isCancelIntent && modifyRegex.test(normalizedText)) ||
+    modifyRegex.test(normalizedText) ||
     normalizedButton === "btn_gestionar" ||
     normalizedButton === "gestionar cita" ||
     normalizedButton === "gestionar" ||
@@ -368,9 +419,8 @@ export async function processIncomingMessage({
     normalizedButton.includes("modificar") ||
     normalizedButton.includes("cambiar");
 
-  // C) Si el paciente pulsa en "Gestionar Cita" o expresa intención de cancelar/modificar:
-  // Abre el Portal del Paciente oficial en modo gestión (Todo en un proceso unificado)
-  if (isCancelIntent || isModifyIntent) {
+  // Si el paciente pulsa en "Gestionar Cita" o expresa intención de modificar:
+  if (isModifyIntent) {
     return sendPatientPortalInvitation({
       to: from,
       clinic,
@@ -617,7 +667,7 @@ export async function sendAppointmentReminder24h(appt: AppointmentRecord) {
       reminderBody,
       [
         { id: `btn_confirmar_${apptId}`, title: "✅ Confirmar Asistir" },
-        { id: `btn_cancelar_ask_${apptId}`, title: "❌ Anular / Cambiar" },
+        { id: `btn_cancelar_ask_${apptId}`, title: "❌ No asistiré" },
       ],
       `🦷 ${clinic.nombre_clinica}`,
       "Confirmación 24h",

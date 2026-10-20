@@ -77,6 +77,15 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
         `• Especialista: ${params[4] || ""}\n\n` +
         `¡Te esperamos puntual para tu consulta!`
       );
+    case "recordatorio_24h_asistencia":
+      return (
+        `Hola ${params[0] || "Paciente"}, te recordamos tu cita programada para mañana en ${params[1] || "nuestra clínica"}:\n\n` +
+        `• 📅 Fecha: ${params[2] || ""}\n` +
+        `• ⏰ Hora: ${params[3] || ""}\n` +
+        `• 👨‍⚕️ Especialista: ${params[4] || ""}\n\n` +
+        `Por favor, indícanos si acudirás a tu consulta seleccionando una opción abajo:\n` +
+        `[Confirmar Asistencia] [No asistiré]`
+      );
     case "recordatorio_24h_confirmar":
       return (
         `Hola ${params[0] || "Paciente"}, te recordamos tu cita programada para mañana en ${params[1] || "nuestra clínica"}:\n\n` +
@@ -578,7 +587,35 @@ export async function sendOfficialReminder24hTemplate({
   doctor: string;
   phoneNumberId?: string;
 }) {
-  // 1. Intentar prioritariamente la plantilla oficial con botón de Confirmar Asistencia
+  // 1. Intentar prioritariamente la plantilla oficial con botones "Confirmar Asistencia" y "No asistiré"
+  try {
+    const btnRes = await sendTemplateMessage({
+      to,
+      templateName: "recordatorio_24h_asistencia",
+      languageCode: "es",
+      phoneNumberId,
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: patientName },
+            { type: "text", text: clinicName },
+            { type: "text", text: date },
+            { type: "text", text: time },
+            { type: "text", text: doctor },
+          ],
+        },
+      ],
+    });
+
+    if (btnRes && !btnRes.error) {
+      return btnRes;
+    }
+  } catch (err) {
+    console.warn("[WhatsApp API] Fallback de recordatorio_24h_asistencia a recordatorio_24h_confirmar:", err);
+  }
+
+  // 2. Intentar plantilla oficial con "Confirmar Asistencia" y "Modificar Cita"
   try {
     const btnRes = await sendTemplateMessage({
       to,
