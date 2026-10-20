@@ -1005,12 +1005,14 @@ export async function sendPatientPortalInvitation({
   patientName = "",
   phoneNumberId,
   mode = "booking",
+  customCtaTitle,
 }: {
   to: string;
   clinic: any;
   patientName?: string;
   phoneNumberId?: string;
   mode?: "booking" | "manage";
+  customCtaTitle?: string;
 }) {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
@@ -1021,7 +1023,7 @@ export async function sendPatientPortalInvitation({
   const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
   const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}${mode === "manage" ? "&tab=citas" : ""}`;
 
-  const ctaTitle = mode === "manage" ? "🔄 Mis Citas" : "📅 Abrir Portal";
+  const ctaTitle = customCtaTitle || "Acceder a mi portal";
 
   const safeGreeting = cleanName
     ? `¡Hola, *${cleanName}*! 👋`
@@ -1039,9 +1041,7 @@ export async function sendPatientPortalInvitation({
       `• 📅 *Consulta huecos libres en directo*\n` +
       `• ⚡ *Confirmación inmediata en 1 clic*`;
 
-  const footerText = mode === "manage"
-    ? "Gestión de Citas 24/7"
-    : "Citas Oficiales · Sin esperas";
+  const footerText = "Portal del Paciente 24/7";
 
   // 1. Intentar mensaje interactivo nativo con botón CTA_URL (Abre la webview dentro de WhatsApp)
   const ctaPayload = {
@@ -1104,7 +1104,7 @@ export async function sendPatientPortalInvitation({
   // 2. Fallback a mensaje directo con enlace clickable
   return sendTextMessage(
     cleanPhone,
-    `${bodyText}\n\n👉 *Pulsa aquí para abrir tu portal:* \n${portalUrl}\n\n_Acceso seguro sin contraseñas._ ✨`,
+    `${bodyText}\n\n👉 *Pulsa aquí para acceder a tu portal:* \n${portalUrl}\n\n_Acceso seguro sin contraseñas._ ✨`,
     targetPhoneId
   );
 }

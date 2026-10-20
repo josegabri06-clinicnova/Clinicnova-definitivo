@@ -627,7 +627,7 @@ export async function POST(request: NextRequest) {
             whatsappResponse = await sendInteractiveButtons(
               normalizedPhone,
               messageText,
-              [{ id: "btn_gestionar", title: "Gestionar cita" }],
+              [{ id: "btn_gestionar", title: "Acceder a mi portal" }],
               undefined,
               undefined,
               clinic.phone_number_id
@@ -688,7 +688,7 @@ export async function POST(request: NextRequest) {
             whatsappResponse = await sendInteractiveButtons(
               normalizedPhone,
               messageText,
-              [{ id: "btn_gestionar", title: "Gestionar cita" }],
+              [{ id: "btn_gestionar", title: "Acceder a mi portal" }],
               undefined,
               undefined,
               clinic.phone_number_id
