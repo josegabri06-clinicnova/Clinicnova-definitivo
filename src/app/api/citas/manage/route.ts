@@ -364,7 +364,7 @@ export async function POST(request: NextRequest) {
           notas: notas,
           fecha: dtInfo.isoStart,
           fecha_fin: dtInfo.isoEnd,
-          recordatorio_enviado: isUrgentOrImmediate,
+          recordatorio_enviado: false,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         })

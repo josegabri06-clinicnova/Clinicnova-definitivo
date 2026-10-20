@@ -651,12 +651,12 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
         const notasStr = String(c.notas || "");
         if (notasStr.includes("[24h_sent]")) continue;
 
-        // Omitir citas recién creadas (en las últimas 14 horas):
-        // El paciente acaba de recibir su recibo oficial de confirmación al reservar y no debe ser spameado con un recordatorio a los pocos minutos.
+        // Omitir citas recién creadas (en las últimas 2 horas):
+        // El paciente acaba de recibir su recibo oficial de confirmación al reservar y no debe ser spameado inmediatamente a los pocos minutos.
         if (c.created_at) {
           const createdAtDt = DateTime.fromISO(c.created_at, { zone: tz });
           const nowDt = DateTime.now().setZone(tz);
-          if (createdAtDt.isValid && createdAtDt > nowDt.minus({ hours: 14 })) {
+          if (createdAtDt.isValid && createdAtDt > nowDt.minus({ hours: 2 })) {
             continue;
           }
         }
