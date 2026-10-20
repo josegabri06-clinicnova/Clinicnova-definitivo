@@ -1108,3 +1108,333 @@ export async function sendPatientPortalInvitation({
     targetPhoneId
   );
 }
+
+/**
+ * Envía la confirmación oficial de cita en UN ÚNICO MENSAJE enriquecido e interactivo
+ * con todos los detalles de la cita (fecha, hora, doctor, tratamiento)
+ * y el botón directo oficial [Acceder a mi portal].
+ */
+export async function sendAppointmentConfirmationCtaMessage({
+  to,
+  clinic,
+  patientName = "",
+  date,
+  time,
+  doctor = "Especialista asignado",
+  treatment = "Consulta General",
+  phoneNumberId,
+  customCtaTitle,
+}: {
+  to: string;
+  clinic: any;
+  patientName?: string;
+  date: string;
+  time: string;
+  doctor?: string;
+  treatment?: string;
+  phoneNumberId?: string;
+  customCtaTitle?: string;
+}) {
+  const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
+  const targetPhoneId = phoneNumberId || defaultPhoneId;
+  const cleanPhone = to.replace(/\D/g, "");
+  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+
+  const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
+  const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}&tab=citas`;
+
+  const ctaTitle = customCtaTitle || "Acceder a mi portal";
+
+  const safeGreeting = cleanName
+    ? `¡Hola, *${cleanName}*! 👋`
+    : `¡Hola! 👋`;
+
+  const bodyText =
+    `${safeGreeting}\n\n` +
+    `✅ *Tu cita ha sido confirmada con éxito:*\n\n` +
+    `• 📅 *Fecha:* ${date}\n` +
+    `• ⏰ *Hora:* ${time}\n` +
+    `• 👨‍⚕️ *Especialista:* ${doctor}\n` +
+    `• 🩺 *Tratamiento:* ${treatment}\n` +
+    `• 📍 *Ubicación:* ${clinicName}\n\n` +
+    `Puedes consultar los detalles de tu turno o gestionarlo cuando lo necesites pulsando el botón oficial 👇`;
+
+  const footerText = "Portal del Paciente 24/7";
+
+  const ctaPayload = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: cleanPhone,
+    type: "interactive",
+    interactive: {
+      type: "cta_url",
+      header: {
+        type: "text",
+        text: `🦷 ${clinicName}`,
+      },
+      body: {
+        text: bodyText,
+      },
+      footer: {
+        text: footerText,
+      },
+      action: {
+        name: "cta_url",
+        parameters: {
+          display_text: ctaTitle,
+          url: portalUrl,
+        },
+      },
+    },
+  };
+
+  try {
+    const res = await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(ctaPayload),
+    });
+
+    const data = await res.json();
+    if (res.ok && !data.error) {
+      try {
+        const { recordChatMessage } = await import("./chat-store");
+        await recordChatMessage({
+          phone: cleanPhone,
+          sender: "bot",
+          text: `✅ [Cita Confirmada] ${date} ${time} - ${treatment} (${doctor}) [${ctaTitle}] ${portalUrl}`,
+          metadata: { targetPhoneId, messageId: data?.messages?.[0]?.id, type: "appointment_confirmation_cta" },
+        });
+      } catch (logErr) {
+        // Ignorar
+      }
+      return data;
+    }
+    console.warn("[WhatsApp API] Error de Meta enviando CTA confirmation:", data);
+    return { error: data?.error || "Error enviando mensaje interactivo de confirmación" };
+  } catch (err: any) {
+    console.warn("[WhatsApp API] Excepción enviando CTA confirmation:", err);
+    return { error: err.message || err };
+  }
+}
+
+/**
+ * Envía la modificación oficial de cita en UN ÚNICO MENSAJE enriquecido e interactivo
+ */
+export async function sendAppointmentModificationCtaMessage({
+  to,
+  clinic,
+  patientName = "",
+  date,
+  time,
+  doctor = "Especialista asignado",
+  treatment = "Consulta General",
+  phoneNumberId,
+  customCtaTitle,
+}: {
+  to: string;
+  clinic: any;
+  patientName?: string;
+  date: string;
+  time: string;
+  doctor?: string;
+  treatment?: string;
+  phoneNumberId?: string;
+  customCtaTitle?: string;
+}) {
+  const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
+  const targetPhoneId = phoneNumberId || defaultPhoneId;
+  const cleanPhone = to.replace(/\D/g, "");
+  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+
+  const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
+  const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}&tab=citas`;
+
+  const ctaTitle = customCtaTitle || "Acceder a mi portal";
+
+  const safeGreeting = cleanName
+    ? `¡Hola, *${cleanName}*! 👋`
+    : `¡Hola! 👋`;
+
+  const bodyText =
+    `${safeGreeting}\n\n` +
+    `🔄 *Tu cita ha sido modificada con éxito:*\n\n` +
+    `• 📅 *Nueva Fecha:* ${date}\n` +
+    `• ⏰ *Nueva Hora:* ${time}\n` +
+    `• 👨‍⚕️ *Especialista:* ${doctor}\n` +
+    `• 🩺 *Tratamiento:* ${treatment}\n` +
+    `• 📍 *Ubicación:* ${clinicName}\n\n` +
+    `Tu agenda ha sido actualizada en nuestro sistema. Puedes consultar o gestionar tu turno en tu portal oficial 👇`;
+
+  const footerText = "Portal del Paciente 24/7";
+
+  const ctaPayload = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: cleanPhone,
+    type: "interactive",
+    interactive: {
+      type: "cta_url",
+      header: {
+        type: "text",
+        text: `🦷 ${clinicName}`,
+      },
+      body: {
+        text: bodyText,
+      },
+      footer: {
+        text: footerText,
+      },
+      action: {
+        name: "cta_url",
+        parameters: {
+          display_text: ctaTitle,
+          url: portalUrl,
+        },
+      },
+    },
+  };
+
+  try {
+    const res = await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(ctaPayload),
+    });
+
+    const data = await res.json();
+    if (res.ok && !data.error) {
+      try {
+        const { recordChatMessage } = await import("./chat-store");
+        await recordChatMessage({
+          phone: cleanPhone,
+          sender: "bot",
+          text: `🔄 [Cita Modificada] ${date} ${time} - ${treatment} (${doctor}) [${ctaTitle}] ${portalUrl}`,
+          metadata: { targetPhoneId, messageId: data?.messages?.[0]?.id, type: "appointment_modification_cta" },
+        });
+      } catch (logErr) {
+        // Ignorar
+      }
+      return data;
+    }
+    console.warn("[WhatsApp API] Error de Meta enviando CTA modification:", data);
+    return { error: data?.error || "Error enviando mensaje interactivo de modificación" };
+  } catch (err: any) {
+    console.warn("[WhatsApp API] Excepción enviando CTA modification:", err);
+    return { error: err.message || err };
+  }
+}
+
+/**
+ * Envía la anulación oficial de cita en UN ÚNICO MENSAJE enriquecido e interactivo
+ */
+export async function sendAppointmentCancellationCtaMessage({
+  to,
+  clinic,
+  patientName = "",
+  date,
+  time,
+  phoneNumberId,
+  customCtaTitle,
+}: {
+  to: string;
+  clinic: any;
+  patientName?: string;
+  date: string;
+  time: string;
+  phoneNumberId?: string;
+  customCtaTitle?: string;
+}) {
+  const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
+  const targetPhoneId = phoneNumberId || defaultPhoneId;
+  const cleanPhone = to.replace(/\D/g, "");
+  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+
+  const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
+  const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}`;
+
+  const ctaTitle = customCtaTitle || "Acceder a mi portal";
+
+  const safeGreeting = cleanName
+    ? `¡Hola, *${cleanName}*! 👋`
+    : `¡Hola! 👋`;
+
+  const bodyText =
+    `${safeGreeting}\n\n` +
+    `❌ *Tu cita ha sido cancelada correctamente:*\n\n` +
+    `• 📅 *Fecha cancelada:* ${date}\n` +
+    `• ⏰ *Hora:* ${time}\n` +
+    `• 📍 *Clínica:* ${clinicName}\n\n` +
+    `Si deseas reservar un nuevo turno o consultar huecos disponibles con nuestros doctores, abre nuestro portal oficial 👇`;
+
+  const footerText = "Portal del Paciente 24/7";
+
+  const ctaPayload = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: cleanPhone,
+    type: "interactive",
+    interactive: {
+      type: "cta_url",
+      header: {
+        type: "text",
+        text: `🦷 ${clinicName}`,
+      },
+      body: {
+        text: bodyText,
+      },
+      footer: {
+        text: footerText,
+      },
+      action: {
+        name: "cta_url",
+        parameters: {
+          display_text: ctaTitle,
+          url: portalUrl,
+        },
+      },
+    },
+  };
+
+  try {
+    const res = await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(ctaPayload),
+    });
+
+    const data = await res.json();
+    if (res.ok && !data.error) {
+      try {
+        const { recordChatMessage } = await import("./chat-store");
+        await recordChatMessage({
+          phone: cleanPhone,
+          sender: "bot",
+          text: `❌ [Cita Cancelada] ${date} ${time} [${ctaTitle}] ${portalUrl}`,
+          metadata: { targetPhoneId, messageId: data?.messages?.[0]?.id, type: "appointment_cancellation_cta" },
+        });
+      } catch (logErr) {
+        // Ignorar
+      }
+      return data;
+    }
+    console.warn("[WhatsApp API] Error de Meta enviando CTA cancellation:", data);
+    return { error: data?.error || "Error enviando mensaje interactivo de cancelación" };
+  } catch (err: any) {
+    console.warn("[WhatsApp API] Excepción enviando CTA cancellation:", err);
+    return { error: err.message || err };
+  }
+}
+
