@@ -416,15 +416,21 @@ export async function processIncomingMessage({
       normalizedButton.includes("info"));
 
   if (isInfoIntent) {
-    return sendTextMessage(
+    await sendTextMessage(
       from,
       `📍 *${clinic.nombre_clinica}*\n\n` +
       `• ⏰ *Horario de atención:* Lunes a Viernes de 09:00 a 14:30 y de 16:00 a 20:30 h\n` +
       `• 🦷 *Especialidades:* Odontología integral, Implantes, Ortodoncia y Estética Dental.\n` +
-      `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
-      `Para agendar una cita médica en tiempo real, puedes escribir *"Reservar"* o pulsar en *"Reservar cita"*.`,
+      `• 📍 *Ubicación:* ${clinic.nombre_clinica}`,
       targetPhoneId
     );
+    return sendPatientPortalInvitation({
+      to: from,
+      clinic,
+      patientName,
+      phoneNumberId: targetPhoneId,
+      mode: "booking",
+    });
   }
 
   // 5. Saludo general o mensaje inicial:
@@ -555,6 +561,8 @@ export async function sendAppointmentReminder24h(appt: AppointmentRecord) {
 
   const doctor = appt.doctor_name || "Especialista";
   const paciente = appt.patient_name || "Paciente";
+  const apptId = String(appt.id || "");
+  const cleanPhone = (appt.patient_phone || "").replace(/\D/g, "");
 
   // Guardar la cita en la sesión del paciente
   if (appt.id && appt.patient_phone) {
@@ -566,9 +574,12 @@ export async function sendAppointmentReminder24h(appt: AppointmentRecord) {
     });
   }
 
-  // Intentar primero plantilla oficial de recordatorio 24h si está aprobada en Meta
+  console.log(`[Bot Engine] ⏰ Enviando recordatorio 24h a ${appt.patient_phone} para cita ${fechaFormateada} ${horaFormateada} (${clinic.nombre_clinica})`);
+
+  // 1. Intentar primero plantilla oficial de recordatorio 24h si está aprobada en Meta
+  let tplRes: any = null;
   try {
-    const tplRes = await sendOfficialReminder24hTemplate({
+    tplRes = await sendOfficialReminder24hTemplate({
       to: appt.patient_phone,
       patientName: paciente,
       clinicName: clinic.nombre_clinica,
@@ -579,24 +590,57 @@ export async function sendAppointmentReminder24h(appt: AppointmentRecord) {
     });
     if (tplRes && !tplRes.error) {
       console.log(`[Bot Engine] ✅ Plantilla oficial 24h enviada a ${appt.patient_phone}`);
-      return tplRes;
     }
   } catch (tplErr) {
-    console.warn("[Bot Engine] Fallback a texto en recordatorio 24h:", tplErr);
+    console.warn("[Bot Engine] Fallback a interactivo en recordatorio 24h:", tplErr);
   }
 
-  const bodyText =
-    `🔔 *Recordatorio de tu Cita de Mañana — ${clinic.nombre_clinica}*\n\n` +
-    `Hola *${paciente}*, te recordamos los detalles de tu cita médica para mañana:\n\n` +
-    `• 📅 *Fecha:* ${fechaFormateada}\n` +
-    `• ⏰ *Hora:* ${horaFormateada} h\n` +
-    `• 👨‍⚕️ *Doctor/a:* ${doctor}\n` +
-    `• 📍 *Lugar:* ${clinic.nombre_clinica}\n\n` +
-    `¡Te esperamos puntual para ofrecerte la mejor atención! Si necesitas alguna indicación para llegar, escríbenos. 🦷✨`;
+  // 2. Si la plantilla oficial falló, enviar mensaje interactivo con botones de Confirmar / Anular
+  if (!tplRes || tplRes.error) {
+    const reminderBody =
+      `🔔 *Recordatorio de tu Cita de Mañana — ${clinic.nombre_clinica}*\n\n` +
+      `Hola *${paciente}*, te recordamos los detalles de tu cita médica para mañana:\n\n` +
+      `• 📅 *Fecha:* ${fechaFormateada}\n` +
+      `• ⏰ *Hora:* ${horaFormateada} h\n` +
+      `• 👨‍⚕️ *Doctor/a:* ${doctor}\n` +
+      `• 📍 *Lugar:* ${clinic.nombre_clinica}\n\n` +
+      `Por favor, pulsa abajo para confirmar tu asistencia o anular/cambiar la cita:`;
 
-  console.log(`[Bot Engine] ⏰ Enviando recordatorio final 24h a ${appt.patient_phone} para cita ${fechaFormateada} ${horaFormateada} (${clinic.nombre_clinica})`);
+    try {
+      const btnRes = await sendInteractiveButtons(
+        appt.patient_phone,
+        reminderBody,
+        [
+          { id: `btn_confirmar_${apptId}`, title: "✅ Confirmar Asistir" },
+          { id: `btn_cancelar_ask_${apptId}`, title: "❌ Anular / Cambiar" },
+        ],
+        `🦷 ${clinic.nombre_clinica}`,
+        "Confirmación 24h",
+        clinic.phone_number_id
+      );
+      if (btnRes && !btnRes.error) {
+        return btnRes;
+      }
+    } catch (btnErr) {
+      console.warn("[Bot Engine] Fallback interactivo 24h:", btnErr);
+    }
+  }
 
-  return sendTextMessage(appt.patient_phone, bodyText, clinic.phone_number_id);
+  // 3. Enviar siempre el botón directo al Portal del Paciente [🔄 Mis Citas]
+  // para que pueda gestionar, ver detalles o anular en 1 solo tap
+  try {
+    await sendPatientPortalInvitation({
+      to: appt.patient_phone,
+      clinic,
+      patientName: paciente,
+      phoneNumberId: clinic.phone_number_id,
+      mode: "manage",
+    });
+  } catch (portalErr) {
+    console.warn("[Bot Engine] Error enviando portal invitation en 24h reminder:", portalErr);
+  }
+
+  return tplRes;
 }
 
 /**

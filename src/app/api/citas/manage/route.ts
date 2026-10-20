@@ -14,6 +14,7 @@ import {
   sendOfficialConfirmation48hTemplate,
   sendOfficialModificationTemplate,
   sendOfficialCancellationTemplate,
+  sendPatientPortalInvitation,
 } from "@/lib/whatsapp";
 import {
   createCalendarAppointment,
@@ -632,6 +633,19 @@ export async function POST(request: NextRequest) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
 
+        // 3. Enviar botón oficial del Portal del Paciente para que tenga acceso permanente a su cita en 1 tap
+        try {
+          await sendPatientPortalInvitation({
+            to: normalizedPhone,
+            clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
+            patientName: targetName,
+            phoneNumberId: clinic.phone_number_id,
+            mode: "manage",
+          });
+        } catch (portalErr) {
+          console.warn("[Citas API] Error enviando portal invitation tras create:", portalErr);
+        }
+
       } else if (action === "update") {
         // CITA MODIFICADA
         // 1. PRIORIDAD 1: Plantilla Oficial Meta aprobada (modificacion_cita)
@@ -694,6 +708,19 @@ export async function POST(request: NextRequest) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
 
+        // 3. Enviar botón oficial del Portal del Paciente actualizado [🔄 Mis Citas]
+        try {
+          await sendPatientPortalInvitation({
+            to: normalizedPhone,
+            clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
+            patientName: targetName,
+            phoneNumberId: clinic.phone_number_id,
+            mode: "manage",
+          });
+        } catch (portalErr) {
+          console.warn("[Citas API] Error enviando portal invitation tras update:", portalErr);
+        }
+
       } else if (action === "cancel" || finalStatus === "Cancelada") {
         // CITA CANCELADA
         // 1. PRIORIDAD 1: Plantilla Oficial Meta aprobada (cancelacion_cita)
@@ -735,6 +762,19 @@ export async function POST(request: NextRequest) {
 
         if (!whatsappResponse || whatsappResponse.error) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
+        }
+
+        // 3. Enviar botón oficial del Portal del Paciente [📅 Abrir Portal] para nueva reserva inmediata
+        try {
+          await sendPatientPortalInvitation({
+            to: normalizedPhone,
+            clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
+            patientName: targetName,
+            phoneNumberId: clinic.phone_number_id,
+            mode: "booking",
+          });
+        } catch (portalErr) {
+          console.warn("[Citas API] Error enviando portal invitation tras cancel:", portalErr);
         }
       }
 

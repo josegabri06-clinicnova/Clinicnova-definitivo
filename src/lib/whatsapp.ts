@@ -215,125 +215,36 @@ export async function sendOfficialBookingTemplate({
     ? clinicSchedule.trim()
     : "L-V 08:00-14:00 / 16:00-21:00";
 
-  // Intentar envío con payloads explícitos de Quick Reply
-  let res = await sendTemplateMessage({
+  // Enviar invitación interactiva oficial con botón directo [📅 Abrir Portal]
+  return sendPatientPortalInvitation({
     to,
-    templateName: "coger_cita_dentok2",
-    languageCode: "en",
+    clinic: { id_clinica: 93, nombre_clinica: safeName, horario_atencion: safeSchedule },
     phoneNumberId,
-    components: [
-      {
-        type: "body",
-        parameters: [
-          { type: "text", text: safeName },
-          { type: "text", text: safeSchedule },
-        ],
-      },
-      {
-        type: "button",
-        sub_type: "quick_reply",
-        index: "0",
-        parameters: [{ type: "payload", payload: "btn_reservar" }],
-      },
-      {
-        type: "button",
-        sub_type: "quick_reply",
-        index: "1",
-        parameters: [{ type: "payload", payload: "btn_gestionar" }],
-      },
-    ],
+    mode: "booking",
   });
-
-  // Fallback a componentes estándar sólo con cuerpo si la plantilla de Meta no tiene parámetros dinámicos de botón
-  if (!res || res.error) {
-    res = await sendTemplateMessage({
-      to,
-      templateName: "coger_cita_dentok2",
-      languageCode: "en",
-      phoneNumberId,
-      components: [
-        {
-          type: "body",
-          parameters: [
-            { type: "text", text: safeName },
-            { type: "text", text: safeSchedule },
-          ],
-        },
-      ],
-    });
-  }
-
-  if (!res || res.error) {
-    console.warn(
-      `[WhatsApp API] Plantilla 'coger_cita_dentok2' aún no activa para PhoneId ${phoneNumberId}. Enviando invitación directa al portal del paciente.`
-    );
-    return sendPatientPortalInvitation({
-      to,
-      clinic: { id_clinica: 93, nombre_clinica: safeName, horario_atencion: safeSchedule },
-      phoneNumberId,
-      mode: "booking",
-    });
-  }
-
-  return res;
 }
 
 /**
- * Envía la plantilla oficial aprobada en Meta para Gestionar Cita (modificar_cita_dentok_solcitud)
- * Incluye botón de respuesta rápida (Quick Reply)
+ * Envía la plantilla oficial aprobada en Meta para Gestionar Cita
+ * Incluye botón directo al portal de pacientes en modo gestión [🔄 Mis Citas]
  */
 export async function sendOfficialManageTemplate({
   to,
   phoneNumberId,
   flowToken,
+  clinicName = "Clínica ClinicNova",
 }: {
   to: string;
   phoneNumberId?: string;
   flowToken?: string;
+  clinicName?: string;
 }) {
-  let res = await sendTemplateMessage({
+  return sendPatientPortalInvitation({
     to,
-    templateName: "modificar_cita_dentok_solcitud",
-    languageCode: "en",
+    clinic: { id_clinica: 93, nombre_clinica: clinicName },
     phoneNumberId,
-    components: [
-      {
-        type: "button",
-        sub_type: "quick_reply",
-        index: "0",
-        parameters: [{ type: "payload", payload: "btn_gestionar" }],
-      },
-    ],
+    mode: "manage",
   });
-
-  if (!res || res.error) {
-    res = await sendTemplateMessage({
-      to,
-      templateName: "modificar_cita_dentok_solcitud",
-      languageCode: "en",
-      phoneNumberId,
-      components: [],
-    });
-  }
-
-  if (!res || res.error) {
-    console.warn(
-      `[WhatsApp API] Plantilla 'modificar_cita_dentok_solcitud' no disponible para PhoneId ${phoneNumberId}. Activando gestión interactiva directa.`
-    );
-    return sendInteractiveButtons(
-      to,
-      `¡Hola! Para gestionar, modificar o cancelar tu cita médica, selecciona la opción que desees:`,
-      [
-        { id: "btn_modificar", title: "✏️ Modificar fecha" },
-        { id: "btn_cancelar", title: "🗑️ Anular cita" },
-      ],
-      undefined,
-      "Gestión de Citas",
-      phoneNumberId
-    );
-  }
-
-  return res;
 }
 
 /**
@@ -1126,6 +1037,17 @@ export async function sendPatientPortalInvitation({
 
     const data = await res.json();
     if (res.ok && !data.error) {
+      try {
+        const { recordChatMessage } = await import("./chat-store");
+        await recordChatMessage({
+          phone: cleanPhone,
+          sender: "bot",
+          text: `[Portal del Paciente: ${ctaTitle}] ${portalUrl}`,
+          metadata: { targetPhoneId, messageId: data?.messages?.[0]?.id, type: "patient_portal_invitation" },
+        });
+      } catch (logErr) {
+        // Ignorar
+      }
       return data;
     }
     console.warn("[WhatsApp API] Fallback de cta_url a mensaje de texto enriquecido:", data);

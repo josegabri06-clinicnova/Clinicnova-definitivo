@@ -55,10 +55,10 @@ export default function PatientPortalPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#0B0F17] flex items-center justify-center p-4">
+        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-8 h-8 border-2 border-zinc-700 border-t-white rounded-full animate-spin" />
-            <p className="text-xs font-medium text-zinc-400">Accediendo a la agenda...</p>
+            <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
+            <p className="text-xs font-medium text-slate-500">Accediendo a la agenda médica...</p>
           </div>
         </div>
       }
@@ -118,53 +118,44 @@ function PatientPortalContent() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // Next 10 working days for clean neutral date picker
-  const workingDays = useMemo(() => {
-    const days: Array<{ iso: string; label: string; dayNum: string; monthName: string }> = [];
-    const tz = clinic.timezone || "Europe/Madrid";
-    let cursor = DateTime.now().setZone(tz);
-    // Si ya pasa de las 19:30, empezar desde mañana
-    if (cursor.hour >= 20) {
-      cursor = cursor.plus({ days: 1 });
-    }
-
-    while (days.length < 10) {
-      // Días laborables (Lunes a Viernes)
-      if (cursor.weekday !== 6 && cursor.weekday !== 7) {
-        const rawDay = cursor.setLocale("es").toFormat("ccc");
-        const capDay = rawDay.charAt(0).toUpperCase() + rawDay.slice(1);
-        days.push({
-          iso: cursor.toFormat("yyyy-MM-dd"),
-          label: capDay,
-          dayNum: cursor.toFormat("d"),
-          monthName: cursor.setLocale("es").toFormat("LLL").toUpperCase(),
-        });
-      }
-      cursor = cursor.plus({ days: 1 });
-    }
-    return days;
-  }, [clinic.timezone]);
-
-  // Carga inicial de datos
+  // 1. Cargar datos iniciales del portal
   const loadPortalData = async () => {
     try {
       setLoadingInitial(true);
-      const url = `/api/citas/portal-data?clinic=${clinicParam}&phone=${encodeURIComponent(patientPhone || phoneParam)}`;
+      const url = `/api/citas/portal-data?clinic=${clinicParam}&phone=${encodeURIComponent(phoneParam)}`;
       const res = await fetch(url);
       const data = await res.json();
+
       if (data.success) {
-        setClinic(data.clinic);
-        setDoctors(data.doctors || []);
-        setTreatments(data.treatments || []);
-        setActiveAppointments(data.activeAppointments || []);
-        if (data.activeAppointments && data.activeAppointments.length > 0 && !searchParams.get("new")) {
-          if (defaultTabParam === "citas") {
+        if (data.clinic) {
+          setClinic({
+            id: data.clinic.id,
+            name: data.clinic.name,
+            phone: data.clinic.phone || "",
+            address: data.clinic.address || "",
+            city: data.clinic.city || "",
+            schedule: data.clinic.schedule || "L-V 09:00-14:30 / 16:00-20:30",
+            timezone: data.clinic.timezone || "Europe/Madrid",
+          });
+        }
+        if (Array.isArray(data.doctors)) {
+          setDoctors(data.doctors);
+        }
+        if (Array.isArray(data.treatments)) {
+          setTreatments(data.treatments);
+          if (data.treatments.length > 0 && !selectedTreatment) {
+            setSelectedTreatment(data.treatments[0].id);
+          }
+        }
+        if (Array.isArray(data.activeAppointments)) {
+          setActiveAppointments(data.activeAppointments);
+          if (data.activeAppointments.length > 0 && defaultTabParam === "citas") {
             setActiveTab("citas");
           }
         }
       }
-    } catch (e) {
-      console.error("Error cargando portal:", e);
+    } catch (err) {
+      console.error("[Patient Portal] Error cargando datos:", err);
     } finally {
       setLoadingInitial(false);
     }
@@ -172,78 +163,117 @@ function PatientPortalContent() {
 
   useEffect(() => {
     loadPortalData();
-  }, [clinicParam]);
+  }, [clinicParam, phoneParam]);
 
-  // Selección automática del primer día disponible
+  // Generar los próximos 14 días laborables
+  const workingDays = useMemo(() => {
+    const list: { iso: string; label: string; dayNum: number; monthName: string }[] = [];
+    let current = DateTime.now().setZone(clinic.timezone || "Europe/Madrid").plus({ days: 1 });
+    let count = 0;
+
+    while (count < 14) {
+      // 1-5 son Lunes a Viernes
+      if (current.weekday >= 1 && current.weekday <= 5) {
+        list.push({
+          iso: current.toISODate()!,
+          label: current.setLocale("es").toFormat("ccc").slice(0, 3).toUpperCase(),
+          dayNum: current.day,
+          monthName: current.setLocale("es").toFormat("LLL"),
+        });
+        count++;
+      }
+      current = current.plus({ days: 1 });
+    }
+    return list;
+  }, [clinic.timezone]);
+
+  // Inicializar fecha seleccionada con el primer día laborable disponible
   useEffect(() => {
     if (workingDays.length > 0 && !selectedDate) {
       setSelectedDate(workingDays[0].iso);
     }
   }, [workingDays, selectedDate]);
 
-  // Cargar horas reales disponibles cuando cambia la fecha o especialista
-  useEffect(() => {
-    if (!selectedDate) return;
+  // Tratamiento actual seleccionado
+  const currentTreatment = useMemo(() => {
+    return treatments.find((t) => t.id === selectedTreatment) || treatments[0];
+  }, [treatments, selectedTreatment]);
 
+  // 2. Cargar turnos disponibles en tiempo real desde Google Calendar
+  useEffect(() => {
+    if (!selectedDate || !clinic.id) return;
+
+    let isMounted = true;
     async function fetchSlots() {
       try {
         setLoadingSlots(true);
         setSelectedSlot("");
-        const selectedTreatObj = treatments.find((t) => t.id === selectedTreatment);
-        const duration = selectedTreatObj?.durationMinutes || 30;
 
-        const url = `/api/citas/slots?date=${selectedDate}&clinic=${clinicParam}&workerId=${selectedDoctor}&duration=${duration}`;
+        const duration = currentTreatment?.durationMinutes || 30;
+        let url = `/api/citas/slots?date=${selectedDate}&clinic=${clinic.id}&duration=${duration}`;
+        if (selectedDoctor && selectedDoctor !== "any") {
+          url += `&workerId=${selectedDoctor}`;
+        }
+
         const res = await fetch(url);
         const data = await res.json();
-        if (data.success && Array.isArray(data.slots)) {
-          setAvailableSlots(data.slots.filter((s: TimeSlot) => s.available));
-        } else {
-          setAvailableSlots([]);
+
+        if (isMounted) {
+          if (data.success && Array.isArray(data.slots)) {
+            const availableOnly = data.slots.filter((s: TimeSlot) => s.available);
+            setAvailableSlots(availableOnly);
+          } else {
+            setAvailableSlots([]);
+          }
         }
       } catch (err) {
-        console.error("Error cargando turnos:", err);
-        setAvailableSlots([]);
+        if (isMounted) setAvailableSlots([]);
       } finally {
-        setLoadingSlots(false);
+        if (isMounted) setLoadingSlots(false);
       }
     }
 
     fetchSlots();
-  }, [selectedDate, selectedDoctor, selectedTreatment, clinicParam, treatments]);
 
-  // Confirmar Cita
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDate, selectedDoctor, selectedTreatment, clinic.id, currentTreatment?.durationMinutes]);
+
+  // 3. Confirmar Reserva Unificada en 1 Solo Paso
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBookingError("");
 
+    if (!selectedSlot) {
+      setBookingError("Por favor selecciona un turno horario.");
+      return;
+    }
     if (!patientName.trim()) {
-      setBookingError("Introduce tu nombre completo.");
+      setBookingError("Indica tu nombre y apellidos.");
       return;
     }
     if (!patientPhone.trim()) {
-      setBookingError("Introduce tu teléfono móvil para enviar el justificante.");
-      return;
-    }
-    if (!selectedDate || !selectedSlot) {
-      setBookingError("Selecciona una fecha y hora disponibles.");
+      setBookingError("Indica tu número de teléfono de WhatsApp.");
       return;
     }
 
     try {
       setBookingSubmitting(true);
+
       const treatObj = treatments.find((t) => t.id === selectedTreatment);
-      const docObj = doctors.find((d) => String(d.id) === String(selectedDoctor));
+      const docObj = doctors.find((d) => String(d.id) === selectedDoctor);
 
       const payload = {
         action: "create",
         pacienteNombre: patientName.trim(),
         telefono: patientPhone.trim(),
         fecha: selectedDate,
-        hora: selectedSlot, // "09:00"
+        hora: selectedSlot,
         tipo: treatObj ? treatObj.fullTitle : "Consulta General",
         duracion: treatObj ? treatObj.durationMinutes : 30,
-        doctor: docObj ? docObj.name : "Cualquier especialista",
         id_trabajador: selectedDoctor !== "any" ? Number(selectedDoctor) : undefined,
+        doctor: docObj ? docObj.name : undefined,
         clinicId: clinic.id,
         clinicName: clinic.name,
       };
@@ -389,50 +419,54 @@ function PatientPortalContent() {
 
   if (loadingInitial) {
     return (
-      <div className="min-h-screen bg-[#0B0F17] text-zinc-100 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-zinc-700 border-t-zinc-200 rounded-full animate-spin" />
-          <p className="text-xs text-zinc-400 font-medium">Cargando agenda médica...</p>
+          <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
+          <p className="text-xs text-slate-500 font-medium">Cargando agenda médica...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-zinc-100 antialiased selection:bg-zinc-800 selection:text-white">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 antialiased selection:bg-slate-200 selection:text-slate-900">
       {/* Toast Notificación */}
       {toastMessage && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm animate-in fade-in slide-in-from-top-3 duration-200">
           <div
-            className={`px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 border text-xs font-medium ${
+            className={`px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 border text-xs font-medium ${
               toastMessage.type === "success"
-                ? "bg-zinc-900 text-zinc-100 border-zinc-700"
-                : "bg-zinc-900 text-zinc-200 border-red-800"
+                ? "bg-white text-slate-900 border-emerald-300 shadow-emerald-500/10"
+                : "bg-white text-slate-900 border-rose-300 shadow-rose-500/10"
             }`}
           >
-            <span>{toastMessage.type === "success" ? "✓" : "!"}</span>
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+              toastMessage.type === "success" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+            }`}>
+              {toastMessage.type === "success" ? "✓" : "!"}
+            </span>
             <p>{toastMessage.text}</p>
           </div>
         </div>
       )}
 
-      {/* Header Institucional Neutro */}
-      <header className="sticky top-0 z-30 bg-[#0B0F17]/95 backdrop-blur-md border-b border-zinc-800/80">
+      {/* Header Institucional Claro & Elegante */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-2xs">
         <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between">
           <div>
-            <h1 className="text-sm font-semibold text-white tracking-tight flex items-center gap-2">
+            <h1 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
               {clinic.name}
-              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60 font-medium">
+              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
                 Citas Oficiales
               </span>
             </h1>
-            <p className="text-[11px] text-zinc-400">Portal de Autoservicio del Paciente</p>
+            <p className="text-[11px] text-slate-500">Portal de Autoservicio del Paciente</p>
           </div>
 
           {clinic.phone && (
             <a
               href={`tel:${clinic.phone}`}
-              className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs font-medium text-zinc-300 border border-zinc-800 flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors shadow-2xs"
             >
               <span>Tel:</span>
               <span>{clinic.phone}</span>
@@ -440,16 +474,16 @@ function PatientPortalContent() {
           )}
         </div>
 
-        {/* Segmented Control Neutro (Pestañas) */}
+        {/* Segmented Control Claro (Pestañas) */}
         <div className="max-w-2xl mx-auto px-4 pb-2.5">
-          <div className="flex bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-xl">
+          <div className="flex bg-slate-100 border border-slate-200/80 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab("reservar")}
               className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === "reservar"
-                  ? "bg-zinc-800 text-white shadow-xs font-semibold"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "bg-white text-slate-900 shadow-xs font-bold"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <span>Reservar Cita</span>
@@ -459,13 +493,13 @@ function PatientPortalContent() {
               onClick={() => setActiveTab("citas")}
               className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-all flex items-center justify-center gap-1.5 relative ${
                 activeTab === "citas"
-                  ? "bg-zinc-800 text-white shadow-xs font-semibold"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "bg-white text-slate-900 shadow-xs font-bold"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <span>Mis Citas</span>
               {activeAppointments.length > 0 && (
-                <span className="w-4 h-4 rounded-full bg-zinc-700 text-zinc-200 text-[10px] font-bold flex items-center justify-center">
+                <span className="w-4 h-4 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
                   {activeAppointments.length}
                 </span>
               )}
@@ -480,36 +514,36 @@ function PatientPortalContent() {
         {activeTab === "reservar" && (
           <div>
             {bookingSuccess ? (
-              /* Pantalla de Confirmación Neutra */
-              <div className="p-6 rounded-2xl bg-zinc-900/60 border border-zinc-800 text-center animate-in fade-in duration-200">
-                <div className="w-12 h-12 rounded-full bg-zinc-800 text-white text-xl flex items-center justify-center mx-auto mb-3 border border-zinc-700">
+              /* Pantalla de Confirmación Ejecutiva Clara */
+              <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm text-center animate-in fade-in duration-200">
+                <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 text-xl font-bold flex items-center justify-center mx-auto mb-3 border border-emerald-200">
                   ✓
                 </div>
-                <h2 className="text-base font-semibold text-white mb-1">Cita confirmada correctamente</h2>
-                <p className="text-xs text-zinc-400 mb-5">
-                  El turno ha quedado registrado en la agenda de <strong className="text-zinc-200">{clinic.name}</strong>.
+                <h2 className="text-base font-bold text-slate-900 mb-1">Cita confirmada correctamente</h2>
+                <p className="text-xs text-slate-600 mb-5">
+                  El turno ha quedado registrado en la agenda de <strong className="text-slate-900 font-semibold">{clinic.name}</strong>.
                 </p>
 
-                <div className="bg-[#0B0F17] rounded-xl p-4 text-left border border-zinc-800 space-y-2 text-xs mb-5">
-                  <div className="flex justify-between items-center py-1 border-b border-zinc-800/80">
-                    <span className="text-zinc-400">Paciente:</span>
-                    <span className="font-medium text-white">{bookingSuccess.patientName}</span>
+                <div className="bg-slate-50 rounded-xl p-4 text-left border border-slate-200/90 space-y-2 text-xs mb-5">
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200">
+                    <span className="text-slate-500">Paciente:</span>
+                    <span className="font-semibold text-slate-900">{bookingSuccess.patientName}</span>
                   </div>
-                  <div className="flex justify-between items-center py-1 border-b border-zinc-800/80">
-                    <span className="text-zinc-400">Tratamiento:</span>
-                    <span className="font-medium text-white">{bookingSuccess.treatment}</span>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200">
+                    <span className="text-slate-500">Tratamiento:</span>
+                    <span className="font-semibold text-slate-900">{bookingSuccess.treatment}</span>
                   </div>
-                  <div className="flex justify-between items-center py-1 border-b border-zinc-800/80">
-                    <span className="text-zinc-400">Especialista:</span>
-                    <span className="font-medium text-white">{bookingSuccess.doctor}</span>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200">
+                    <span className="text-slate-500">Especialista:</span>
+                    <span className="font-semibold text-slate-900">{bookingSuccess.doctor}</span>
                   </div>
-                  <div className="flex justify-between items-center py-1 border-b border-zinc-800/80">
-                    <span className="text-zinc-400">Fecha:</span>
-                    <span className="font-medium text-white capitalize">{bookingSuccess.dateFormatted}</span>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200">
+                    <span className="text-slate-500">Fecha:</span>
+                    <span className="font-semibold text-slate-900 capitalize">{bookingSuccess.dateFormatted}</span>
                   </div>
                   <div className="flex justify-between items-center py-1">
-                    <span className="text-zinc-400">Hora:</span>
-                    <span className="font-semibold text-white">{bookingSuccess.time} h</span>
+                    <span className="text-slate-500">Hora:</span>
+                    <span className="font-bold text-slate-900">{bookingSuccess.time} h</span>
                   </div>
                 </div>
 
@@ -520,7 +554,7 @@ function PatientPortalContent() {
                       setBookingSuccess(null);
                       setActiveTab("citas");
                     }}
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-colors"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors shadow-sm"
                   >
                     Ver en Mis Citas
                   </button>
@@ -530,18 +564,18 @@ function PatientPortalContent() {
                       setBookingSuccess(null);
                       setSelectedSlot("");
                     }}
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-xs border border-zinc-700 transition-colors"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors shadow-2xs"
                   >
                     Nueva Reserva
                   </button>
                 </div>
               </div>
             ) : (
-              /* Formulario Unificado (Una sola pantalla continua) */
+              /* Formulario Unificado (Una sola pantalla continua clara y limpia) */
               <form onSubmit={handleBookingSubmit} className="space-y-6">
                 {bookingError && (
-                  <div className="p-3 rounded-xl bg-zinc-900 border border-red-900/60 text-red-300 text-xs flex items-center gap-2">
-                    <span>!</span>
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                    <span className="font-bold">!</span>
                     <p>{bookingError}</p>
                   </div>
                 )}
@@ -549,13 +583,13 @@ function PatientPortalContent() {
                 {/* Paso 1: Tratamiento */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-                      <span className="w-4 h-4 rounded bg-zinc-800 text-zinc-300 text-[10px] font-bold flex items-center justify-center border border-zinc-700">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                      <span className="w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
                         1
                       </span>
                       Motivo o Tratamiento
                     </label>
-                    <span className="text-[11px] text-zinc-500">Duración estimada</span>
+                    <span className="text-[11px] text-slate-500">Duración estimada</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -568,17 +602,25 @@ function PatientPortalContent() {
                           onClick={() => setSelectedTreatment(t.id)}
                           className={`p-3 rounded-xl text-left border transition-all flex flex-col justify-between ${
                             isSelected
-                              ? "bg-zinc-800 border-zinc-500 text-white shadow-xs"
-                              : "bg-zinc-900/60 border-zinc-800/80 hover:bg-zinc-800/60 text-zinc-300 hover:border-zinc-700"
+                              ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                              : "bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/60 text-slate-800 shadow-2xs"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2 w-full">
                             <span className="text-xs font-semibold leading-snug">{t.fullTitle}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60 flex-shrink-0 font-medium">
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded flex-shrink-0 font-medium ${
+                              isSelected
+                                ? "bg-slate-800 text-slate-200 border border-slate-700"
+                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                            }`}>
                               {t.durationMinutes}m
                             </span>
                           </div>
-                          <p className="text-[11px] text-zinc-400 mt-1 line-clamp-1">{t.description}</p>
+                          <p className={`text-[11px] mt-1 line-clamp-1 ${
+                            isSelected ? "text-slate-300" : "text-slate-500"
+                          }`}>
+                            {t.description}
+                          </p>
                         </button>
                       );
                     })}
@@ -587,8 +629,8 @@ function PatientPortalContent() {
 
                 {/* Paso 2: Especialista */}
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-zinc-800 text-zinc-300 text-[10px] font-bold flex items-center justify-center border border-zinc-700">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <span className="w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
                       2
                     </span>
                     Especialista
@@ -600,12 +642,14 @@ function PatientPortalContent() {
                       onClick={() => setSelectedDoctor("any")}
                       className={`p-3 rounded-xl text-left border transition-all ${
                         selectedDoctor === "any"
-                          ? "bg-zinc-800 border-zinc-500 text-white shadow-xs"
-                          : "bg-zinc-900/60 border-zinc-800/80 hover:bg-zinc-800/60 text-zinc-300 hover:border-zinc-700"
+                          ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                          : "bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/60 text-slate-800 shadow-2xs"
                       }`}
                     >
                       <div className="text-xs font-semibold leading-tight">Primer disponible</div>
-                      <div className="text-[10px] text-zinc-400 mt-0.5">Cualquier doctor</div>
+                      <div className={`text-[10px] mt-0.5 ${selectedDoctor === "any" ? "text-slate-300" : "text-slate-500"}`}>
+                        Cualquier doctor
+                      </div>
                     </button>
 
                     {doctors.map((doc) => {
@@ -617,12 +661,14 @@ function PatientPortalContent() {
                           onClick={() => setSelectedDoctor(String(doc.id))}
                           className={`p-3 rounded-xl text-left border transition-all ${
                             isSelected
-                              ? "bg-zinc-800 border-zinc-500 text-white shadow-xs"
-                              : "bg-zinc-900/60 border-zinc-800/80 hover:bg-zinc-800/60 text-zinc-300 hover:border-zinc-700"
+                              ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                              : "bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/60 text-slate-800 shadow-2xs"
                           }`}
                         >
                           <div className="text-xs font-semibold leading-tight truncate">{doc.name}</div>
-                          <div className="text-[10px] text-zinc-400 mt-0.5 truncate">{doc.specialty}</div>
+                          <div className={`text-[10px] mt-0.5 truncate ${isSelected ? "text-slate-300" : "text-slate-500"}`}>
+                            {doc.specialty}
+                          </div>
                         </button>
                       );
                     })}
@@ -631,8 +677,8 @@ function PatientPortalContent() {
 
                 {/* Paso 3: Selector de Fecha */}
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-zinc-800 text-zinc-300 text-[10px] font-bold flex items-center justify-center border border-zinc-700">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <span className="w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
                       3
                     </span>
                     Fecha
@@ -648,15 +694,15 @@ function PatientPortalContent() {
                           onClick={() => setSelectedDate(d.iso)}
                           className={`flex-shrink-0 w-16 p-2 rounded-xl text-center border transition-all ${
                             isSelected
-                              ? "bg-white text-zinc-950 border-white font-bold shadow-xs"
-                              : "bg-zinc-900/60 text-zinc-300 border-zinc-800/80 hover:bg-zinc-800/60 hover:border-zinc-700"
+                              ? "bg-slate-900 text-white border-slate-900 font-bold shadow-sm"
+                              : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
                           }`}
                         >
-                          <div className={`text-[10px] uppercase font-semibold ${isSelected ? "text-zinc-900" : "text-zinc-500"}`}>
+                          <div className={`text-[10px] uppercase font-semibold ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
                             {d.label}
                           </div>
                           <div className="text-base font-black my-0.5">{d.dayNum}</div>
-                          <div className={`text-[9px] font-medium ${isSelected ? "text-zinc-800" : "text-zinc-400"}`}>
+                          <div className={`text-[9px] font-medium ${isSelected ? "text-slate-300" : "text-slate-500"}`}>
                             {d.monthName}
                           </div>
                         </button>
@@ -667,21 +713,21 @@ function PatientPortalContent() {
 
                 {/* Paso 4: Horas en Tiempo Real */}
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-zinc-800 text-zinc-300 text-[10px] font-bold flex items-center justify-center border border-zinc-700">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <span className="w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
                       4
                     </span>
                     Horas Disponibles
                   </label>
 
                   {loadingSlots ? (
-                    <div className="p-6 rounded-xl bg-zinc-900/40 border border-zinc-800/80 flex flex-col items-center justify-center gap-2">
-                      <div className="w-5 h-5 border-2 border-zinc-700 border-t-zinc-300 rounded-full animate-spin" />
-                      <p className="text-xs text-zinc-400">Verificando agenda en tiempo real...</p>
+                    <div className="p-6 rounded-xl bg-white border border-slate-200/90 shadow-2xs flex flex-col items-center justify-center gap-2">
+                      <div className="w-5 h-5 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
+                      <p className="text-xs text-slate-500">Consultando agenda médica en tiempo real...</p>
                     </div>
                   ) : availableSlots.length === 0 ? (
-                    <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 text-center">
-                      <p className="text-xs text-zinc-400">
+                    <div className="p-5 rounded-xl bg-white border border-slate-200/90 shadow-2xs text-center">
+                      <p className="text-xs text-slate-500">
                         No hay turnos libres en este día. Selecciona otra fecha arriba.
                       </p>
                     </div>
@@ -694,10 +740,10 @@ function PatientPortalContent() {
                             key={slot.time}
                             type="button"
                             onClick={() => setSelectedSlot(slot.time)}
-                            className={`py-2 px-3 rounded-lg text-xs font-medium border transition-all text-center ${
+                            className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all text-center ${
                               isSelected
-                                ? "bg-white text-zinc-950 border-white font-bold shadow-xs"
-                                : "bg-zinc-900/80 text-zinc-200 border-zinc-800 hover:bg-zinc-800 hover:border-zinc-700"
+                                ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                                : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
                             }`}
                           >
                             {slot.timeLabel || `${slot.time} h`}
@@ -709,9 +755,9 @@ function PatientPortalContent() {
                 </div>
 
                 {/* Paso 5: Datos de Contacto */}
-                <div className="space-y-3 pt-3 border-t border-zinc-800/80">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-                    <span className="w-4 h-4 rounded bg-zinc-800 text-zinc-300 text-[10px] font-bold flex items-center justify-center border border-zinc-700">
+                <div className="space-y-3 pt-3 border-t border-slate-200">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <span className="w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
                       5
                     </span>
                     Datos del Paciente
@@ -719,30 +765,30 @@ function PatientPortalContent() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <span className="block text-[11px] text-zinc-400 mb-1">Nombre y Apellidos *</span>
+                      <span className="block text-[11px] font-semibold text-slate-600 mb-1">Nombre y Apellidos *</span>
                       <input
                         type="text"
                         required
                         value={patientName}
                         onChange={(e) => setPatientName(e.target.value)}
                         placeholder="Ej: Jose Gabriel Pérez"
-                        className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-zinc-500 transition-colors placeholder:text-zinc-600"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800 transition-colors placeholder:text-slate-400 shadow-2xs"
                       />
                     </div>
                     <div>
-                      <span className="block text-[11px] text-zinc-400 mb-1">Teléfono Móvil (WhatsApp) *</span>
+                      <span className="block text-[11px] font-semibold text-slate-600 mb-1">Teléfono Móvil (WhatsApp) *</span>
                       <input
                         type="tel"
                         required
                         value={patientPhone}
                         onChange={(e) => setPatientPhone(e.target.value)}
                         placeholder="Ej: 639367930"
-                        className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-zinc-500 transition-colors placeholder:text-zinc-600"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800 transition-colors placeholder:text-slate-400 shadow-2xs"
                       />
                     </div>
                   </div>
-                  <p className="text-[11px] text-zinc-500">
-                    Se enviará el recordatorio y justificante a este número de WhatsApp.
+                  <p className="text-[11px] text-slate-500">
+                    Se enviará la confirmación y el recordatorio oficial a este número de WhatsApp.
                   </p>
                 </div>
 
@@ -751,15 +797,15 @@ function PatientPortalContent() {
                   <button
                     type="submit"
                     disabled={bookingSubmitting || !selectedSlot}
-                    className={`w-full py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
+                    className={`w-full py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm ${
                       selectedSlot && !bookingSubmitting
-                        ? "bg-white hover:bg-zinc-200 text-zinc-950 cursor-pointer shadow-sm"
-                        : "bg-zinc-800/80 text-zinc-500 border border-zinc-800 cursor-not-allowed"
+                        ? "bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                        : "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
                     }`}
                   >
                     {bookingSubmitting ? (
                       <>
-                        <div className="w-3.5 h-3.5 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin" />
+                        <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                         <span>Confirmando Reserva...</span>
                       </>
                     ) : (
@@ -777,32 +823,32 @@ function PatientPortalContent() {
           <div className="space-y-4">
             <div className="flex items-center justify-between pb-1">
               <div>
-                <h2 className="text-sm font-semibold text-white">Citas Programadas</h2>
-                <p className="text-[11px] text-zinc-400">Consulta o gestiona tus próximas visitas</p>
+                <h2 className="text-sm font-bold text-slate-900">Citas Programadas</h2>
+                <p className="text-[11px] text-slate-500">Consulta o gestiona tus próximas visitas</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("reservar")}
-                className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-medium transition-colors"
+                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs"
               >
                 + Nueva Cita
               </button>
             </div>
 
             {activeAppointments.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-zinc-900/40 border border-zinc-800/80 text-center space-y-3">
-                <div className="w-10 h-10 rounded-full bg-zinc-800 text-zinc-400 text-lg flex items-center justify-center mx-auto">
+              <div className="p-8 rounded-2xl bg-white border border-slate-200/90 shadow-2xs text-center space-y-3">
+                <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 text-lg flex items-center justify-center mx-auto">
                   📅
                 </div>
-                <h3 className="text-xs font-semibold text-white">No tienes citas activas</h3>
-                <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+                <h3 className="text-xs font-bold text-slate-900">No tienes citas activas</h3>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
                   No hemos localizado ninguna consulta activa asociada a tu número en {clinic.name}.
                 </p>
                 <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => setActiveTab("reservar")}
-                    className="py-2 px-4 rounded-lg bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 transition-colors"
+                    className="py-2 px-4 rounded-lg bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors shadow-sm"
                   >
                     Reservar Cita
                   </button>
@@ -813,29 +859,29 @@ function PatientPortalContent() {
                 {activeAppointments.map((appt) => (
                   <div
                     key={appt.id}
-                    className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 hover:border-zinc-700 transition-all space-y-3"
+                    className="p-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 shadow-2xs transition-all space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-medium bg-zinc-800 text-zinc-300 border border-zinc-700 mb-1">
+                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
                           ● {appt.status}
                         </span>
-                        <h4 className="text-xs font-semibold text-white">{appt.treatment}</h4>
-                        <p className="text-[11px] text-zinc-400">{appt.doctor}</p>
+                        <h4 className="text-xs font-bold text-slate-900">{appt.treatment}</h4>
+                        <p className="text-[11px] text-slate-500">{appt.doctor}</p>
                       </div>
 
                       <div className="text-right">
-                        <div className="text-sm font-bold text-white">{appt.time} h</div>
-                        <div className="text-[11px] text-zinc-400 capitalize">{appt.dateFormatted}</div>
+                        <div className="text-sm font-black text-slate-900">{appt.time} h</div>
+                        <div className="text-[11px] text-slate-500 capitalize">{appt.dateFormatted}</div>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-zinc-800/80 flex flex-wrap gap-2">
+                    <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => handleOpenModifyModal(appt)}
                         disabled={actionLoading}
-                        className="flex-1 py-1.5 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 border border-zinc-700 transition-colors"
+                        className="flex-1 py-1.5 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 border border-slate-200 transition-colors shadow-2xs"
                       >
                         Modificar Fecha
                       </button>
@@ -843,7 +889,7 @@ function PatientPortalContent() {
                         type="button"
                         onClick={() => handleCancelAppointment(appt)}
                         disabled={actionLoading}
-                        className="py-1.5 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs font-medium text-red-400 border border-red-950 transition-colors"
+                        className="py-1.5 px-3 rounded-lg bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 border border-rose-200 transition-colors shadow-2xs"
                       >
                         Anular
                       </button>
@@ -855,7 +901,7 @@ function PatientPortalContent() {
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="py-1.5 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-400 border border-zinc-700 transition-colors"
+                        className="py-1.5 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-600 border border-slate-200 transition-colors"
                         title="Añadir a Google Calendar"
                       >
                         Calendar
@@ -871,24 +917,24 @@ function PatientPortalContent() {
 
       {/* Modal Reprogramar Fecha */}
       {modifyModalAppt && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-md bg-[#0F1420] border-t sm:border border-zinc-800 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
               <div>
-                <h3 className="text-xs font-semibold text-white">Reprogramar Consulta</h3>
-                <p className="text-[11px] text-zinc-400">{modifyModalAppt.treatment} · {modifyModalAppt.doctor}</p>
+                <h3 className="text-xs font-bold text-slate-900">Reprogramar Consulta</h3>
+                <p className="text-[11px] text-slate-500">{modifyModalAppt.treatment} · {modifyModalAppt.doctor}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setModifyModalAppt(null)}
-                className="w-7 h-7 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center text-xs"
+                className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs font-bold"
               >
                 ✕
               </button>
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-zinc-300 mb-1.5">Selecciona Nuevo Día</span>
+              <span className="block text-xs font-bold text-slate-800 mb-1.5">Selecciona Nuevo Día</span>
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                 {workingDays.map((d) => {
                   const isSelected = modifyDate === d.iso;
@@ -899,12 +945,14 @@ function PatientPortalContent() {
                       onClick={() => setModifyDate(d.iso)}
                       className={`flex-shrink-0 w-14 p-2 rounded-lg text-center border transition-all ${
                         isSelected
-                          ? "bg-white text-zinc-950 border-white font-bold"
-                          : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:bg-zinc-800"
+                          ? "bg-slate-900 text-white border-slate-900 font-bold shadow-sm"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 shadow-2xs"
                       }`}
                     >
-                      <div className="text-[9px] uppercase font-semibold">{d.label}</div>
-                      <div className="text-sm font-black">{d.dayNum}</div>
+                      <div className={`text-[9px] uppercase font-semibold ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
+                        {d.label}
+                      </div>
+                      <div className="text-sm font-black my-0.5">{d.dayNum}</div>
                     </button>
                   );
                 })}
@@ -912,11 +960,11 @@ function PatientPortalContent() {
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-zinc-300 mb-1.5">Selecciona Nueva Hora</span>
+              <span className="block text-xs font-bold text-slate-800 mb-1.5">Selecciona Nueva Hora</span>
               {loadingModifySlots ? (
-                <div className="p-4 text-center text-xs text-zinc-400">Consultando agenda...</div>
+                <div className="p-4 text-center text-xs text-slate-500">Consultando agenda...</div>
               ) : modifySlots.length === 0 ? (
-                <div className="p-3 rounded-lg bg-zinc-900 text-center text-xs text-zinc-400">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
                   Sin turnos libres en este día. Selecciona otra fecha.
                 </div>
               ) : (
@@ -928,10 +976,10 @@ function PatientPortalContent() {
                         key={slot.time}
                         type="button"
                         onClick={() => setSelectedModifySlot(slot.time)}
-                        className={`py-2 px-3 rounded-lg text-xs font-medium border transition-all text-center ${
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all text-center ${
                           isSelected
-                            ? "bg-white text-zinc-950 border-white font-bold shadow-xs"
-                            : "bg-zinc-900 text-zinc-200 border-zinc-800 hover:bg-zinc-800"
+                            ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                            : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50 shadow-2xs"
                         }`}
                       >
                         {slot.timeLabel || `${slot.time} h`}
@@ -946,7 +994,7 @@ function PatientPortalContent() {
               <button
                 type="button"
                 onClick={() => setModifyModalAppt(null)}
-                className="flex-1 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition-colors"
+                className="flex-1 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
               >
                 Cancelar
               </button>
@@ -954,10 +1002,10 @@ function PatientPortalContent() {
                 type="button"
                 onClick={handleExecuteModify}
                 disabled={actionLoading || !selectedModifySlot}
-                className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition-all ${
+                className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
                   selectedModifySlot && !actionLoading
-                    ? "bg-white hover:bg-zinc-200 text-zinc-950 cursor-pointer"
-                    : "bg-zinc-800 text-zinc-600 cursor-not-allowed"
+                    ? "bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                    : "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
                 }`}
               >
                 {actionLoading ? "Guardando..." : "Confirmar Cambio"}
