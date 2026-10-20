@@ -64,7 +64,23 @@ export default function DashboardPage() {
 
   useEffect(() => {
     loadDashboardData();
-  }, []);
+
+    const handleClinicChange = () => {
+      loadDashboardData(false);
+    };
+
+    const handleFocus = () => {
+      loadDashboardData(false);
+    };
+
+    window.addEventListener('clinicnova-superadmin-clinic-change', handleClinicChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      window.removeEventListener('clinicnova-superadmin-clinic-change', handleClinicChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [user?.id_clinica]);
 
   useEffect(() => {
     const timer = setTimeout(() => setHeaderVisible(true), 80);
@@ -77,7 +93,7 @@ export default function DashboardPage() {
       refreshData();
     }, REFRESH_INTERVAL * 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [user?.id_clinica]);
 
   // Contador regresivo visual
   useEffect(() => {
@@ -101,79 +117,24 @@ export default function DashboardPage() {
     try {
       if (showFullLoader) setLoading(true);
 
-      // Contar total de clientes
-      const { count: totalPatients } = await supabase
-        .from('clientes')
-        .select('*', { count: 'exact', head: true });
+      let clinicId = user?.id_clinica || 1;
+      if (typeof window !== 'undefined') {
+        const stored = localStorage.getItem('clinicnova_superadmin_selected_clinic_id');
+        if (stored && /^\d+$/.test(stored)) {
+          clinicId = Number(stored);
+        }
+      }
 
-      // Obtener todas las citas
-      const { data: allAppointments } = await supabase
-        .from('citas_generadas_v2')
-        .select('*')
-        .order('fecha', { ascending: true });
+      const res = await fetch(`/api/dashboard/stats?clinicId=${clinicId}`);
+      const data = await res.json();
 
-      const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const todayEnd = new Date(todayStart);
-      todayEnd.setDate(todayEnd.getDate() + 1);
-
-      const todayAppointments = allAppointments?.filter(apt => {
-        const aptDate = new Date(apt.fecha);
-        return aptDate >= todayStart && aptDate < todayEnd;
-      }) || [];
-
-      const pendingAppointments = allAppointments?.filter(
-        apt => apt.estado?.toLowerCase() === 'pendiente'
-      ).length || 0;
-
-      const completedAppointments = allAppointments?.filter(
-        apt => apt.estado?.toLowerCase() === 'completada'
-      ).length || 0;
-
-      const upcoming: Appointment[] = todayAppointments
-        .filter(apt => new Date(apt.fecha) >= now)
-        .slice(0, 5)
-        .map(apt => ({
-          id: apt.id_cita,
-          patientName: apt.nombre_cliente || 'Paciente',
-          time: new Date(apt.fecha).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-          type: apt.motivo || 'Consulta general',
-          status: apt.estado || 'Confirmada',
-          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(apt.nombre_cliente || 'P')}&background=0D9488&color=fff`,
-        }));
-
-      const recentAppointments = allAppointments?.slice(-5).reverse() || [];
-      const activities: Activity[] = recentAppointments.map((apt) => ({
-        id: apt.id_cita,
-        type: 'appointment',
-        description: `Nueva cita: ${apt.nombre_cliente} - ${apt.motivo || 'Sin motivo'}`,
-        time: getTimeAgo(new Date(apt.created_at)),
-        icon: 'ri-calendar-check-line',
-        color: 'bg-teal-50 text-teal-600',
-      }));
-
-      setMetrics({
-        totalPatients: totalPatients || 0,
-        todayAppointments: todayAppointments.length,
-        pendingAppointments,
-        completedAppointments,
-      });
-
-      setUpcomingAppointments(upcoming);
-      setRecentActivity(activities);
-      if (allAppointments && allAppointments.length > 0) {
-        setChartData([
-          { month: 'Ene', citas: 12 },
-          { month: 'Feb', citas: 19 },
-          { month: 'Mar', citas: 25 },
-          { month: 'Abr', citas: 32 },
-          { month: 'May', citas: 28 },
-          { month: 'Jun', citas: 45 },
-          { month: 'Jul', citas: 40 },
-          { month: 'Ago', citas: 35 },
-          { month: 'Sep', citas: 52 },
-          { month: 'Oct', citas: allAppointments.length },
-        ]);
+      if (data.success && data.metrics) {
+        setMetrics(data.metrics);
+        setUpcomingAppointments(data.upcomingAppointments || []);
+        setRecentActivity(data.recentActivity || []);
+        if (data.chartData && data.chartData.length > 0) {
+          setChartData(data.chartData);
+        }
       }
       setLastUpdated(new Date());
     } catch (error) {
