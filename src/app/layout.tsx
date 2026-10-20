@@ -178,12 +178,55 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
         />
+        {/* Meta / Facebook JavaScript SDK Oficial */}
         <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}
+          dangerouslySetInnerHTML={{
+            __html: `
+              function statusChangeCallback(response) {
+                console.log('[Meta Login] statusChangeCallback:', response);
+                if (response && response.status === 'connected') {
+                  window.dispatchEvent(new CustomEvent('meta-auth-success', { detail: response }));
+                }
+              }
+
+              function checkLoginState() {
+                if (typeof FB !== 'undefined') {
+                  FB.getLoginStatus(function(response) {
+                    statusChangeCallback(response);
+                  });
+                }
+              }
+
+              window.checkLoginState = checkLoginState;
+              window.statusChangeCallback = statusChangeCallback;
+
+              window.fbAsyncInit = function() {
+                FB.init({
+                  appId      : '1914226022812919',
+                  cookie     : true,
+                  xfbml      : true,
+                  version    : 'v21.0'
+                });
+                FB.AppEvents.logPageView();   
+
+                FB.getLoginStatus(function(response) {
+                  statusChangeCallback(response);
+                });
+              };
+
+              (function(d, s, id){
+                 var js, fjs = d.getElementsByTagName(s)[0];
+                 if (d.getElementById(id)) {return;}
+                 js = d.createElement(s); js.id = id;
+                 js.src = "https://connect.facebook.net/en_US/sdk.js";
+                 fjs.parentNode.insertBefore(js, fjs);
+               }(document, 'script', 'facebook-jssdk'));
+            `,
+          }}
         />
       </head>
       <body className="min-h-full flex flex-col bg-black text-neutral-100 font-sans antialiased selection:bg-blue-600 selection:text-white">
+        <div id="fb-root"></div>
         {children}
       </body>
     </html>

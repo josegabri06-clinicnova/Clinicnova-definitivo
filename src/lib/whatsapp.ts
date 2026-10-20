@@ -98,6 +98,12 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
         `¡Hola ${params[0] || "Paciente"}! ⚡ Tenemos un hueco disponible anticipado en ${params[1] || "nuestra clínica"} con ${params[2] || "el especialista"} el ${params[3] || ""} a las ${params[4] || ""}.\n` +
         `[Sí, adelantar cita] [Mantener mi cita]`
       );
+    case "resena_google_post_visita":
+      return (
+        `⭐ ¡Hola ${params[0] || "Paciente"}! Gracias por visitarnos en ${params[1] || "nuestra clínica"}.\n` +
+        `¿Nos dejarías una valoración rápida en Google? Tu opinión ayuda a otros pacientes:\n` +
+        `[Dejar mi reseña en Google]`
+      );
     default:
       if (params.length > 0) {
         return `📋 [Plantilla Meta: ${templateName}]\n${params.join(" · ")}`;
@@ -187,7 +193,7 @@ export async function sendTemplateMessage({
 
 /**
  * Envía la plantilla oficial aprobada en Meta para Agendar Cita (coger_cita_dentok2)
- * Incluye el botón nativo de Flow oficial (flow_id: 907815084924286)
+ * Incluye botones de respuesta rápida (Quick Reply) que activan la réplica en código sin depender de Meta Flows
  */
 export async function sendOfficialBookingTemplate({
   to,
@@ -202,8 +208,6 @@ export async function sendOfficialBookingTemplate({
   clinicName?: string;
   clinicSchedule?: string;
 }) {
-  const components: any[] = [];
-
   const safeName = typeof clinicName === "string" && clinicName.trim()
     ? clinicName.trim()
     : "Clínica ClinicNova";
@@ -211,40 +215,77 @@ export async function sendOfficialBookingTemplate({
     ? clinicSchedule.trim()
     : "L-V 08:00-14:00 / 16:00-21:00";
 
-  components.push({
-    type: "body",
-    parameters: [
-      { type: "text", text: safeName },
-      { type: "text", text: safeSchedule },
-    ],
-  });
-
-  components.push({
-    type: "button",
-    sub_type: "flow",
-    index: "0",
-    parameters: [
-      {
-        type: "action",
-        action: {
-          flow_token: flowToken || `book_dentok_${to}`,
-        },
-      },
-    ],
-  });
-
-  return sendTemplateMessage({
+  // Intentar envío con payloads explícitos de Quick Reply
+  let res = await sendTemplateMessage({
     to,
     templateName: "coger_cita_dentok2",
     languageCode: "en",
     phoneNumberId,
-    components,
+    components: [
+      {
+        type: "body",
+        parameters: [
+          { type: "text", text: safeName },
+          { type: "text", text: safeSchedule },
+        ],
+      },
+      {
+        type: "button",
+        sub_type: "quick_reply",
+        index: "0",
+        parameters: [{ type: "payload", payload: "btn_reservar" }],
+      },
+      {
+        type: "button",
+        sub_type: "quick_reply",
+        index: "1",
+        parameters: [{ type: "payload", payload: "btn_gestionar" }],
+      },
+    ],
   });
+
+  // Fallback a componentes estándar sólo con cuerpo si la plantilla de Meta no tiene parámetros dinámicos de botón
+  if (!res || res.error) {
+    res = await sendTemplateMessage({
+      to,
+      templateName: "coger_cita_dentok2",
+      languageCode: "en",
+      phoneNumberId,
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: safeName },
+            { type: "text", text: safeSchedule },
+          ],
+        },
+      ],
+    });
+  }
+
+  if (!res || res.error) {
+    console.warn(
+      `[WhatsApp API] Plantilla 'coger_cita_dentok2' aún no activa para PhoneId ${phoneNumberId}. Enviando menú interactivo en código directo.`
+    );
+    return sendInteractiveButtons(
+      to,
+      `¡Hola! 👋 Bienvenido/a a *${safeName}* 🦷\n\n¿Quieres agendar una cita o gestionar tus consultas?\n\n⏰ *Horario:* ${safeSchedule}`,
+      [
+        { id: "btn_reservar", title: "📅 Reservar cita" },
+        { id: "btn_gestionar", title: "🔄 Gestionar cita" },
+      ],
+      undefined,
+      "Clínica Dental",
+      phoneNumberId
+    );
+  }
+
+  return res;
 }
 
 /**
  * Envía la plantilla oficial aprobada en Meta para Gestionar Cita (modificar_cita_dentok_solcitud)
- * Incluye el botón nativo de Flow oficial (flow_id: 1479757553782418)
+ * Incluye botón de respuesta rápida (Quick Reply)
  */
 export async function sendOfficialManageTemplate({
   to,
@@ -255,7 +296,7 @@ export async function sendOfficialManageTemplate({
   phoneNumberId?: string;
   flowToken?: string;
 }) {
-  return sendTemplateMessage({
+  let res = await sendTemplateMessage({
     to,
     templateName: "modificar_cita_dentok_solcitud",
     languageCode: "en",
@@ -263,19 +304,41 @@ export async function sendOfficialManageTemplate({
     components: [
       {
         type: "button",
-        sub_type: "flow",
+        sub_type: "quick_reply",
         index: "0",
-        parameters: [
-          {
-            type: "action",
-            action: {
-              flow_token: flowToken || `manage_dentok_${to}`,
-            },
-          },
-        ],
+        parameters: [{ type: "payload", payload: "btn_gestionar" }],
       },
     ],
   });
+
+  if (!res || res.error) {
+    res = await sendTemplateMessage({
+      to,
+      templateName: "modificar_cita_dentok_solcitud",
+      languageCode: "en",
+      phoneNumberId,
+      components: [],
+    });
+  }
+
+  if (!res || res.error) {
+    console.warn(
+      `[WhatsApp API] Plantilla 'modificar_cita_dentok_solcitud' no disponible para PhoneId ${phoneNumberId}. Activando gestión interactiva directa.`
+    );
+    return sendInteractiveButtons(
+      to,
+      `¡Hola! Para gestionar, modificar o cancelar tu cita médica, selecciona la opción que desees:`,
+      [
+        { id: "btn_modificar", title: "✏️ Modificar fecha" },
+        { id: "btn_cancelar", title: "🗑️ Anular cita" },
+      ],
+      undefined,
+      "Gestión de Citas",
+      phoneNumberId
+    );
+  }
+
+  return res;
 }
 
 /**
@@ -298,7 +361,7 @@ export async function sendOfficialConfirmationTemplate({
   service: string;
   phoneNumberId?: string;
 }) {
-  return sendTemplateMessage({
+  const res = await sendTemplateMessage({
     to,
     templateName: "confirmacion_cita",
     languageCode: "es",
@@ -316,6 +379,19 @@ export async function sendOfficialConfirmationTemplate({
       },
     ],
   });
+
+  if (!res || res.error) {
+    console.warn(
+      `[WhatsApp API] Plantilla 'confirmacion_cita' no disponible para PhoneId ${phoneNumberId}. Enviando confirmación por texto directo...`
+    );
+    return sendTextMessage(
+      to,
+      `¡Hola ${patientName}! 👋 Te confirmamos que tu cita en *${clinicName}* ha sido agendada con éxito:\n\n📅 Fecha: ${date}\n⏰ Hora: ${time}\n🦷 Consulta: ${service}\n\n¡Te esperamos en nuestra clínica!`,
+      phoneNumberId
+    );
+  }
+
+  return res;
 }
 
 /**

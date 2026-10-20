@@ -51,42 +51,173 @@ export const MASTER_FLOWS: MasterFlow[] = [
 ];
 
 export const MASTER_TEMPLATES: MasterTemplate[] = [
+  // 1. confirmacion_cita
   {
-    key: "welcome_booking",
-    name: "coger_cita_dentok2",
-    language: "en",
-    category: "MARKETING",
+    key: "confirmacion_cita",
+    name: "confirmacion_cita",
+    language: "es",
+    category: "UTILITY",
     version: 1,
     active: true,
     required: true,
-    requiresFlowKey: "appointment_booking",
     components: [
       {
         type: "BODY",
-        text: "¡Hola! 👋 Bienvenido/a a {{1}} 🦷  \n¿Quieres agendar una cita?  \nPulsa el botón de abajo 👇",
+        text: "¡Hola {{1}}! 👋 Te confirmamos que tu cita en *{{2}}* ha sido agendada con éxito:\n\n📅 Fecha: {{3}}\n⏰ Hora: {{4}}\n🦷 Consulta: {{5}}\n\n📍 Te esperamos en nuestra clínica. Si necesitas modificarla o tienes alguna duda, puedes responder directamente a este mensaje.",
         example: {
-          body_text: [["Dentok Murcia"]],
+          body_text: [["Carlos", "Clinica Prueba", "20/10/2026", "10:00 h", "Consulta General"]],
         },
       },
+    ],
+  },
+  // 2. cancelacion_cita
+  {
+    key: "cancelacion_cita",
+    name: "cancelacion_cita",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: true,
+    components: [
       {
-        type: "FOOTER",
-        text: "Horario {{1}}: L-V 09:00-14:30 / 16:00-20:30",
+        type: "BODY",
+        text: "¡Hola {{1}}! ❌ Te confirmamos que tu cita del {{2}} a las {{3}} en {{4}} ha sido cancelada correctamente.\n\nSi deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, indícanoslo por este chat.",
         example: {
-          header_text: ["Dentok Murcia"],
+          body_text: [["Carlos", "20/10/2026", "10:00 h", "Clinica Prueba"]],
+        },
+      },
+    ],
+  },
+  // 3. modificacion_cita
+  {
+    key: "modificacion_cita",
+    name: "modificacion_cita",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: true,
+    components: [
+      {
+        type: "BODY",
+        text: "¡Hola {{1}}! 🔄 Tu cita en *{{2}}* ha sido modificada con éxito:\n\n📅 Nueva Fecha: {{3}}\n⏰ Nueva Hora: {{4}}\n🦷 Consulta: {{5}}\n\nTu agenda ha sido actualizada en nuestro sistema. Si necesitas cualquier otro cambio, respóndenos a este mensaje.",
+        example: {
+          body_text: [["Carlos", "Clinica Prueba", "22/10/2026", "11:00 h", "Consulta General"]],
+        },
+      },
+    ],
+  },
+  // 4. recordatorio_cita_24h
+  {
+    key: "recordatorio_cita_24h",
+    name: "recordatorio_cita_24h",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: true,
+    components: [
+      {
+        type: "BODY",
+        text: "Hola {{1}}, te recordamos tu cita programada para mañana en *{{2}}*:\n\n• 📅 Fecha: {{3}}\n• ⏰ Hora: {{4}}\n• 👨‍⚕️ Especialista: {{5}}\n\n¡Te esperamos puntual para tu consulta!",
+        example: {
+          body_text: [["Carlos", "Clinica Prueba", "20/10/2026", "10:00 h", "Dr. Jose"]],
+        },
+      },
+    ],
+  },
+  // 5. recordatorio_24h_confirmar
+  {
+    key: "recordatorio_24h_confirmar",
+    name: "recordatorio_24h_confirmar",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: true,
+    components: [
+      {
+        type: "BODY",
+        text: "Hola {{1}}, te recordamos tu cita programada para mañana en *{{2}}*:\n\n• 📅 Fecha: {{3}}\n• ⏰ Hora: {{4}}\n• 👨‍⚕️ Especialista: {{5}}\n\nPor favor, selecciona una opción abajo para confirmar tu asistencia a la consulta. ¡Te esperamos!",
+        example: {
+          body_text: [["Carlos", "Clinica Prueba", "20/10/2026", "10:00 h", "Dr. Jose"]],
         },
       },
       {
         type: "BUTTONS",
         buttons: [
           {
-            type: "FLOW",
-            text: "Reservar cita",
-            flow_action: "DATA_EXCHANGE",
-            // flow_id se inyecta dinámicamente por cliente
+            type: "QUICK_REPLY",
+            text: "Confirmar Asistencia",
           },
           {
-            type: "VOICE_CALL",
-            text: "Call on WhatsApp",
+            type: "QUICK_REPLY",
+            text: "Modificar Cita",
+          },
+        ],
+      },
+    ],
+  },
+  // 6. confirmacion_cita_48h
+  {
+    key: "confirmacion_cita_48h",
+    name: "confirmacion_cita_48h",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: true,
+    components: [
+      {
+        type: "BODY",
+        text: "Estimado/a {{1}}, le recordamos que tiene una cita reservada en *{{2}}* para el {{3}} a las {{4}} con {{5}}.\n\nPor favor, seleccione una opción abajo para gestionar su cita.\n⚠️ Si no responde, su cita se mantendrá confirmada automáticamente.",
+        example: {
+          body_text: [["Carlos", "Clinica Prueba", "21/10/2026", "10:00 h", "el especialista"]],
+        },
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "QUICK_REPLY",
+            text: "Confirmar cita",
+          },
+          {
+            type: "QUICK_REPLY",
+            text: "Modificar cita",
+          },
+          {
+            type: "QUICK_REPLY",
+            text: "Cancelar cita",
+          },
+        ],
+      },
+    ],
+  },
+  // 7. coger_cita_dentok2 (Booking template with quick reply buttons)
+  {
+    key: "welcome_booking",
+    name: "coger_cita_dentok2",
+    language: "en",
+    category: "MARKETING",
+    version: 2,
+    active: true,
+    required: true,
+    components: [
+      {
+        type: "BODY",
+        text: "¡Hola! 👋 Bienvenido/a a {{1}} 🦷\n\n¿Quieres agendar una cita?\nPulsa el botón de abajo 👇\n\nHorario: {{2}}\n¡Te esperamos!",
+        example: {
+          body_text: [["Clinica Clinicnova", "L-V 08:00-14:00 / 16:00-21:00"]],
+        },
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "QUICK_REPLY",
+            text: "Reservar cita",
           },
           {
             type: "QUICK_REPLY",
@@ -96,15 +227,47 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
       },
     ],
   },
+  // 8. adelanto_cita_prioritaria
+  {
+    key: "adelanto_cita_prioritaria",
+    name: "adelanto_cita_prioritaria",
+    language: "es",
+    category: "MARKETING",
+    version: 1,
+    active: true,
+    required: false,
+    components: [
+      {
+        type: "BODY",
+        text: "¡Hola {{1}}! ⚡ Tenemos un hueco disponible anticipado en *{{2}}* con {{3}} el {{4}} a las {{5}}.\n\n¿Te gustaría adelantar tu consulta?",
+        example: {
+          body_text: [["Carlos", "Clinica Prueba", "el especialista", "20/10/2026", "09:00 h"]],
+        },
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "QUICK_REPLY",
+            text: "Sí, adelantar cita",
+          },
+          {
+            type: "QUICK_REPLY",
+            text: "Mantener mi cita",
+          },
+        ],
+      },
+    ],
+  },
+  // 9. modificar_cita_dentok_solcitud
   {
     key: "appointment_modify",
     name: "modificar_cita_dentok_solcitud",
     language: "en",
     category: "MARKETING",
-    version: 1,
+    version: 2,
     active: true,
     required: false,
-    requiresFlowKey: "appointment_modify",
     components: [
       {
         type: "BODY",
@@ -114,51 +277,14 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
         type: "BUTTONS",
         buttons: [
           {
-            type: "FLOW",
+            type: "QUICK_REPLY",
             text: "Gestionar Cita",
-            flow_action: "DATA_EXCHANGE",
-            // flow_id se inyecta dinámicamente por cliente
           },
         ],
       },
     ],
   },
-  {
-    key: "appointment_reminder_24h",
-    name: "recordatorio_cita_24h_v1",
-    language: "es",
-    category: "UTILITY",
-    version: 1,
-    active: true,
-    required: true,
-    components: [
-      {
-        type: "HEADER",
-        format: "TEXT",
-        text: "Recordatorio de Cita Dental",
-      },
-      {
-        type: "BODY",
-        text: "Hola {{1}}, te recordamos que tienes una cita en *{{2}}* el día *{{3}}* a las *{{4}}* con *{{5}}*.\n\nPor favor, confírmanos tu asistencia:",
-        example: {
-          body_text: [["Carlos", "Dentok Murcia", "01/10/2026", "10:30 h", "Dr. Luis Carlos"]],
-        },
-      },
-      {
-        type: "BUTTONS",
-        buttons: [
-          {
-            type: "QUICK_REPLY",
-            text: "✅ Sí, asistiré",
-          },
-          {
-            type: "QUICK_REPLY",
-            text: "🔄 Modificar/Anular",
-          },
-        ],
-      },
-    ],
-  },
+  // 10. resena_google_post_visita
   {
     key: "review_google_post_visita",
     name: "resena_google_post_visita",
@@ -566,14 +692,16 @@ export async function syncClientTemplates(clientId: number): Promise<number> {
 
       if (masterTpl.requiresFlowKey) {
         const clientFlow = await getClientFlow(clientId, masterTpl.requiresFlowKey);
-        if (clientFlow?.meta_flow_id) {
-          // Inyectar en el botón de tipo FLOW
-          for (const comp of components) {
-            if (comp.type === "BUTTONS" && Array.isArray(comp.buttons)) {
-              for (const btn of comp.buttons) {
-                if (btn.type === "FLOW") {
-                  btn.flow_id = Number(clientFlow.meta_flow_id) || clientFlow.meta_flow_id;
-                }
+        // Meta solo permite vincular flows publicados. Si el cliente no lo tiene publicado, usamos el Flow Maestro publicado multi-inquilino.
+        const flowIdToUse = (clientFlow?.published && clientFlow?.status === "PUBLISHED" && clientFlow?.meta_flow_id)
+          ? clientFlow.meta_flow_id
+          : (masterTpl.requiresFlowKey === "appointment_booking" ? "907815084924286" : "1479757553782418");
+
+        for (const comp of components) {
+          if (comp.type === "BUTTONS" && Array.isArray(comp.buttons)) {
+            for (const btn of comp.buttons) {
+              if (btn.type === "FLOW") {
+                btn.flow_id = Number(flowIdToUse) || flowIdToUse;
               }
             }
           }

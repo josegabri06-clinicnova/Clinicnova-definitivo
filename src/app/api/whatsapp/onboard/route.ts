@@ -23,15 +23,22 @@ export async function POST(request: NextRequest) {
     let resolvedWabaId = body.wabaId || body.waba_id;
     const displayPhoneNumber = body.displayPhoneNumber || body.display_phone_number || body.telefono || body.phone;
 
-    const appId = process.env.META_APP_ID || "1914226822812919";
+    const appId = process.env.META_APP_ID || "1914226022812919";
     const appSecret = process.env.META_APP_SECRET || "";
     const systemAccessToken = process.env.META_WA_ACCESS_TOKEN || "";
 
     let userAccessToken = "";
     let updates_display_phone = "";
 
-    // 1. Si viene el 'code' de autorización de Facebook Login, intercambiarlo por Access Token
-    if (code && appSecret) {
+    // 1. Si viene accessToken directamente (de Facebook Login statusChangeCallback / authResponse)
+    const directAccessToken = body.accessToken || body.access_token || body.authResponse?.accessToken;
+    if (directAccessToken) {
+      userAccessToken = directAccessToken;
+      console.log("[Embedded Signup] Token de usuario directo recibido en body");
+    }
+
+    // Si viene el 'code' de autorización de Facebook Login, intercambiarlo por Access Token
+    if (code && appSecret && !userAccessToken) {
       try {
         const tokenUrl = `https://graph.facebook.com/v21.0/oauth/access_token?client_id=${appId}&client_secret=${appSecret}&code=${code}`;
         const tokenRes = await fetch(tokenUrl);
@@ -39,7 +46,7 @@ export async function POST(request: NextRequest) {
 
         if (tokenData.access_token) {
           userAccessToken = tokenData.access_token;
-          console.log("[Embedded Signup] Token de usuario obtenido con éxito");
+          console.log("[Embedded Signup] Token de usuario obtenido con éxito mediante code");
         } else {
           console.warn("[Embedded Signup] Respuesta intercambio de token:", tokenData);
         }
@@ -50,7 +57,45 @@ export async function POST(request: NextRequest) {
 
     const tokenToUse = userAccessToken || systemAccessToken;
 
-    // 2. Si falta Phone Number ID pero tenemos WABA ID, consultar los números de la WABA en Meta
+    // 2. Si no tenemos WABA ID pero tenemos userAccessToken, auto-detectarlo mediante debug_token o Graph API
+    if (!resolvedWabaId && userAccessToken) {
+      try {
+        const debugUrl = `https://graph.facebook.com/v21.0/debug_token?input_token=${userAccessToken}&access_token=${appId}|${appSecret || userAccessToken}`;
+        const debugRes = await fetch(debugUrl);
+        const debugData = await debugRes.json();
+        const granularScopes = debugData?.data?.granular_scopes || [];
+        const waScope = granularScopes.find(
+          (s: any) =>
+            s.scope === "whatsapp_business_management" ||
+            s.scope === "whatsapp_business_messaging"
+        );
+        if (waScope?.target_ids && waScope.target_ids.length > 0) {
+          resolvedWabaId = waScope.target_ids[0];
+          console.log(`[Embedded Signup] WABA ID detectado vía debug_token: ${resolvedWabaId}`);
+        }
+      } catch (debugErr) {
+        console.warn("[Embedded Signup] Error en debug_token:", debugErr);
+      }
+
+      if (!resolvedWabaId) {
+        try {
+          const meWabaRes = await fetch(
+            `https://graph.facebook.com/v21.0/me?fields=whatsapp_business_accounts{id,name,phone_numbers}`,
+            { headers: { Authorization: `Bearer ${userAccessToken}` } }
+          );
+          const meWabaData = await meWabaRes.json();
+          const accounts = meWabaData?.whatsapp_business_accounts?.data;
+          if (accounts && accounts.length > 0) {
+            resolvedWabaId = accounts[0].id;
+            console.log(`[Embedded Signup] WABA ID detectado vía /me: ${resolvedWabaId}`);
+          }
+        } catch (meErr) {
+          console.warn("[Embedded Signup] Error consultando /me:", meErr);
+        }
+      }
+    }
+
+    // 3. Si falta Phone Number ID pero tenemos WABA ID, consultar los números de la WABA en Meta
     if (!resolvedPhoneNumberId && resolvedWabaId && tokenToUse) {
       try {
         const phoneListRes = await fetch(

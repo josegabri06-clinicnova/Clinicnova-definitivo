@@ -16,7 +16,12 @@ import { useEffect } from 'react';
  *    { waba_id, phone_number_id, clinic_id }.
  */
 
-const META_ONBOARD_ENDPOINT = 'https://clinicnovaa.vercel.app/api/whatsapp/onboard';
+const getOnboardEndpoint = () => {
+  if (typeof window !== 'undefined' && window.location.origin) {
+    return `${window.location.origin}/api/whatsapp/onboard`;
+  }
+  return 'https://clinic-nova.com/api/whatsapp/onboard';
+};
 
 /** Eventos de finalización válidos (el segundo es el de Coexistence). */
 const FINISH_EVENTS = ['FINISH', 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'];
@@ -45,6 +50,7 @@ export function useMetaWhatsAppSignup({
   onSuccess,
 }: UseMetaWhatsAppSignupParams) {
   useEffect(() => {
+    // 1. Listener de mensajes postMessage de Meta Embedded Signup
     const handleMetaMessage = async (event: MessageEvent) => {
       // Validar origen de Meta.
       if (!event.origin.includes('facebook.com')) return;
@@ -78,16 +84,16 @@ export function useMetaWhatsAppSignup({
         const phoneId = rawPhone ? String(rawPhone) : '';
 
         // eslint-disable-next-line no-console
-        console.log('✅ IDs de Meta capturados con éxito:', { wabaId, phoneId });
+        console.log('✅ IDs de Meta capturados con éxito vía postMessage:', { wabaId, phoneId });
 
-        // 1. Autorrellenar los inputs del formulario.
+        // Autorrellenar los inputs del formulario.
         if (phoneId && setPhoneNumberId) setPhoneNumberId(phoneId);
         if (wabaId && setWabaId) setWabaId(wabaId);
 
-        // 2. Notificar al backend de ClinicNova. No se bloquea por falta de code.
+        // Notificar al backend de ClinicNova.
         if (wabaId || phoneId) {
           try {
-            const response = await fetch(META_ONBOARD_ENDPOINT, {
+            const response = await fetch(getOnboardEndpoint(), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -113,7 +119,56 @@ export function useMetaWhatsAppSignup({
       }
     };
 
+    // 2. Listener de autenticación directa con Facebook Login Button (statusChangeCallback)
+    const handleMetaAuthSuccess = async (event: any) => {
+      const detail = event?.detail;
+      const accessToken = detail?.authResponse?.accessToken;
+      if (!accessToken) return;
+
+      console.log('🔐 [useMetaWhatsAppSignup] meta-auth-success recibido, resolviendo WABA y Phone ID en backend...');
+      try {
+        const response = await fetch(getOnboardEndpoint(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accessToken,
+            clinicId: clinicId || null,
+          }),
+        });
+
+        const json = await response.json();
+        console.log('🚀 [useMetaWhatsAppSignup] Respuesta backend para Facebook Login:', json);
+
+        const resolvedPhoneId = json?.data?.phone_number_id ? String(json.data.phone_number_id) : '';
+        const resolvedWaba = json?.data?.waba_id ? String(json.data.waba_id) : '';
+
+        if (resolvedPhoneId && setPhoneNumberId) {
+          setPhoneNumberId(resolvedPhoneId);
+        }
+        if (resolvedWaba && setWabaId) {
+          setWabaId(resolvedWaba);
+        }
+
+        if (resolvedWaba || resolvedPhoneId) {
+          if (onSuccess) {
+            onSuccess({
+              wabaId: resolvedWaba,
+              phoneId: resolvedPhoneId,
+              result: json,
+            });
+          }
+        }
+      } catch (authErr) {
+        console.error('[useMetaWhatsAppSignup] Error resolviendo token en backend:', authErr);
+      }
+    };
+
     window.addEventListener('message', handleMetaMessage);
-    return () => window.removeEventListener('message', handleMetaMessage);
+    window.addEventListener('meta-auth-success', handleMetaAuthSuccess);
+
+    return () => {
+      window.removeEventListener('message', handleMetaMessage);
+      window.removeEventListener('meta-auth-success', handleMetaAuthSuccess);
+    };
   }, [clinicId, setPhoneNumberId, setWabaId, onSuccess]);
 }

@@ -25,7 +25,7 @@ import { supabase } from '@/lib/supabase';
  * Ningún secreto (META_APP_SECRET, tokens, service role) se expone en frontend.
  */
 
-const META_APP_ID = '1914226822812919';
+const META_APP_ID = '1914226022812919';
 const META_CONFIG_ID = '1618678500008400';
 const META_SDK_VERSION = 'v21.0';
 const FACEBOOK_SDK_SRC = 'https://connect.facebook.net/es_ES/sdk.js';
@@ -47,7 +47,7 @@ const COMPLETE_ONBOARDING_FN = 'complete-onboarding';
  * Enlace oficial de onboarding de Meta. Respaldo cuando el popup del SDK no se
  * abre en algunos navegadores.
  */
-export const WHATSAPP_DIRECT_ONBOARD_URL = `https://business.facebook.com/messaging/whatsapp/onboard/?app_id=${META_APP_ID}&config_id=${META_CONFIG_ID}&extras=%7B%22setup%22%3A%7B%7D%2C%22sessionInfoVersion%22%3A%223%22%7D`;
+export const WHATSAPP_DIRECT_ONBOARD_URL = `https://business.facebook.com/messaging/whatsapp/onboard/?app_id=${META_APP_ID}&config_id=${META_CONFIG_ID}&extras=%7B%22setup%22%3A%7B%7D%2C%22featureType%22%3A%22whatsapp_business_app_onboarding%22%2C%22sessionInfoVersion%22%3A%223%22%7D`;
 
 /**
  * Error específico para cuando el usuario cierra/cancela el popup de Meta sin
@@ -607,6 +607,7 @@ export async function launchWhatsAppSignup(
         override_default_response_type: true,
         extras: {
           setup: {},
+          featureType: 'whatsapp_business_app_onboarding',
           sessionInfoVersion: '3',
         },
       },
@@ -618,15 +619,7 @@ export async function launchWhatsAppSignup(
 
   // 3. Esperamos a que el capturador reciba el waba_id (si aún no lo ha hecho).
   await waitForCapturedIds(3000);
-  const wabaId = getCapturedWhatsAppIds().wabaId;
-
-  // 4. YA NO se llama a la Edge Function de Supabase (`complete-onboarding`).
-  //    El backend de ClinicNova (https://clinicnovaa.vercel.app/api/whatsapp/onboard)
-  //    se encarga internamente del aprovisionamiento: guardar en Supabase, crear
-  //    la clínica y vincular los IDs. Aquí solo devolvemos lo capturado del flujo.
-  const phoneNumberId = '';
-  const displayPhoneNumber = '';
-  const verifiedName = '';
+  let wabaId = getCapturedWhatsAppIds().wabaId;
 
   // El `code` puede llegar por el callback de `FB.login` un instante después de
   // que el `postMessage` libere el flujo: damos una pequeña ventana de gracia.
@@ -635,8 +628,53 @@ export async function launchWhatsAppSignup(
     capturedCode = (await waitForSignupCode(2000)) || '';
   }
 
+  let phoneNumberId = '';
+  let displayPhoneNumber = '';
+  let verifiedName = '';
+
+  // 4. Conectar con el backend de ClinicNova (/api/whatsapp/onboard) para
+  //    intercambiar el authorization code con Meta Graph API, resolver el
+  //    phone_number_id y suscribir la WABA a webhooks.
+  if (capturedCode || wabaId) {
+    try {
+      const onboardEndpoint =
+        typeof window !== 'undefined' && window.location.origin
+          ? `${window.location.origin}/api/whatsapp/onboard`
+          : 'https://clinic-nova.com/api/whatsapp/onboard';
+
+      console.log('[Meta Signup] Notificando backend ClinicNova:', { code: capturedCode ? 'presente' : 'no', wabaId, clinicId });
+      const resp = await fetch(onboardEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: capturedCode || undefined,
+          wabaId: wabaId || undefined,
+          clinicId: clinicId || null,
+        }),
+      });
+
+      const onboardRes = await resp.json();
+      console.log('[Meta Signup] Respuesta backend /api/whatsapp/onboard:', onboardRes);
+
+      if (onboardRes?.success && onboardRes?.data) {
+        if (onboardRes.data.phone_number_id) {
+          phoneNumberId = String(onboardRes.data.phone_number_id);
+        }
+        if (onboardRes.data.waba_id) {
+          wabaId = String(onboardRes.data.waba_id);
+          capturedWabaId = wabaId;
+        }
+        if (onboardRes.data.display_phone_number) {
+          displayPhoneNumber = String(onboardRes.data.display_phone_number);
+        }
+      }
+    } catch (apiErr) {
+      console.warn('[Meta Signup] Error llamando a /api/whatsapp/onboard:', apiErr);
+    }
+  }
+
   let resolveError = '';
-  if (!capturedCode && !wabaId) {
+  if (!capturedCode && !wabaId && !phoneNumberId) {
     resolveError =
       'Meta no devolvió ninguna respuesta (ni authorization code ni waba_id). El flujo puede haberse abierto en otro modo, o el config_id no tiene la Coexistencia activada.';
   }

@@ -62,11 +62,23 @@ export default function NuevaClinicaPage() {
     clinicId: null,
     setPhoneNumberId: (value) => setClinica((prev) => ({ ...prev, phone_number_id: value })),
     setWabaId: (value) => setClinica((prev) => ({ ...prev, waba_id: value })),
-    onSuccess: () => {
+    onSuccess: (data) => {
       setWhatsappLinked(true);
       setWhatsappError('');
       setWhatsappConnecting(false);
-      setToast({ type: 'success', message: '¡WhatsApp conectado con éxito a Clinicnova!' });
+      const resData = (data?.result as any)?.data;
+      if (resData?.display_phone_number || resData?.phone) {
+        const phone = String(resData.display_phone_number || resData.phone).replace(/\D/g, '');
+        setClinica((prev) => ({
+          ...prev,
+          display_phone_number: resData.display_phone_number || resData.phone || prev.display_phone_number,
+          telefono: prev.telefono || phone,
+        }));
+      }
+      setToast({
+        type: 'success',
+        message: '¡WhatsApp conectado con éxito a ClinicNova! WABA ID y Phone ID listos para guardar.',
+      });
     },
   });
 
@@ -135,10 +147,22 @@ export default function NuevaClinicaPage() {
     setWhatsappConnecting(true);
     try {
       const result = await launchWhatsAppSignup();
-      // El listener unificado (useMetaWhatsAppSignup) recibe los IDs por
-      // postMessage, los pinta en el formulario y avisa al backend de ClinicNova.
-      // Solo mostramos error si Meta no devolvió absolutamente nada.
-      if (!result.wabaId && !result.code) {
+      if (result.phoneNumberId) {
+        handleClinicaChange('phone_number_id', result.phoneNumberId);
+      }
+      if (result.wabaId) {
+        handleClinicaChange('waba_id', result.wabaId);
+      }
+      if (result.displayPhoneNumber || result.phoneNumber) {
+        const phone = result.displayPhoneNumber || result.phoneNumber;
+        handleClinicaChange('display_phone_number', phone);
+        if (!clinica.telefono) {
+          handleClinicaChange('telefono', phone);
+        }
+      }
+      if (result.phoneNumberId || result.wabaId) {
+        setWhatsappLinked(true);
+      } else if (!result.wabaId && !result.code) {
         setWhatsappLinked(false);
         setWhatsappError(
           'Meta cerró el flujo sin devolver datos (ni authorization code ni WABA). Revisa que el config_id tenga la Coexistencia activada.',
@@ -265,6 +289,13 @@ export default function NuevaClinicaPage() {
           await supabase.from('trabajadores_v2').insert(workersToInsert);
         }
         success = true;
+        if (newClinic?.id_clinica && (payload.clinica.waba_id || payload.clinica.phone_number_id)) {
+          fetch('/api/whatsapp/provision', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clientId: newClinic.id_clinica }),
+          }).catch((e) => console.warn('[Provisioning] Error:', e));
+        }
       }
 
       if (!success) {
@@ -272,7 +303,7 @@ export default function NuevaClinicaPage() {
       }
 
       clearStoredCapture();
-      setToast({ type: 'success', message: '¡Clínica creada y configurada con éxito!' });
+      setToast({ type: 'success', message: '¡Clínica creada y configurada con éxito! Plantillas de WhatsApp sincronizadas.' });
       setTimeout(() => navigate('/admin/clinicas'), 1400);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error inesperado al crear la clínica.';

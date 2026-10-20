@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { arePhonesEqual, formatPhoneDisplay } from '@/lib/chat-store';
+import TemplateModal, { TemplateType } from './components/TemplateModal';
 
 interface ChatMessage {
   id: string;
@@ -47,6 +48,11 @@ export default function ChatPage() {
   const [filterType, setFilterType] = useState<'all' | 'human' | 'bot'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showPatientDrawer, setShowPatientDrawer] = useState(false);
+
+  // Estados para el Modal de Plantillas y Flows de Meta
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [selectedTemplateType, setSelectedTemplateType] = useState<TemplateType>('reminder_24h');
+  const [actionNotice, setActionNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Modo móvil: 'list' (lista de chats) vs 'chat' (conversación individual abierta)
   const [mobileView, setMobileView] = useState<'list' | 'chat'>(() => {
@@ -228,9 +234,12 @@ export default function ChatPage() {
     }
   };
 
-  // Enviar Flow Oficial de Meta directamente y reactivar Bot
-  const handleSendFlow = async (type: 'booking' | 'manage' = 'booking') => {
-    if (!selectedPhone || sendingFlow) return;
+  // Enviar cualquier Plantilla o Flow Oficial de Meta y reactivar Bot
+  const handleSendTemplate = async (
+    type: TemplateType = 'booking',
+    customDetails?: any
+  ): Promise<boolean> => {
+    if (!selectedPhone || sendingFlow) return false;
     setSendingFlow(true);
     try {
       const res = await fetch('/api/chat/send-flow', {
@@ -239,6 +248,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           phone: selectedPhone,
           type,
+          customDetails,
         }),
       });
       const data = await res.json();
@@ -257,12 +267,73 @@ export default function ChatPage() {
               : c
           )
         );
+        setActionNotice({ text: data.label || 'Plantilla oficial enviada con éxito', type: 'success' });
+        setTimeout(() => setActionNotice(null), 4000);
+        return true;
+      } else {
+        setActionNotice({ text: data.error || 'Error al enviar la plantilla', type: 'error' });
+        setTimeout(() => setActionNotice(null), 5000);
+        return false;
       }
-    } catch (err) {
-      console.error('[ChatPage] Error enviando flow:', err);
+    } catch (err: any) {
+      console.error('[ChatPage] Error enviando plantilla:', err);
+      setActionNotice({ text: err.message || 'Error de conexión con el servidor', type: 'error' });
+      setTimeout(() => setActionNotice(null), 5000);
+      return false;
     } finally {
       setSendingFlow(false);
     }
+  };
+
+  const openTemplateModal = (type: TemplateType = 'reminder_24h') => {
+    setSelectedTemplateType(type);
+    setTemplateModalOpen(true);
+  };
+
+  // Parser para renderizar botones interactivos oficiales dentro de los mensajes
+  const renderMessageContent = (text: string, isFromPatient: boolean) => {
+    const buttonRegex = /\[([^\]]+)\]/g;
+    const hasButtons = buttonRegex.test(text);
+
+    if (!hasButtons) {
+      return <p className="whitespace-pre-wrap">{text}</p>;
+    }
+
+    const cleanText = text.replace(/\[([^\]]+)\]/g, '').trim();
+    const buttons: string[] = [];
+    let match;
+    const re = /\[([^\]]+)\]/g;
+    while ((match = re.exec(text)) !== null) {
+      buttons.push(match[1]);
+    }
+
+    return (
+      <div className="space-y-2">
+        <p className="whitespace-pre-wrap">{cleanText}</p>
+        {buttons.length > 0 && (
+          <div className="pt-2 border-t border-white/20 mt-2 space-y-1">
+            <div className="text-[10px] uppercase tracking-wider font-bold opacity-85 flex items-center gap-1">
+              <i className="ri-cursor-fill"></i> Botones Interactivos WhatsApp:
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {buttons.map((btn, bIdx) => (
+                <span
+                  key={bIdx}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-2xs ${
+                    isFromPatient
+                      ? 'bg-slate-100 text-slate-800 border border-slate-300'
+                      : 'bg-white/25 backdrop-blur-xs text-white border border-white/35'
+                  }`}
+                >
+                  <i className="ri-checkbox-blank-circle-fill text-[7px] text-emerald-300"></i>
+                  {btn}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   // Filtrado de conversaciones
@@ -578,6 +649,34 @@ export default function ChatPage() {
                 </div>
               </div>
 
+              {/* Notificación de Acción / Plantilla */}
+              {actionNotice && (
+                <div
+                  className={`mx-3 md:mx-4 mt-2 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 shadow-xs transition-all animate-in fade-in ${
+                    actionNotice.type === 'success'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-rose-600 text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <i
+                      className={
+                        actionNotice.type === 'success'
+                          ? 'ri-checkbox-circle-fill text-sm'
+                          : 'ri-error-warning-fill text-sm'
+                      }
+                    ></i>
+                    <span>{actionNotice.text}</span>
+                  </div>
+                  <button
+                    onClick={() => setActionNotice(null)}
+                    className="opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <i className="ri-close-line"></i>
+                  </button>
+                </div>
+              )}
+
               {/* Mensajes Timeline */}
               <div
                 className="flex-1 overflow-y-auto p-3 md:p-5 space-y-2.5 md:space-y-3"
@@ -631,23 +730,30 @@ export default function ChatPage() {
                         >
                           {/* Badge de Remitente */}
                           {!isFromPatient && (
-                            <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider mb-0.5 opacity-90">
-                              {isHumanAgent ? (
-                                <>
-                                  <i className="ri-user-star-fill"></i> Recepción (Tú)
-                                </>
-                              ) : (
-                                <>
-                                  <i className="ri-robot-fill"></i> ClinicNova Bot
-                                </>
+                            <div className="flex items-center justify-between gap-2 text-[9px] font-bold uppercase tracking-wider mb-1 opacity-90">
+                              <div className="flex items-center gap-1">
+                                {isHumanAgent ? (
+                                  <>
+                                    <i className="ri-user-star-fill"></i> Recepción (Tú)
+                                  </>
+                                ) : (
+                                  <>
+                                    <i className="ri-robot-fill"></i> ClinicNova Bot
+                                  </>
+                                )}
+                              </div>
+                              {msg.metadata?.templateName && (
+                                <span className="bg-white/20 px-1.5 py-0.5 rounded text-[8px] font-mono tracking-normal">
+                                  {msg.metadata.templateName}
+                                </span>
                               )}
                             </div>
                           )}
 
-                          <p className="whitespace-pre-wrap">{msg.text}</p>
+                          {renderMessageContent(msg.text, isFromPatient)}
 
                           <div
-                            className={`flex items-center justify-end gap-1 text-[9px] md:text-[10px] mt-1 ${
+                            className={`flex items-center justify-end gap-1 text-[9px] md:text-[10px] mt-1.5 ${
                               isFromPatient ? 'text-slate-400' : 'text-white/80'
                             }`}
                           >
@@ -664,45 +770,116 @@ export default function ChatPage() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Plantillas y Lanzadores de Flow */}
+              {/* Barra de Plantillas y Flows de Meta WhatsApp */}
               <div className="px-2.5 md:px-4 py-1.5 md:py-2 bg-white/95 border-t border-slate-200/80 flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-shrink-0">
+                {/* Botón principal: Catálogo completo */}
                 <button
                   type="button"
-                  onClick={() => handleSendFlow('booking')}
-                  disabled={sendingFlow}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
-                  title="Enviar el formulario interactivo oficial de Meta para reservar cita"
+                  onClick={() => openTemplateModal('reminder_24h')}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1.5 flex-shrink-0"
+                  title="Abrir catálogo completo de plantillas y flows homologados por Meta"
                 >
-                  {sendingFlow ? (
-                    <i className="ri-loader-4-line text-xs animate-spin"></i>
-                  ) : (
-                    <i className="ri-calendar-event-fill text-xs text-emerald-200"></i>
-                  )}
-                  <span>🚀 Enviar Flow Cita</span>
+                  <i className="ri-flashlight-fill text-amber-400 text-xs"></i>
+                  <span>⚡ Plantillas & Flows (8)</span>
                 </button>
 
+                <div className="h-4 w-px bg-slate-200 mx-0.5 flex-shrink-0"></div>
+
+                {/* 1. Recordatorio 24h con Botones */}
                 <button
                   type="button"
-                  onClick={() => handleSendFlow('manage')}
+                  onClick={() => openTemplateModal('reminder_24h')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Enviar plantilla oficial recordatorio 24h con botones de confirmación y cambio"
+                >
+                  <i className="ri-alarm-warning-fill text-xs text-amber-100"></i>
+                  <span>⏰ Recordatorio 24h</span>
+                </button>
+
+                {/* 2. Flow Coger Cita */}
+                <button
+                  type="button"
+                  onClick={() => openTemplateModal('booking')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Enviar formulario oficial de reserva interactiva de cita"
+                >
+                  <i className="ri-calendar-check-fill text-xs text-emerald-200"></i>
+                  <span>🚀 Flow Cita</span>
+                </button>
+
+                {/* 3. Confirmación de Cita */}
+                <button
+                  type="button"
+                  onClick={() => openTemplateModal('confirmation')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Enviar confirmación oficial de cita con fecha y hora"
+                >
+                  <i className="ri-checkbox-circle-fill text-xs text-teal-200"></i>
+                  <span>✅ Confirmación</span>
+                </button>
+
+                {/* 4. Cancelación con Reagendado Flow */}
+                <button
+                  type="button"
+                  onClick={() => openTemplateModal('cancellation')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Enviar notificación de cancelación oficial con botón directo para reagendar cita"
+                >
+                  <i className="ri-close-circle-fill text-xs text-rose-200"></i>
+                  <span>❌ Cancelar</span>
+                </button>
+
+                {/* 5. Modificar Cita */}
+                <button
+                  type="button"
+                  onClick={() => openTemplateModal('modification')}
                   disabled={sendingFlow}
                   className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
-                  title="Enviar el formulario interactivo oficial de Meta para modificar o anular cita"
+                  title="Enviar notificación de cambio de cita con botón interactivo de gestión"
                 >
                   <i className="ri-repeat-line text-xs text-sky-200"></i>
-                  <span>🔄 Flow Modificar</span>
+                  <span>🔄 Modificar</span>
+                </button>
+
+                {/* 6. Hueco Disponible / Adelanto */}
+                <button
+                  type="button"
+                  onClick={() => openTemplateModal('slot_recovery')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Ofrecer adelanto de cita prioritario a paciente por hueco liberado"
+                >
+                  <i className="ri-flashlight-line text-xs text-purple-200"></i>
+                  <span>⚡ Adelanto Hueco</span>
+                </button>
+
+                {/* 7. Reseña Google */}
+                <button
+                  type="button"
+                  onClick={() => openTemplateModal('review')}
+                  disabled={sendingFlow}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white whitespace-nowrap transition-all cursor-pointer shadow-2xs flex items-center gap-1 flex-shrink-0"
+                  title="Pedir reseña de Google Maps post-visita"
+                >
+                  <i className="ri-star-fill text-xs text-amber-200"></i>
+                  <span>⭐ Reseña</span>
                 </button>
 
                 <div className="h-4 w-px bg-slate-200 mx-1 flex-shrink-0 hidden sm:block"></div>
 
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex-shrink-0 hidden sm:inline">
-                  <i className="ri-flashlight-line text-amber-500 mr-1"></i>Textos:
+                  <i className="ri-chat-quote-line text-slate-400 mr-1"></i>Textos:
                 </span>
                 {cannedResponses.map((item, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setInputText(item.text)}
-                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 border border-slate-200 text-slate-700 whitespace-nowrap transition-all cursor-pointer shadow-2xs"
+                    className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 border border-slate-200 text-slate-700 whitespace-nowrap transition-all cursor-pointer shadow-2xs flex-shrink-0"
                   >
                     {item.title}
                   </button>
@@ -891,6 +1068,20 @@ export default function ChatPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Modal de Lanzador de Plantillas y Flows de Meta */}
+        {currentConv && (
+          <TemplateModal
+            isOpen={templateModalOpen}
+            onClose={() => setTemplateModalOpen(false)}
+            initialType={selectedTemplateType}
+            patientPhone={currentConv.phone}
+            patientName={currentConv.patient_name}
+            nextAppointment={currentConv.next_appointment}
+            onSend={handleSendTemplate}
+            sending={sendingFlow}
+          />
         )}
       </div>
     </div>

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useMetaWhatsAppSignup } from '../../../hooks/useMetaWhatsAppSignup';
 import { launchWhatsAppSignup, WHATSAPP_DIRECT_ONBOARD_URL } from '../../../utils/whatsappEmbeddedSignup';
+import MetaConnectButton from '@/components/meta/MetaConnectButton';
 import { preferences as defaultPreferences } from '../../../mocks/configuracion';
 import TeamManagementSection from './components/TeamManagementSection';
 
@@ -753,11 +754,23 @@ export default function Configuracion() {
                     )}
 
                     <div className="flex flex-wrap items-center gap-3">
+                      {/* Botón Oficial Meta JavaScript SDK (Facebook Login & WhatsApp Onboarding) */}
+                      <MetaConnectButton
+                        clinicId={whatsapp.id_clinica}
+                        showDetails={true}
+                        onSuccess={() => {
+                          setWhatsappLinked(true);
+                          setSuccessMessageText('¡WhatsApp y Meta Cloud API vinculados con éxito!');
+                          setShowSuccessMessage(true);
+                          setTimeout(() => setShowSuccessMessage(false), 4000);
+                        }}
+                      />
+
                       <button
                         type="button"
                         onClick={handleWhatsAppRelink}
                         disabled={whatsappRelinking || !whatsapp.id_clinica}
-                        className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-semibold transition-all disabled:opacity-60 whitespace-nowrap cursor-pointer shadow-xs ${
+                        className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-semibold transition-all disabled:opacity-60 whitespace-nowrap cursor-pointer shadow-xs ${
                           whatsappLinked ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#25D366] hover:bg-[#1DA851]'
                         }`}
                       >

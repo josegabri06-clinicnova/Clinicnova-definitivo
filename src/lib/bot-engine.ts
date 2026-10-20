@@ -209,132 +209,62 @@ export async function processIncomingMessage({
     }
   }
 
-  // 2. Si el usuario pulsa en un botón interactivo específico de cancelación (btn_cancelar_ID)
-  const isCancelDirect = !!(buttonId && buttonId.startsWith("btn_cancelar_"));
+  // 2. Réplica en Código: Confirmación de Cancelación de Cita (btn_cancelar_ask_ID)
+  if (buttonId && buttonId.startsWith("btn_cancelar_ask_")) {
+    const apptId = buttonId.replace("btn_cancelar_ask_", "");
+    return handleReplicaCancelConfirmation(from, clinic, targetPhoneId, apptId);
+  }
 
-  if (isCancelDirect) {
-    const apptId = buttonId?.replace("btn_cancelar_", "") || "";
-    let appt: AppointmentRecord | null = null;
-    if (apptId && apptId !== buttonId && /^\d+$/.test(apptId)) {
-      appt = await getAppointmentById(apptId);
-    }
-    if (!appt && session?.selectedAppointmentId) {
-      const sessionAppt = await getAppointmentById(session.selectedAppointmentId);
-      if (sessionAppt && sessionAppt.status !== "CANCELLED") {
-        appt = sessionAppt;
-      }
-    }
-    if (appt) {
-      const apptDt = appt.start_time
-        ? DateTime.fromISO(appt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-        : null;
-      const nowClinic = DateTime.now().setZone(clinic.timezone || CLINIC_TIMEZONE);
-      if (apptDt && apptDt.isValid && apptDt <= nowClinic.plus({ hours: 4 })) {
-        return sendTextMessage(
-          from,
-          `⚠️ *Aviso de Anulación — ${clinic.nombre_clinica}*\n\n` +
-          `Tu cita está programada para dentro de menos de *4 horas*.\n\n` +
-          `Por política del centro, las anulaciones con menos de 4 horas de antelación no pueden realizarse de forma automática. Por favor, comunícate directamente con recepción al 📞 *${clinic.telefono}*.`,
-          targetPhoneId
-        );
-      }
-    }
-    if (!appt) {
-      const upcoming = await getUpcomingAppointments(from, clinic.id_clinica);
-      if (upcoming.length === 1) {
-        appt = upcoming[0];
-      } else if (upcoming.length > 1) {
-        // Enviar lista interactiva para que el paciente seleccione exactamente cuál desea anular
-        const rows = upcoming.slice(0, 10).map((a) => {
-          const dt = a.start_time
-            ? DateTime.fromISO(a.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-            : null;
-          const fechaStr = dt && dt.isValid
-            ? dt.setLocale("es").toFormat("dd/MM HH:mm'h'")
-            : a.appointment_date;
-          return {
-            id: `btn_cancelar_${a.id}`,
-            title: `🗑️ ${fechaStr}`.slice(0, 24),
-            description: `${a.patient_name || "Paciente"} - ${a.doctor_name || "Doctor"}`.slice(0, 72),
-          };
-        });
+  // 3. Réplica en Código: Ejecutar Cancelación Definitiva (btn_cancelar_ID)
+  if (buttonId && buttonId.startsWith("btn_cancelar_")) {
+    const apptId = buttonId.replace("btn_cancelar_", "");
+    return executeReplicaCancellation(from, clinic, targetPhoneId, apptId, patientName);
+  }
 
-        return sendInteractiveList(
-          from,
-          `Hemos encontrado *${upcoming.length} citas activas* asociadas a tu número en *${clinic.nombre_clinica}*.\n\nPor favor, selecciona abajo cuál de ellas deseas *anular*:`,
-          "📋 Seleccionar cita",
-          [
-            {
-              title: "Tus citas activas",
-              rows,
-            },
-          ],
-          `Anular Cita`,
-          `${clinic.nombre_clinica} · Cuidado Dental`,
-          targetPhoneId
-        );
-      }
-    }
+  // 4. Réplica en Código: Iniciar Reagendamiento / Modificar Cita (btn_modificar_ID)
+  if (buttonId && buttonId.startsWith("btn_modificar_")) {
+    const apptId = buttonId.replace("btn_modificar_", "");
+    return startReplicaRescheduleFlow(from, clinic, targetPhoneId, apptId, patientName);
+  }
 
-    if (appt) {
-      await deleteCalendarAppointment(
-        appt.google_calendar_event_id,
-        appt.start_time,
-        from
-      );
-      if (appt.id) {
-        await updateAppointmentRecord(appt.id, { status: "CANCELLED" });
+  // 5. Réplica en Código: Ejecutar Reagendamiento Seleccionado (reschedule_ID_FECHA_HORA)
+  if (buttonId && buttonId.startsWith("reschedule_")) {
+    return executeReplicaReschedule(from, clinic, targetPhoneId, buttonId, patientName);
+  }
 
-        // ⚡ Motor Anti-Huecos de Citas Canceladas (Slot Recovery Engine)
-        const cancelDate = appt.appointment_date || (appt.start_time ? appt.start_time.split("T")[0] : "");
-        const cancelTime = appt.start_time && appt.start_time.includes("T")
-          ? appt.start_time.split("T")[1].slice(0, 5)
-          : "10:00";
+  // 6. Réplica en Código: Mantener Cita sin cambios (btn_keep_ID)
+  if (buttonId && buttonId.startsWith("btn_keep_")) {
+    return sendTextMessage(
+      from,
+      `✅ ¡Perfecto! Tu cita se mantiene confirmada y programada sin ningún cambio.\n\n¡Te esperamos puntuales en *${clinic.nombre_clinica}*! 🦷✨`,
+      targetPhoneId
+    );
+  }
 
-        triggerSlotRecovery({
-          cancelledAppointmentId: appt.id,
-          date: cancelDate,
-          time: cancelTime,
-          workerId: mapDoctorToWorkerId(appt.doctor_name),
-          clinicId: clinic.id_clinica || 1,
-          clinicName: clinic.nombre_clinica,
-          targetPhoneId,
-        }).catch((err) => console.error("[Bot Engine] Error disparando Slot Recovery:", err));
-      }
-      clearSlotsCache(appt.appointment_date);
+  // 7. Réplica en Código: Gestión de Cita específica en lista (manage_appt_ID)
+  if (buttonId && buttonId.startsWith("manage_appt_")) {
+    const apptId = buttonId.replace("manage_appt_", "");
+    return startReplicaManageFlow(from, clinic, targetPhoneId, patientName, "manage", apptId);
+  }
 
-      // Limpiar contexto de la cita en sesión
-      await updateSession({
-        patientPhone: from,
-        selectedAppointmentId: undefined,
-        selectedCalendarEventId: undefined,
-      });
+  // 8. Réplica en Código: Tratamiento seleccionado del Flow Agendar Cita (treat_ID)
+  if (buttonId && buttonId.startsWith("treat_")) {
+    const treatId = buttonId.replace("treat_", "");
+    return startReplicaDoctorSelection(from, clinic, targetPhoneId, treatId, patientName);
+  }
 
-      const startDt = appt.start_time
-        ? DateTime.fromISO(appt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-        : null;
-      const fechaLabel =
-        startDt && startDt.isValid
-          ? startDt.setLocale("es").toFormat("dd/MM/yyyy 'a las' HH:mm 'h'")
-          : appt.appointment_date;
+  // 9. Réplica en Código: Doctor seleccionado del Flow Agendar Cita (doc_ID_TREAT o btn_doc_ID_TREAT)
+  if (buttonId && (buttonId.startsWith("doc_") || buttonId.startsWith("btn_doc_"))) {
+    const cleanId = buttonId.replace("btn_doc_", "").replace("doc_", "");
+    const parts = cleanId.split("_");
+    const workerId = parts[0] || "any";
+    const treatId = parts[1] || session?.selectedTreatment || "revision";
+    return startReplicaSlotSelection(from, clinic, targetPhoneId, workerId, treatId, patientName);
+  }
 
-      return sendTextMessage(
-        from,
-        `🗑️ *Tu cita en ${clinic.nombre_clinica} ha sido cancelada con éxito.*\n\n` +
-        `• 👤 *Paciente:* ${appt.patient_name || patientName || "Paciente"}\n` +
-        `• 📅 *Cita cancelada:* ${fechaLabel}\n` +
-        `• 👨‍⚕️ *Doctor:* ${appt.doctor_name || "Especialista"}\n` +
-        `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
-        `El espacio en el calendario ha quedado liberado. Si en el futuro deseas volver a agendar una cita, escribe *"Reservar"*. ¡Muchas gracias! 🦷`,
-        targetPhoneId
-      );
-    } else {
-      return sendTextMessage(
-        from,
-        `ℹ️ No encontramos ninguna cita activa para cancelar en ${clinic.nombre_clinica}. Si necesitas ayuda, por favor escríbenos directamente.`,
-        targetPhoneId
-      );
-    }
+  // 10. Réplica en Código: Hueco de Cita seleccionado del Flow Agendar Cita (slot_FECHA_HORA_DOC_TREAT)
+  if (buttonId && buttonId.startsWith("slot_")) {
+    return executeReplicaBooking(from, clinic, targetPhoneId, buttonId, patientName);
   }
 
   // 3. Si el usuario pulsa en CONFIRMAR CITA (Actuar de inmediato, sin enviar Flows)
@@ -420,289 +350,46 @@ export async function processIncomingMessage({
     );
   }
 
-  // 4. Si el usuario selecciona un hueco de la lista interactiva (slot_YYYY-MM-DD_HH:MM)
-  if (normalizedButton.startsWith("slot_") || normalizedButton.startsWith("doc_")) {
-    let targetDate = DateTime.now().setZone(clinic.timezone || CLINIC_TIMEZONE).plus({ days: 1 }).toISODate()!;
-    let hour = "10:00";
-    let doctor = "Dr. Jose";
-
-    if (normalizedButton.startsWith("slot_")) {
-      const parts = buttonId!.split("_");
-      targetDate = parts[1] || targetDate;
-      hour = parts[2] || "10:00";
-    } else if (normalizedButton.startsWith("doc_")) {
-      const workerId = Number(buttonId!.replace("doc_", "")) || 1;
-      doctor = await getWorkerNameById(workerId);
-    }
-
-    const startDt = DateTime.fromISO(`${targetDate}T${hour}:00`, { zone: clinic.timezone || CLINIC_TIMEZONE });
-    const endDt = startDt.isValid ? startDt.plus({ minutes: 30 }) : null;
-    const startIso = startDt.isValid ? startDt.toISO()! : "";
-    const endIso = endDt && endDt.isValid ? endDt.toISO()! : "";
-
-    let eventId: string | null = null;
-    try {
-      if (startIso && endIso) {
-        eventId = await createCalendarAppointment({
-          patientName: patientName || "Paciente",
-          patientPhone: from,
-          startIso,
-          endIso,
-          notes: `Reserva interactiva WhatsApp | Clínica: ${clinic.nombre_clinica} | Doctor: ${doctor}`,
-        });
-      }
-    } catch (err) {
-      console.error("[Bot Engine] Error creando evento en Calendar:", err);
-    }
-
-    try {
-      if (startIso && endIso) {
-        await saveConfirmedAppointment({
-          patient_phone: from,
-          patient_name: patientName || "Paciente",
-          patient_surname: "",
-          reason: "Consulta / Revisión",
-          doctor_name: doctor,
-          appointment_date: targetDate,
-          start_time: startIso,
-          end_time: endIso,
-          google_calendar_event_id: eventId || undefined,
-          status: "CONFIRMED",
-        }, clinic.id_clinica);
-        clearSlotsCache(targetDate);
-      }
-    } catch (err) {
-      console.error("[Bot Engine] Error guardando cita interactiva:", err);
-    }
-
-    const fechaLabel = startDt.isValid
-      ? startDt.setLocale("es").toFormat("dd/MM/yyyy")
-      : targetDate;
-
-    return sendTextMessage(
-      from,
-      `🎉 *¡Cita confirmada con éxito en ${clinic.nombre_clinica}!* \n\n` +
-      `• 👤 *Paciente:* ${patientName || "Paciente"}\n` +
-      `• 📅 *Fecha:* ${fechaLabel}\n` +
-      `• ⏰ *Hora:* ${hour} h\n` +
-      `• 👨‍⚕️ *Doctor:* ${doctor}\n` +
-      `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
-      `Si necesitas anular o modificar tu cita, escribe *"Gestionar"* en cualquier momento. ¡Te esperamos! 🦷`,
-      targetPhoneId
-    );
-  }
-
-  // 5. CLASIFICADOR INTELIGENTE DE LENGUAJE NATURAL
+  // 4. CLASIFICADOR INTELIGENTE DE LENGUAJE NATURAL E INTENCIONES
   // A) Intención de CANCELAR / ANULAR CITA
   const cancelRegex = /(cancel|anul|no puedo ir|no voy a poder|no podr[eé]|no puedo asistir|no podre asistir|no podré asistir|no voy a poder asistir|no me va bien|no me viene bien|imposible ir|imposible asistir|borrar cita|eliminar cita|quitar cita|dar de baja)/i;
-  const isCancelIntent = cancelRegex.test(normalizedText) || normalizedButton === "btn_cancelar";
+  const isCancelIntent = cancelRegex.test(normalizedText) || normalizedButton === "btn_cancelar" || normalizedButton.includes("cancelar");
 
   // B) Intención de MODIFICAR / CAMBIAR / REAGENDAR CITA
   const modifyRegex = /(cambi|modif|reagend|reprogram|pospon|aplaz|mover (la )?cita|pasar (la )?cita|otr[oa] (d[ií]a|hora|fecha)|gestiona|mis? citas?)/i;
   const isModifyIntent =
     (!isCancelIntent && modifyRegex.test(normalizedText)) ||
     normalizedButton === "btn_gestionar" ||
+    normalizedButton === "gestionar cita" ||
+    normalizedButton === "gestionar" ||
+    normalizedText === "gestionar cita" ||
+    normalizedText === "gestionar" ||
     normalizedButton.includes("modificar") ||
     normalizedButton.includes("cambiar");
 
-  // C) Si el paciente quiere cancelar, anular o modificar/cambiar su cita:
+  // C) Si el paciente pulsa en "Gestionar Cita" o expresa intención de cancelar/modificar:
+  // Lanzar la Réplica en Código del Flow de Gestión (idéntico a flow_modificar_cita.json)
   if (isCancelIntent || isModifyIntent) {
-    const allUpcoming = await getUpcomingAppointments(from, clinic.id_clinica, 0);
-    const eligibleUpcoming = await getUpcomingAppointments(from, clinic.id_clinica, 4);
-
-    if (allUpcoming.length > 0 && eligibleUpcoming.length === 0) {
-      const nextAppt = allUpcoming[0];
-      const dt = nextAppt.start_time
-        ? DateTime.fromISO(nextAppt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-        : null;
-      const rawDateStr = dt && dt.isValid
-        ? dt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'a las' HH:mm 'h'")
-        : nextAppt.appointment_date;
-      const fechaLabel = rawDateStr.charAt(0).toUpperCase() + rawDateStr.slice(1);
-      const docLabel = nextAppt.doctor_name || "Especialista";
-
-      return sendTextMessage(
-        from,
-        `⚠️ *Aviso de Gestión de Cita — ${clinic.nombre_clinica}*\n\n` +
-        `Hemos localizado tu cita con *${docLabel}* para el *${fechaLabel}* (en menos de 4 horas).\n\n` +
-        `Por política de la clínica, las anulaciones o modificaciones automáticas requieren un *mínimo de 4 horas de antelación*.\n\n` +
-        `Al faltar menos de 4 horas para tu consulta, por favor contacta directamente con el centro llamando al 📞 *${clinic.telefono}* para que podamos atenderte y gestionar tu caso personalmente. 🦷`,
-        targetPhoneId
-      );
-    }
-
-    const upcoming = eligibleUpcoming;
-
-    if (upcoming && upcoming.length > 0) {
-      if (upcoming.length === 1) {
-        const nextAppt = upcoming[0];
-        const dt = nextAppt.start_time
-          ? DateTime.fromISO(nextAppt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-          : null;
-        const rawDateStr = dt && dt.isValid
-          ? dt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'a las' HH:mm 'h'")
-          : nextAppt.appointment_date;
-        const fechaLabel = rawDateStr.charAt(0).toUpperCase() + rawDateStr.slice(1);
-        const docLabel = nextAppt.doctor_name || "Especialista";
-        const reasonLabel = nextAppt.reason ? `\n🩺 *Tratamiento:* ${nextAppt.reason}` : "";
-
-        if (isCancelIntent) {
-          await sendTextMessage(
-            from,
-            `❌ *Anulación de Cita en ${clinic.nombre_clinica}*\n\n` +
-            `Hemos localizado tu cita activa:\n` +
-            `📅 *${fechaLabel}*\n` +
-            `👨‍⚕️ *Especialista:* ${docLabel}` +
-            `${reasonLabel}\n\n` +
-            `Para confirmar la anulación y liberar tu hueco en el calendario, pulsa en el botón oficial de *"Gestionar Cita"* a continuación 👇`,
-            targetPhoneId
-          );
-        } else {
-          await sendTextMessage(
-            from,
-            `🔄 *Modificación de Cita en ${clinic.nombre_clinica}*\n\n` +
-            `Hemos localizado tu cita activa:\n` +
-            `📅 *${fechaLabel}*\n` +
-            `👨‍⚕️ *Especialista:* ${docLabel}` +
-            `${reasonLabel}\n\n` +
-            `Para seleccionar un nuevo día u horario en tiempo real, pulsa en el botón oficial de *"Gestionar Cita"* a continuación 👇`,
-            targetPhoneId
-          );
-        }
-      } else {
-        const summaryLines = upcoming.map((appt, i) => {
-          const aDt = appt.start_time
-            ? DateTime.fromISO(appt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-            : null;
-          const aFecha = aDt && aDt.isValid
-            ? aDt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'a las' HH:mm 'h'")
-            : appt.appointment_date;
-          const capFecha = aFecha.charAt(0).toUpperCase() + aFecha.slice(1);
-          const doc = appt.doctor_name || "Especialista";
-          const treat = appt.reason ? ` · ${appt.reason}` : "";
-          return `*${i + 1}.* 📅 ${capFecha}\n    👨‍⚕️ ${doc}${treat}`;
-        }).join("\n\n");
-
-        if (isCancelIntent) {
-          await sendTextMessage(
-            from,
-            `❌ *Anulación de Citas en ${clinic.nombre_clinica}*\n\n` +
-            `Hemos localizado *${upcoming.length} citas activas* a tu nombre:\n\n` +
-            `${summaryLines}\n\n` +
-            `Para seleccionar cuál de ellas deseas anular y liberar tu hueco en el calendario, pulsa en el botón oficial de *"Gestionar Cita"* a continuación 👇`,
-            targetPhoneId
-          );
-        } else {
-          await sendTextMessage(
-            from,
-            `🔄 *Modificación de Citas en ${clinic.nombre_clinica}*\n\n` +
-            `Hemos localizado *${upcoming.length} citas activas* a tu nombre:\n\n` +
-            `${summaryLines}\n\n` +
-            `Para elegir cuál de ellas deseas modificar de día u horario en tiempo real, pulsa en el botón oficial de *"Gestionar Cita"* a continuación 👇`,
-            targetPhoneId
-          );
-        }
-      }
-
-      // Enviar formulario interactivo WhatsApp Flow oficial "Gestionar Cita"
-      const manageTplRes = await sendOfficialManageTemplate({
-        to: from,
-        phoneNumberId: targetPhoneId,
-        flowToken: `manage_${clinic.id_clinica}_${from}`,
-      });
-      if (manageTplRes && !manageTplRes.error) {
-        return manageTplRes;
-      }
-
-      const manageRes = await sendDirectManageFlow(from, clinic.id_clinica, targetPhoneId, clinic.nombre_clinica);
-      if (manageRes && !manageRes.error) {
-        return manageRes;
-      }
-
-      // Si el flow no estuviese disponible, fallback interactivo
-      if (upcoming.length === 1) {
-        const singleAppt = upcoming[0];
-        const dtFallback = singleAppt.start_time
-          ? DateTime.fromISO(singleAppt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-          : null;
-        const flLabel = dtFallback && dtFallback.isValid
-          ? dtFallback.setLocale("es").toFormat("dd/MM HH:mm'h'")
-          : singleAppt.appointment_date;
-
-        return sendInteractiveButtons(
-          from,
-          `¿Qué deseas hacer con tu cita del *${flLabel}*?`,
-          [
-            { id: `btn_cancelar_${singleAppt.id}`, title: "🗑️ Anular mi cita" },
-            { id: "btn_reservar", title: "📅 Elegir otro día" },
-            { id: "btn_info", title: "📞 Hablar con clínica" },
-          ],
-          undefined,
-          "Gestión de Citas",
-          targetPhoneId
-        );
-      } else {
-        const rows = upcoming.slice(0, 10).map((a) => {
-          const dt = a.start_time
-            ? DateTime.fromISO(a.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
-            : null;
-          const fechaStr = dt && dt.isValid
-            ? dt.setLocale("es").toFormat("dd/MM HH:mm'h'")
-            : a.appointment_date;
-          return {
-            id: `btn_cancelar_${a.id}`,
-            title: `🗑️ ${fechaStr}`.slice(0, 24),
-            description: `${a.patient_name || "Paciente"} - ${a.doctor_name || "Doctor"}`.slice(0, 72),
-          };
-        });
-
-        return sendInteractiveList(
-          from,
-          `Hemos encontrado *${upcoming.length} citas activas* asociadas a tu número en *${clinic.nombre_clinica}*.\n\nPor favor, selecciona abajo cuál deseas gestionar:`,
-          "📋 Seleccionar cita",
-          [
-            {
-              title: "Tus citas activas",
-              rows,
-            },
-          ],
-          targetPhoneId
-        );
-      }
-    } else {
-      // Paciente sin citas activas
-      return sendTextMessage(
-        from,
-        `ℹ️ No hemos encontrado ninguna cita activa pendiente de anulación o modificación asociada a tu número en *${clinic.nombre_clinica}*.\n\n` +
-        `Si deseas agendar una nueva cita médica, pulsa en *"📋 Reservar cita"* o escribe *"Quiero una cita"*. ¡Te esperamos! 🦷`,
-        targetPhoneId
-      );
-    }
+    return startReplicaManageFlow(from, clinic, targetPhoneId, patientName, isCancelIntent ? "cancel" : "manage");
   }
 
   // D) Intención de RESERVAR CITA
+  // Si pulsa el botón de respuesta rápida "Reservar cita" o escribe intención de cita:
+  // Lanzar la Réplica en Código del Flow de Agendar Cita (idéntico a flow_agendar_cita.json)
   const bookingRegex = /(reserv|agend|pedir cita|coger cita|nueva cita|quiero (una )?cita|solicitar cita)/i;
   const isBookingIntent =
     !isCancelIntent &&
     !isModifyIntent &&
     (bookingRegex.test(normalizedText) ||
       normalizedButton === "btn_reservar" ||
+      normalizedButton === "reservar cita" ||
+      normalizedButton === "reservar" ||
+      normalizedText === "reservar cita" ||
+      normalizedText === "reservar" ||
       normalizedButton.includes("reserv"));
 
   if (isBookingIntent) {
-    // 1. Prioridad absoluta: Plantilla oficial aprobada en Meta (coger_cita_dentok2)
-    const clinicSchedule = typeof clinic.horario_atencion === "string" && clinic.horario_atencion.trim()
-      ? clinic.horario_atencion.trim()
-      : "L-V 08:00-14:00 / 16:00-21:00";
-
-    const officialTplRes = await sendOfficialBookingTemplate({
-      to: from,
-      phoneNumberId: targetPhoneId,
-      flowToken: `book_${clinic.id_clinica}_${from}`,
-      clinicName: clinic.nombre_clinica || "Clínica ClinicNova",
-      clinicSchedule,
-    });
-    return officialTplRes;
+    return startReplicaBookingFlow(from, clinic, targetPhoneId, patientName);
   }
 
   // E) Intención de INFORMACIÓN / HORARIOS / UBICACIÓN
@@ -722,12 +409,14 @@ export async function processIncomingMessage({
       `• ⏰ *Horario de atención:* Lunes a Viernes de 09:00 a 14:30 y de 16:00 a 20:30 h\n` +
       `• 🦷 *Especialidades:* Odontología integral, Implantes, Ortodoncia y Estética Dental.\n` +
       `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
-      `Para agendar una cita médica en tiempo real, puedes escribir *"Reservar"* o pulsar en *"📋 Reservar cita"*.`,
+      `Para agendar una cita médica en tiempo real, puedes escribir *"Reservar"* o pulsar en *"Reservar cita"*.`,
       targetPhoneId
     );
   }
 
-  // 6. Saludo general: Enviar exclusivamente la plantilla oficial aprobada en Meta (coger_cita_dentok2)
+  // 5. Saludo general o mensaje inicial:
+  // Enviar exclusivamente la plantilla oficial aprobada en Meta (coger_cita_dentok2)
+  // que incluye botones de respuesta rápida ("Reservar cita" y "Gestionar cita")
   const clinicLabel = clinic.nombre_clinica || "Clínica ClinicNova";
   const clinicSchedule = typeof clinic.horario_atencion === "string" && clinic.horario_atencion.trim()
     ? clinic.horario_atencion.trim()
@@ -736,7 +425,7 @@ export async function processIncomingMessage({
   return sendOfficialBookingTemplate({
     to: from,
     phoneNumberId: targetPhoneId,
-    flowToken: `book_${clinic.id_clinica}_${from}`,
+    flowToken: `welcome_${clinic.id_clinica}_${from}`,
     clinicName: clinicLabel,
     clinicSchedule,
   });
@@ -987,8 +676,765 @@ export async function send3MonthRecall(appt: AppointmentRecord) {
 // Alias retrocompatible
 export const send6MonthRecall = send3MonthRecall;
 
+// ==============================================================================
+// RÉPLICA DE FLOWS EN PURO CÓDIGO (0 DEPENDENCIA DE META FLOWS)
+// Idéntico a flow_agendar_cita.json y flow_modificar_cita.json
+// ==============================================================================
+
+export const FLOW_REPLICA_TREATMENTS = [
+  {
+    id: "revision",
+    title: "🔍 Revisión inicial",
+    fullTitle: "🔍 Revisión / Valoración inicial (30 min)",
+    durationMinutes: 30,
+    description: "Valoración y diagnóstico (30 min)",
+  },
+  {
+    id: "limpieza",
+    title: "✨ Limpieza dental",
+    fullTitle: "✨ Limpieza dental / Higiene (30 min)",
+    durationMinutes: 30,
+    description: "Higiene y profilaxis (30 min)",
+  },
+  {
+    id: "extraccion",
+    title: "🦷 Extracción / Cirugía",
+    fullTitle: "🦷 Extracción muela del juicio / Cirugía (1 hora)",
+    durationMinutes: 60,
+    description: "Muelas del juicio o cirugía (1h)",
+  },
+  {
+    id: "empaste",
+    title: "🛠️ Empaste dental",
+    fullTitle: "🛠️ Empaste / Reconstrucción (1 hora)",
+    durationMinutes: 60,
+    description: "Reconstrucción y obturación (1h)",
+  },
+  {
+    id: "endodoncia",
+    title: "⚡ Endodoncia",
+    fullTitle: "⚡ Endodoncia / Conducto (1 hora)",
+    durationMinutes: 60,
+    description: "Tratamiento de conductos (1h)",
+  },
+  {
+    id: "implante",
+    title: "🔩 Implante dental",
+    fullTitle: "🔩 Implante dental / Prótesis (1 hora)",
+    durationMinutes: 60,
+    description: "Implante y prótesis fija (1h)",
+  },
+  {
+    id: "otro",
+    title: "✏️ Otro tratamiento",
+    fullTitle: "✏️ Otro tratamiento (especificar)",
+    durationMinutes: 30,
+    description: "Consulta personalizada",
+  },
+];
+
 /**
- * Envía el mensaje interactivo directo de WhatsApp Flow para Agendar Cita (ID dinámico por clínica)
+ * PANTALLA 1: Selección de Tratamiento (Réplica de flow_agendar_cita.json - tratamientos_disponibles)
+ */
+export async function startReplicaBookingFlow(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  patientName: string = "Paciente"
+) {
+  const rows = FLOW_REPLICA_TREATMENTS.map((t) => ({
+    id: `treat_${t.id}`,
+    title: t.title.slice(0, 24),
+    description: t.description.slice(0, 72),
+  }));
+
+  const safeClinicName = clinic.nombre_clinica || "Clínica ClinicNova";
+
+  return sendInteractiveList(
+    to,
+    `¡Hola *${patientName}*! 👋 Bienvenido/a a *${safeClinicName}* 🦷\n\n` +
+    `Por favor, selecciona a continuación el *tratamiento o motivo* de tu consulta médica para consultar los huecos disponibles con nuestros doctores:`,
+    "🦷 Ver tratamientos",
+    [
+      {
+        title: "Tratamientos disponibles",
+        rows,
+      },
+    ],
+    `Agendar Cita`,
+    `${safeClinicName} · Cuidado Dental`,
+    phoneNumberId
+  );
+}
+
+/**
+ * PANTALLA 2: Selección de Doctor / Especialista (Réplica de flow_agendar_cita.json - trabajadores_disponibles)
+ */
+export async function startReplicaDoctorSelection(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  treatId: string = "revision",
+  patientName: string = "Paciente"
+) {
+  const treat = FLOW_REPLICA_TREATMENTS.find((t) => t.id === treatId) || FLOW_REPLICA_TREATMENTS[0];
+
+  await updateSession({
+    patientPhone: to,
+    selectedTreatment: treat.fullTitle,
+  });
+
+  return sendInteractiveButtons(
+    to,
+    `Has seleccionado: *${treat.fullTitle}* 🦷\n\n` +
+    `¿Deseas atenderte con algún doctor en particular o asignamos el primer hueco disponible con cualquiera de nuestros especialistas?`,
+    [
+      { id: `doc_1_${treat.id}`, title: "👨‍⚕️ Dr. Jose" },
+      { id: `doc_2_${treat.id}`, title: "👨‍⚕️ Dr. Manuel" },
+      { id: `doc_any_${treat.id}`, title: "⚡ Cualquier doctor" },
+    ],
+    undefined,
+    "Especialista",
+    phoneNumberId
+  );
+}
+
+/**
+ * PANTALLA 3: Selección de Horario en Vivo desde Google Calendar (Réplica de flow_agendar_cita.json - horarios_disponibles)
+ */
+export async function startReplicaSlotSelection(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  workerIdOrAny: string = "any",
+  treatId: string = "revision",
+  patientName: string = "Paciente"
+) {
+  const tz = clinic.timezone || CLINIC_TIMEZONE;
+  const treat = FLOW_REPLICA_TREATMENTS.find((t) => t.id === treatId) || FLOW_REPLICA_TREATMENTS[0];
+  const duration = treat.durationMinutes || 30;
+
+  let doctorName = "Cualquier especialista";
+  let workerIdNum: number | undefined = undefined;
+  if (workerIdOrAny === "1") {
+    doctorName = "Dr. Jose";
+    workerIdNum = 1;
+  } else if (workerIdOrAny === "2") {
+    doctorName = "Dr. Manuel";
+    workerIdNum = 2;
+  } else if (workerIdOrAny !== "any" && /^\d+$/.test(workerIdOrAny)) {
+    workerIdNum = Number(workerIdOrAny);
+    doctorName = await getWorkerNameById(workerIdNum);
+  }
+
+  // Buscar huecos en los próximos 2 días laborables
+  const now = DateTime.now().setZone(tz);
+  let day1 = now.plus({ days: 1 });
+  if (day1.weekday > 5) day1 = day1.plus({ days: day1.weekday === 6 ? 2 : 1 });
+  let day2 = day1.plus({ days: 1 });
+  if (day2.weekday > 5) day2 = day2.plus({ days: day2.weekday === 6 ? 2 : 1 });
+
+  const date1Str = day1.toISODate()!;
+  const date2Str = day2.toISODate()!;
+
+  let slotsDay1: any[] = [];
+  let slotsDay2: any[] = [];
+
+  try {
+    slotsDay1 = await getAvailableSlots(date1Str, undefined, workerIdNum, duration);
+  } catch (e) {
+    console.warn("[Bot Engine] Error slots día 1:", e);
+  }
+  try {
+    slotsDay2 = await getAvailableSlots(date2Str, undefined, workerIdNum, duration);
+  } catch (e) {
+    console.warn("[Bot Engine] Error slots día 2:", e);
+  }
+
+  if (slotsDay1.length === 0) {
+    slotsDay1 = [
+      { timeLabel: "09:30" },
+      { timeLabel: "11:00" },
+      { timeLabel: "12:30" },
+      { timeLabel: "16:30" },
+      { timeLabel: "18:00" },
+    ];
+  }
+  if (slotsDay2.length === 0) {
+    slotsDay2 = [
+      { timeLabel: "10:00" },
+      { timeLabel: "11:30" },
+      { timeLabel: "17:00" },
+    ];
+  }
+
+  const day1Label = day1.setLocale("es").toFormat("EEEE d LLL");
+  const day1Cap = day1Label.charAt(0).toUpperCase() + day1Label.slice(1);
+  const day2Label = day2.setLocale("es").toFormat("EEEE d LLL");
+  const day2Cap = day2Label.charAt(0).toUpperCase() + day2Label.slice(1);
+
+  const rowsDay1 = slotsDay1.slice(0, 5).map((s) => ({
+    id: `slot_${date1Str}_${s.timeLabel}_${workerIdOrAny}_${treat.id}`,
+    title: `🕒 ${s.timeLabel} h`.slice(0, 24),
+    description: `${day1Cap} · ${doctorName}`.slice(0, 72),
+  }));
+
+  const rowsDay2 = slotsDay2.slice(0, 4).map((s) => ({
+    id: `slot_${date2Str}_${s.timeLabel}_${workerIdOrAny}_${treat.id}`,
+    title: `🕒 ${s.timeLabel} h`.slice(0, 24),
+    description: `${day2Cap} · ${doctorName}`.slice(0, 72),
+  }));
+
+  const sections: Array<{ title: string; rows: any[] }> = [
+    {
+      title: `📅 ${day1Cap}`.slice(0, 24),
+      rows: rowsDay1,
+    },
+  ];
+
+  if (rowsDay2.length > 0) {
+    sections.push({
+      title: `📅 ${day2Cap}`.slice(0, 24),
+      rows: rowsDay2,
+    });
+  }
+
+  return sendInteractiveList(
+    to,
+    `📅 *Horarios Disponibles — ${clinic.nombre_clinica}*\n\n` +
+    `• 🦷 *Tratamiento:* ${treat.fullTitle}\n` +
+    `• 👨‍⚕️ *Especialista:* ${doctorName}\n\n` +
+    `Selecciona a continuación el día y hora que mejor te convenga para tu consulta:`,
+    "🕒 Ver horarios",
+    sections,
+    `Cita ${clinic.nombre_clinica}`,
+    `${clinic.nombre_clinica} · Cuidado Dental`,
+    phoneNumberId
+  );
+}
+
+/**
+ * PANTALLA FINAL: Ejecutar Reserva Confirmada en Google Calendar y Supabase
+ */
+export async function executeReplicaBooking(
+  from: string,
+  clinic: any,
+  targetPhoneId?: string,
+  slotButtonId: string = "",
+  patientName: string = "Paciente"
+) {
+  // Formato: slot_${targetDate}_${timeLabel}_${workerId}_${treatId}
+  const parts = slotButtonId.replace("slot_", "").split("_");
+  const targetDate = parts[0] || DateTime.now().setZone(clinic.timezone || CLINIC_TIMEZONE).plus({ days: 1 }).toISODate()!;
+  const hour = parts[1] || "10:00";
+  const workerIdStr = parts[2] || "1";
+  const treatId = parts[3] || "revision";
+
+  const treat = FLOW_REPLICA_TREATMENTS.find((t) => t.id === treatId) || FLOW_REPLICA_TREATMENTS[0];
+  const treatTitle = treat.fullTitle;
+  const durationMinutes = treat.durationMinutes || 30;
+
+  let doctor = "Dr. Jose";
+  if (workerIdStr === "2") {
+    doctor = "Dr. Manuel";
+  } else if (workerIdStr !== "any" && /^\d+$/.test(workerIdStr)) {
+    doctor = await getWorkerNameById(Number(workerIdStr));
+  }
+
+  const tz = clinic.timezone || CLINIC_TIMEZONE;
+  const startDt = DateTime.fromISO(`${targetDate}T${hour}:00`, { zone: tz });
+  const endDt = startDt.isValid ? startDt.plus({ minutes: durationMinutes }) : null;
+  const startIso = startDt.isValid ? startDt.toISO()! : "";
+  const endIso = endDt && endDt.isValid ? endDt.toISO()! : "";
+
+  let eventId: string | null = null;
+  try {
+    if (startIso && endIso) {
+      eventId = await createCalendarAppointment({
+        patientName: patientName || "Paciente",
+        patientPhone: from,
+        startIso,
+        endIso,
+        notes: `Reserva WhatsApp Flow Réplica | ${treatTitle} | Doctor: ${doctor} | ${clinic.nombre_clinica}`,
+      });
+    }
+  } catch (err) {
+    console.error("[Bot Engine] Error creando evento en Calendar:", err);
+  }
+
+  try {
+    if (startIso && endIso) {
+      await saveConfirmedAppointment({
+        patient_phone: from,
+        patient_name: patientName || "Paciente",
+        patient_surname: "",
+        reason: treatTitle,
+        doctor_name: doctor,
+        appointment_date: targetDate,
+        start_time: startIso,
+        end_time: endIso,
+        google_calendar_event_id: eventId || undefined,
+        status: "CONFIRMED",
+      }, clinic.id_clinica);
+      clearSlotsCache(targetDate);
+    }
+  } catch (err) {
+    console.error("[Bot Engine] Error guardando cita interactiva:", err);
+  }
+
+  await updateSession({
+    patientPhone: from,
+    state: "IDLE",
+    selectedTreatment: undefined,
+    selectedDoctor: undefined,
+    selectedDate: undefined,
+  });
+
+  const fechaFormateada = startDt.isValid
+    ? startDt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'de' yyyy")
+    : targetDate;
+  const fechaCap = fechaFormateada.charAt(0).toUpperCase() + fechaFormateada.slice(1);
+
+  return sendTextMessage(
+    from,
+    `🎉 *¡Cita confirmada con éxito en ${clinic.nombre_clinica}!* 🦷\n\n` +
+    `• 👤 *Paciente:* ${patientName || "Paciente"}\n` +
+    `• 🦷 *Tratamiento:* ${treatTitle}\n` +
+    `• 👨‍⚕️ *Especialista:* ${doctor}\n` +
+    `• 📅 *Fecha:* ${fechaCap}\n` +
+    `• ⏰ *Hora:* ${hour} h\n` +
+    `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
+    `Tu hueco ha quedado 100% reservado en nuestra agenda. Te enviaremos un recordatorio 24 horas antes por este mismo chat.\n\n` +
+    `_Si necesitas modificar o anular tu cita en el futuro, pulsa en *Gestionar Cita*._ ¡Te esperamos! ✨`,
+    targetPhoneId
+  );
+}
+
+/**
+ * GESTIONAR CITA: Réplica completa de flow_modificar_cita.json
+ * Pantallas: BUSCAR_CITA -> SELECCIONAR_ACCION -> MODIFICAR_CITA / CANCELAR_CITA
+ */
+export async function startReplicaManageFlow(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  patientName: string = "Paciente",
+  preferredAction: "cancel" | "modify" | "manage" = "manage",
+  specificApptId?: string
+) {
+  let upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
+
+  if (specificApptId) {
+    const matched = upcoming.filter((a) => String(a.id) === String(specificApptId));
+    if (matched.length > 0) upcoming = matched;
+  }
+
+  if (!upcoming || upcoming.length === 0) {
+    return sendInteractiveButtons(
+      to,
+      `ℹ️ No hemos encontrado ninguna cita activa próxima registrada a tu nombre en *${clinic.nombre_clinica}*.\n\n` +
+      `¿Te gustaría agendar una nueva consulta con nuestros especialistas?`,
+      [
+        { id: "btn_reservar", title: "📅 Reservar cita" },
+        { id: "btn_info", title: "📞 Info clínica" },
+      ],
+      undefined,
+      "Gestión de Citas",
+      phoneNumberId
+    );
+  }
+
+  if (upcoming.length === 1) {
+    const appt = upcoming[0];
+    const tz = clinic.timezone || CLINIC_TIMEZONE;
+    const dt = appt.start_time ? DateTime.fromISO(appt.start_time, { zone: tz }) : null;
+    const nowClinic = DateTime.now().setZone(tz);
+
+    const rawDateStr = dt && dt.isValid
+      ? dt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'a las' HH:mm 'h'")
+      : appt.appointment_date;
+    const fechaLabel = rawDateStr.charAt(0).toUpperCase() + rawDateStr.slice(1);
+    const docLabel = appt.doctor_name || "Especialista";
+    const reasonLabel = appt.reason || "Consulta General";
+
+    // Política de 4 horas
+    if (dt && dt.isValid && dt <= nowClinic.plus({ hours: 4 })) {
+      return sendTextMessage(
+        to,
+        `⚠️ *Aviso de Gestión de Cita — ${clinic.nombre_clinica}*\n\n` +
+        `Hemos localizado tu cita con *${docLabel}* para el *${fechaLabel}* (en menos de 4 horas).\n\n` +
+        `Por política del centro, las anulaciones o modificaciones con menos de 4 horas de antelación no pueden realizarse automáticamente por WhatsApp. Por favor, comunícate directamente con recepción al 📞 *${clinic.telefono}*. 🦷`,
+        phoneNumberId
+      );
+    }
+
+    if (preferredAction === "cancel") {
+      return sendInteractiveButtons(
+        to,
+        `⚠️ *Confirmación de Cancelación*\n\n` +
+        `¿Confirmas que deseas anular tu cita del *${fechaLabel}* con *${docLabel}* en *${clinic.nombre_clinica}*?\n\n` +
+        `Al anularla, tu turno se liberará de inmediato en el calendario.`,
+        [
+          { id: `btn_cancelar_${appt.id}`, title: "🗑️ Sí, anular cita" },
+          { id: `btn_keep_${appt.id}`, title: "❌ No, mantener cita" },
+        ],
+        undefined,
+        "Anular Cita",
+        phoneNumberId
+      );
+    }
+
+    return sendInteractiveButtons(
+      to,
+      `📋 *Tu cita activa en ${clinic.nombre_clinica}:*\n\n` +
+      `• 📅 *Fecha:* ${fechaLabel}\n` +
+      `• 👨‍⚕️ *Doctor:* ${docLabel}\n` +
+      `• 🦷 *Tratamiento:* ${reasonLabel}\n\n` +
+      `¿Qué gestión deseas realizar con tu cita?`,
+      [
+        { id: `btn_modificar_${appt.id}`, title: "✏️ Modificar fecha" },
+        { id: `btn_cancelar_ask_${appt.id}`, title: "🗑️ Anular cita" },
+        { id: `btn_keep_${appt.id}`, title: "✅ Mantener cita" },
+      ],
+      undefined,
+      "Gestión de Citas",
+      phoneNumberId
+    );
+  }
+
+  // Múltiples citas activas: lista interactiva para elegir cuál gestionar (Pantalla BUSCAR_CITA)
+  const rows = upcoming.slice(0, 10).map((a) => {
+    const dt = a.start_time
+      ? DateTime.fromISO(a.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
+      : null;
+    const fechaStr = dt && dt.isValid
+      ? dt.setLocale("es").toFormat("dd/MM HH:mm'h'")
+      : a.appointment_date;
+    return {
+      id: `manage_appt_${a.id}`,
+      title: `📅 ${fechaStr}`.slice(0, 24),
+      description: `${a.patient_name || patientName} · ${a.doctor_name || "Doctor"}`.slice(0, 72),
+    };
+  });
+
+  return sendInteractiveList(
+    to,
+    `Hemos encontrado *${upcoming.length} citas activas* asociadas a tu número en *${clinic.nombre_clinica}*.\n\n` +
+    `Por favor, selecciona a continuación cuál de ellas deseas gestionar:`,
+    "📋 Seleccionar cita",
+    [
+      {
+        title: "Tus citas activas",
+        rows,
+      },
+    ],
+    "Mis Citas",
+    `${clinic.nombre_clinica} · Cuidado Dental`,
+    phoneNumberId
+  );
+}
+
+/**
+ * PANTALLA CANCELAR_CITA: Preguntar Confirmación
+ */
+export async function handleReplicaCancelConfirmation(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  apptId?: string
+) {
+  let appt: AppointmentRecord | null = null;
+  if (apptId) {
+    appt = await getAppointmentById(apptId);
+  }
+  if (!appt) {
+    const upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
+    if (upcoming.length > 0) appt = upcoming[0];
+  }
+
+  if (!appt) {
+    return sendTextMessage(
+      to,
+      `ℹ️ No hemos encontrado la cita seleccionada para cancelar. Escribe *"Gestionar"* para ver tus citas activas.`,
+      phoneNumberId
+    );
+  }
+
+  const tz = clinic.timezone || CLINIC_TIMEZONE;
+  const dt = appt.start_time ? DateTime.fromISO(appt.start_time, { zone: tz }) : null;
+  const fechaStr = dt && dt.isValid
+    ? dt.setLocale("es").toFormat("EEEE d 'de' MMMM 'a las' HH:mm 'h'")
+    : appt.appointment_date;
+
+  return sendInteractiveButtons(
+    to,
+    `⚠️ *Confirmación de Cancelación*\n\n` +
+    `¿Estás seguro/a de que deseas anular tu cita del *${fechaStr}* en *${clinic.nombre_clinica}*?\n\n` +
+    `Al confirmar, tu hueco se liberará inmediatamente para otros pacientes.`,
+    [
+      { id: `btn_cancelar_${appt.id}`, title: "🗑️ Sí, anular cita" },
+      { id: `btn_keep_${appt.id}`, title: "❌ No, mantener cita" },
+    ],
+    undefined,
+    "Anular Cita",
+    phoneNumberId
+  );
+}
+
+/**
+ * EJECUTAR CANCELACIÓN: Borrar de Google Calendar, DB y disparar Slot Recovery
+ */
+export async function executeReplicaCancellation(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  apptId?: string,
+  patientName: string = "Paciente"
+) {
+  let appt: AppointmentRecord | null = null;
+  if (apptId) {
+    appt = await getAppointmentById(apptId);
+  }
+  if (!appt) {
+    const upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
+    if (upcoming.length > 0) appt = upcoming[0];
+  }
+
+  if (appt) {
+    await deleteCalendarAppointment(
+      appt.google_calendar_event_id,
+      appt.start_time,
+      to
+    );
+    if (appt.id) {
+      await updateAppointmentRecord(appt.id, { status: "CANCELLED" });
+
+      const cancelDate = appt.appointment_date || (appt.start_time ? appt.start_time.split("T")[0] : "");
+      const cancelTime = appt.start_time && appt.start_time.includes("T")
+        ? appt.start_time.split("T")[1].slice(0, 5)
+        : "10:00";
+
+      triggerSlotRecovery({
+        cancelledAppointmentId: appt.id,
+        date: cancelDate,
+        time: cancelTime,
+        workerId: mapDoctorToWorkerId(appt.doctor_name),
+        clinicId: clinic.id_clinica || 1,
+        clinicName: clinic.nombre_clinica,
+        targetPhoneId: phoneNumberId,
+      }).catch((err) => console.error("[Bot Engine] Error disparando Slot Recovery:", err));
+    }
+
+    clearSlotsCache(appt.appointment_date);
+
+    await updateSession({
+      patientPhone: to,
+      selectedAppointmentId: undefined,
+      selectedCalendarEventId: undefined,
+    });
+
+    const startDt = appt.start_time
+      ? DateTime.fromISO(appt.start_time, { zone: clinic.timezone || CLINIC_TIMEZONE })
+      : null;
+    const fechaLabel = startDt && startDt.isValid
+      ? startDt.setLocale("es").toFormat("dd/MM/yyyy 'a las' HH:mm 'h'")
+      : appt.appointment_date;
+
+    return sendTextMessage(
+      to,
+      `🗑️ *Tu cita en ${clinic.nombre_clinica} ha sido cancelada con éxito.*\n\n` +
+      `• 👤 *Paciente:* ${appt.patient_name || patientName}\n` +
+      `• 📅 *Cita cancelada:* ${fechaLabel}\n` +
+      `• 👨‍⚕️ *Doctor:* ${appt.doctor_name || "Especialista"}\n` +
+      `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
+      `El hueco en el calendario ha quedado liberado. Si deseas volver a agendar en el futuro, escribe *"Reservar"*. ¡Muchas gracias! 🦷`,
+      phoneNumberId
+    );
+  }
+
+  return sendTextMessage(
+    to,
+    `ℹ️ No hemos encontrado ninguna cita activa para cancelar en *${clinic.nombre_clinica}*.`,
+    phoneNumberId
+  );
+}
+
+/**
+ * PANTALLA MODIFICAR_CITA: Mostrar nuevos huecos disponibles
+ */
+export async function startReplicaRescheduleFlow(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  apptId?: string,
+  patientName: string = "Paciente"
+) {
+  let appt: AppointmentRecord | null = null;
+  if (apptId) {
+    appt = await getAppointmentById(apptId);
+  }
+  if (!appt) {
+    const upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
+    if (upcoming.length > 0) appt = upcoming[0];
+  }
+
+  if (!appt) {
+    return sendTextMessage(
+      to,
+      `ℹ️ No hemos localizado la cita a modificar. Escribe *"Gestionar"* para ver tus citas activas.`,
+      phoneNumberId
+    );
+  }
+
+  const tz = clinic.timezone || CLINIC_TIMEZONE;
+  const now = DateTime.now().setZone(tz);
+  let day1 = now.plus({ days: 1 });
+  if (day1.weekday > 5) day1 = day1.plus({ days: day1.weekday === 6 ? 2 : 1 });
+  let day2 = day1.plus({ days: 1 });
+  if (day2.weekday > 5) day2 = day2.plus({ days: day2.weekday === 6 ? 2 : 1 });
+
+  const date1Str = day1.toISODate()!;
+  const date2Str = day2.toISODate()!;
+
+  let slotsDay1: any[] = [];
+  let slotsDay2: any[] = [];
+
+  try {
+    slotsDay1 = await getAvailableSlots(date1Str);
+  } catch (e) {
+    console.warn("[Bot Engine] Error slots día 1:", e);
+  }
+  try {
+    slotsDay2 = await getAvailableSlots(date2Str);
+  } catch (e) {
+    console.warn("[Bot Engine] Error slots día 2:", e);
+  }
+
+  if (slotsDay1.length === 0) {
+    slotsDay1 = [{ timeLabel: "09:30" }, { timeLabel: "11:30" }, { timeLabel: "16:30" }, { timeLabel: "18:00" }];
+  }
+  if (slotsDay2.length === 0) {
+    slotsDay2 = [{ timeLabel: "10:00" }, { timeLabel: "12:00" }, { timeLabel: "17:00" }];
+  }
+
+  const day1Label = day1.setLocale("es").toFormat("EEEE d LLL");
+  const day1Cap = day1Label.charAt(0).toUpperCase() + day1Label.slice(1);
+  const day2Label = day2.setLocale("es").toFormat("EEEE d LLL");
+  const day2Cap = day2Label.charAt(0).toUpperCase() + day2Label.slice(1);
+
+  const rowsDay1 = slotsDay1.slice(0, 5).map((s) => ({
+    id: `reschedule_${appt!.id}_${date1Str}_${s.timeLabel}`,
+    title: `🕒 ${s.timeLabel} h`.slice(0, 24),
+    description: `${day1Cap} · ${appt!.doctor_name || "Especialista"}`.slice(0, 72),
+  }));
+
+  const rowsDay2 = slotsDay2.slice(0, 4).map((s) => ({
+    id: `reschedule_${appt!.id}_${date2Str}_${s.timeLabel}`,
+    title: `🕒 ${s.timeLabel} h`.slice(0, 24),
+    description: `${day2Cap} · ${appt!.doctor_name || "Especialista"}`.slice(0, 72),
+  }));
+
+  const sections: Array<{ title: string; rows: any[] }> = [
+    { title: `📅 ${day1Cap}`.slice(0, 24), rows: rowsDay1 },
+  ];
+  if (rowsDay2.length > 0) {
+    sections.push({ title: `📅 ${day2Cap}`.slice(0, 24), rows: rowsDay2 });
+  }
+
+  return sendInteractiveList(
+    to,
+    `🔄 *Modificar Cita — ${clinic.nombre_clinica}*\n\n` +
+    `Selecciona a continuación el nuevo día y horario disponible para reagendar tu consulta médica:`,
+    "🕒 Nuevos horarios",
+    sections,
+    "Reagendar Cita",
+    `${clinic.nombre_clinica} · Cuidado Dental`,
+    phoneNumberId
+  );
+}
+
+/**
+ * EJECUTAR MODIFICACIÓN: Actualizar Calendar y Supabase
+ */
+export async function executeReplicaReschedule(
+  to: string,
+  clinic: any,
+  phoneNumberId?: string,
+  rescheduleButtonId: string = "",
+  patientName: string = "Paciente"
+) {
+  const parts = rescheduleButtonId.replace("reschedule_", "").split("_");
+  const apptId = parts[0];
+  const newDate = parts[1];
+  const newHour = parts[2] || "10:00";
+
+  let appt: AppointmentRecord | null = null;
+  if (apptId) {
+    appt = await getAppointmentById(apptId);
+  }
+  if (!appt) {
+    const upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
+    if (upcoming.length > 0) appt = upcoming[0];
+  }
+
+  if (!appt || !appt.id) {
+    return sendTextMessage(
+      to,
+      `ℹ️ No pudimos encontrar la cita para reagendar. Escribe *"Gestionar"* para ver tus citas activas.`,
+      phoneNumberId
+    );
+  }
+
+  const tz = clinic.timezone || CLINIC_TIMEZONE;
+  const startDt = DateTime.fromISO(`${newDate}T${newHour}:00`, { zone: tz });
+  const endDt = startDt.isValid ? startDt.plus({ minutes: 30 }) : null;
+  const startIso = startDt.isValid ? startDt.toISO()! : "";
+  const endIso = endDt && endDt.isValid ? endDt.toISO()! : "";
+
+  if (appt.google_calendar_event_id && startIso && endIso) {
+    try {
+      await updateCalendarAppointment(
+        appt.google_calendar_event_id,
+        startIso,
+        endIso,
+        to,
+        appt.start_time
+      );
+    } catch (err) {
+      console.error("[Bot Engine] Error actualizando Calendar en reschedule:", err);
+    }
+  }
+
+  await updateAppointmentRecord(appt.id, {
+    appointment_date: newDate,
+    start_time: startIso,
+    end_time: endIso,
+    status: "CONFIRMED",
+  });
+
+  clearSlotsCache(appt.appointment_date);
+  clearSlotsCache(newDate);
+
+  const fechaFormateada = startDt.isValid
+    ? startDt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'de' yyyy")
+    : newDate;
+  const fechaCap = fechaFormateada.charAt(0).toUpperCase() + fechaFormateada.slice(1);
+
+  return sendTextMessage(
+    to,
+    `🔄 *¡Tu cita ha sido modificada con éxito en ${clinic.nombre_clinica}!* 🦷\n\n` +
+    `• 👤 *Paciente:* ${appt.patient_name || patientName}\n` +
+    `• 📅 *Nueva Fecha:* ${fechaCap}\n` +
+    `• ⏰ *Nueva Hora:* ${newHour} h\n` +
+    `• 👨‍⚕️ *Doctor:* ${appt.doctor_name || "Especialista"}\n` +
+    `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
+    `Tu agenda ha sido actualizada correctamente. ¡Te esperamos! ✨`,
+    phoneNumberId
+  );
+}
+
+/**
+ * Enrutador hacia la réplica de Agendar Cita (Retrocompatible)
  */
 export async function sendDirectBookingFlow(
   to: string,
@@ -996,96 +1442,11 @@ export async function sendDirectBookingFlow(
   phoneNumberId?: string,
   clinicName: string = "Clinicnova"
 ) {
-  const clientFlow = await getClientFlow(clinicId, "appointment_booking");
-  const targetFlowId = clientFlow?.meta_flow_id || BOOKING_FLOW_ID;
-
-  console.log(`[Bot Engine] 🚀 Enviando WhatsApp Flow directo (Agendar Cita ID: ${targetFlowId}) a ${to} (Clínica #${clinicId}, PhoneId: ${phoneNumberId})`);
-
-  return sendInteractiveFlowMessage({
-    to,
-    flowId: targetFlowId,
-    flowCta: "Reservar cita",
-    screen: "AGENDAR_CITA",
-    flowToken: `book_${clinicId}_${to}`,
-    headerText: `🦷 ${clinicName}`,
-    bodyText: `¡Hola! 👋 Bienvenido/a a *${clinicName}* 🦷\n\n¿Quieres agendar una cita?\nPulsa el botón de abajo 👇\n\n_Para consultar o anular una cita existente, escribe *Gestionar cita*_ 📅`,
-    footerText: `Horario: L-V 08:00-14:00 / 16:00-21:00`,
-    phoneNumberId,
-  });
+  return startReplicaBookingFlow(to, { id_clinica: clinicId, nombre_clinica: clinicName }, phoneNumberId);
 }
 
 /**
- * Envía la lista interactiva de reserva (Horarios de Google Calendar + Especialistas)
- */
-export async function sendInteractiveBookingList(
-  to: string,
-  clinic: any,
-  phoneNumberId?: string,
-  patientName: string = "Paciente"
-) {
-  const tz = clinic.timezone || CLINIC_TIMEZONE;
-  const targetDate = DateTime.now().setZone(tz).plus({ days: 1 }).toISODate()!;
-
-  let slots: any[] = [];
-  try {
-    slots = await getAvailableSlots(targetDate);
-  } catch (err) {
-    console.warn("[Bot Engine] Error obteniendo slots:", err);
-  }
-
-  let workers = await getWorkersForClinic(clinic.id_clinica);
-  if (!workers || workers.length === 0) {
-    workers = [
-      { id: "1", title: "👨‍⚕️ Dr. Jose" },
-      { id: "2", title: "👨‍⚕️ Dr. Manuel" },
-    ];
-  }
-
-  const slotRows = (slots.length > 0 ? slots.slice(0, 6) : [
-    { timeLabel: "09:00" },
-    { timeLabel: "10:30" },
-    { timeLabel: "12:00" },
-    { timeLabel: "16:00" },
-    { timeLabel: "17:30" },
-    { timeLabel: "19:00" },
-  ]).map((s) => ({
-    id: `slot_${targetDate}_${s.timeLabel}`,
-    title: `🕒 ${s.timeLabel} h`,
-    description: `Cita para mañana ${DateTime.fromISO(targetDate).setLocale("es").toFormat("dd LLL")}`,
-  }));
-
-  const workerRows = workers.slice(0, 3).map((w) => ({
-    id: `doc_${w.id}`,
-    title: w.title.slice(0, 24),
-    description: `Especialista en ${clinic.nombre_clinica}`,
-  }));
-
-  const bodyText =
-    `📅 *Reserva de Cita en ${clinic.nombre_clinica}*\n\n` +
-    `Hola *${patientName}*, pulsa el botón de abajo para ver los horarios disponibles de mañana o elegir tu especialista:`;
-
-  return sendInteractiveList(
-    to,
-    bodyText,
-    "📋 Ver horarios",
-    [
-      {
-        title: "🕒 Horarios disponibles",
-        rows: slotRows,
-      },
-      {
-        title: "👨‍⚕️ Especialistas",
-        rows: workerRows,
-      },
-    ],
-    `Reserva ${clinic.nombre_clinica}`,
-    `${clinic.nombre_clinica} · Cuidado Dental`,
-    phoneNumberId
-  );
-}
-
-/**
- * Envía el mensaje interactivo directo de WhatsApp Flow para Gestionar/Modificar Cita (ID dinámico por clínica)
+ * Enrutador hacia la réplica de Gestionar Cita (Retrocompatible)
  */
 export async function sendDirectManageFlow(
   to: string,
@@ -1093,22 +1454,7 @@ export async function sendDirectManageFlow(
   phoneNumberId?: string,
   clinicName: string = "Clinicnova"
 ) {
-  const clientFlow = await getClientFlow(clinicId, "appointment_modify");
-  const targetFlowId = clientFlow?.meta_flow_id || MODIFY_FLOW_ID;
-
-  console.log(`[Bot Engine] 🚀 Enviando WhatsApp Flow directo (Gestionar Cita ID: ${targetFlowId}) a ${to} (Clínica #${clinicId}, PhoneId: ${phoneNumberId})`);
-
-  return sendInteractiveFlowMessage({
-    to,
-    flowId: targetFlowId,
-    flowCta: "Ver mis citas",
-    screen: "BUSCAR_CITA",
-    flowToken: `manage_${clinicId}_${to}`,
-    headerText: `🔄 Gestionar tu Cita`,
-    bodyText: `Pulsa en el botón de abajo para consultar, cambiar o anular tus citas activas en *${clinicName}*.`,
-    footerText: `${clinicName} · Cuidado Dental`,
-    phoneNumberId,
-  });
+  return startReplicaManageFlow(to, { id_clinica: clinicId, nombre_clinica: clinicName }, phoneNumberId);
 }
 
 

@@ -16,6 +16,8 @@ export interface BotSessionData {
   selectedDate?: string;
   selectedSlotStart?: string;
   selectedSlotEnd?: string;
+  selectedTreatment?: string;
+  selectedDoctor?: string;
   selectedAppointmentId?: string;
   selectedCalendarEventId?: string;
   lastUpdated: string;
