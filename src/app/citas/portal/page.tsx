@@ -63,20 +63,75 @@ function formatDisplayPhone(rawPhone?: string): string {
   return rawPhone;
 }
 
-export default function PatientPortalPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
-            <p className="text-xs font-medium text-slate-500">Accediendo a la agenda médica...</p>
+function formatDisplaySchedule(rawSchedule: any): string {
+  if (typeof rawSchedule === "string" && rawSchedule.trim()) {
+    return rawSchedule.trim();
+  }
+  return "L-V 09:00 - 14:30 / 16:00 - 20:30 h";
+}
+
+class PortalErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error("[Portal Error Boundary Catch]:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 text-center">
+          <div className="max-w-md bg-white p-7 rounded-2xl border border-slate-200 shadow-xl space-y-4">
+            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-xl mx-auto">
+              🦷
+            </div>
+            <h2 className="text-lg font-bold text-slate-900">Agenda Médica Oficial</h2>
+            <p className="text-xs text-slate-500">
+              Estamos actualizando los turnos disponibles en directo. Pulsa el botón para acceder a la agenda:
+            </p>
+            <button
+              onClick={() => {
+                this.setState({ hasError: false });
+                window.location.reload();
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-md hover:bg-slate-800 transition-all"
+            >
+              Cargar Agenda Oficial
+            </button>
           </div>
         </div>
-      }
-    >
-      <PatientPortalContent />
-    </Suspense>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function PatientPortalPage() {
+  return (
+    <PortalErrorBoundary>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
+              <p className="text-xs font-medium text-slate-500">Accediendo a la agenda médica...</p>
+            </div>
+          </div>
+        }
+      >
+        <PatientPortalContent />
+      </Suspense>
+    </PortalErrorBoundary>
   );
 }
 
@@ -143,13 +198,13 @@ function PatientPortalContent() {
       if (data.success) {
         if (data.clinic) {
           setClinic({
-            id: data.clinic.id,
-            name: data.clinic.name,
-            phone: data.clinic.phone || "",
-            address: data.clinic.address || "",
-            city: data.clinic.city || "",
-            schedule: data.clinic.schedule || "L-V 09:00-14:30 / 16:00-20:30",
-            timezone: data.clinic.timezone || "Europe/Madrid",
+            id: Number(data.clinic.id) || 1,
+            name: typeof data.clinic.name === "string" ? data.clinic.name : "Clínica Dental",
+            phone: typeof data.clinic.phone === "string" ? data.clinic.phone : "",
+            address: typeof data.clinic.address === "string" ? data.clinic.address : "",
+            city: typeof data.clinic.city === "string" ? data.clinic.city : "",
+            schedule: formatDisplaySchedule(data.clinic.schedule),
+            timezone: typeof data.clinic.timezone === "string" ? data.clinic.timezone : "Europe/Madrid",
           });
         }
         if (Array.isArray(data.doctors)) {
@@ -520,7 +575,7 @@ function PatientPortalContent() {
             <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs text-slate-600">
               <div className="flex items-center gap-2">
                 <span className="text-slate-400">⏰</span>
-                <span className="font-medium text-slate-700">{clinic.schedule || "L-V 09:00 - 20:30 h"}</span>
+                <span className="font-medium text-slate-700">{formatDisplaySchedule(clinic.schedule)}</span>
               </div>
               {clinic.phone && (
                 <div className="flex items-center gap-2">
@@ -528,12 +583,12 @@ function PatientPortalContent() {
                   <span className="font-semibold text-slate-800">{formatDisplayPhone(clinic.phone)}</span>
                 </div>
               )}
-              {clinic.address && (
+              {typeof clinic.address === "string" && clinic.address.trim() ? (
                 <div className="flex items-center gap-2">
                   <span className="text-slate-400">📍</span>
                   <span className="text-slate-600 truncate">{clinic.address}</span>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Botones de acción directos */}

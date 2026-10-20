@@ -79,16 +79,21 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const safeSchedule =
+      typeof clinic.horario_atencion === "string" && clinic.horario_atencion.trim()
+        ? clinic.horario_atencion.trim()
+        : "L-V 09:00 - 14:30 / 16:00 - 20:30 h";
+
     return NextResponse.json({
       success: true,
       clinic: {
-        id: clinic.id_clinica,
-        name: clinic.nombre_clinica || "Clínica Dental",
-        phone: clinic.telefono || "",
-        address: (clinic as any).direccion || "",
-        city: (clinic as any).ciudad || "",
-        schedule: clinic.horario_atencion || "L-V 09:00-14:30 / 16:00-20:30",
-        timezone: clinic.timezone || "Europe/Madrid",
+        id: Number(clinic.id_clinica) || 1,
+        name: typeof clinic.nombre_clinica === "string" ? clinic.nombre_clinica : "Clínica Dental",
+        phone: typeof clinic.telefono === "string" ? clinic.telefono : "",
+        address: typeof (clinic as any).direccion === "string" ? (clinic as any).direccion : "",
+        city: typeof (clinic as any).ciudad === "string" ? (clinic as any).ciudad : "",
+        schedule: safeSchedule,
+        timezone: typeof clinic.timezone === "string" ? clinic.timezone : "Europe/Madrid",
       },
       doctors,
       treatments: FLOW_REPLICA_TREATMENTS,
