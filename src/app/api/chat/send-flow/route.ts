@@ -17,6 +17,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { 
       phone, 
+      clinicId,
       type = "booking",
       customDetails = {}
     } = body;
@@ -26,9 +27,31 @@ export async function POST(request: NextRequest) {
     }
 
     const cleanPhone = normalizeChatPhone(phone);
-    const clinic = await getClinicByPhoneOrId();
-    const targetPhoneId = clinic.phone_number_id || process.env.META_WA_PHONE_NUMBER_ID || "922866517583306";
-    const clinicName = clinic.nombre_clinica || "Clínica Dental ClinicNova";
+
+    // Resolver estrictamente la clínica para aislar números y evitar cruce entre clínicas
+    let resolvedClinicId = clinicId || customDetails.clinicId;
+    if (!resolvedClinicId && cleanPhone) {
+      try {
+        const last9 = cleanPhone.slice(-9);
+        const { data: apptClinic } = await supabase
+          .from("citas_generadas_v2")
+          .select("id_clinica")
+          .or(`telefono.ilike.%${last9}%,telefono_cliente.ilike.%${last9}%`)
+          .order("id_cita", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (apptClinic?.id_clinica) {
+          resolvedClinicId = apptClinic.id_clinica;
+        }
+      } catch (cErr) {
+        console.warn("[Send-Flow API] Error autodetectando clínica del paciente:", cErr);
+      }
+    }
+
+    const clinic = await getClinicByPhoneOrId(resolvedClinicId);
+    const targetPhoneId = clinic.phone_number_id || (resolvedClinicId === 93 ? "1294530183750741" : "922866517583306");
+    const clinicName = clinic.nombre_clinica || "Clínica Dental";
 
     // Intentar autocompletar variables si no vienen en customDetails
     let patientName = customDetails.patientName?.trim();
