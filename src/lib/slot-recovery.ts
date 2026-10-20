@@ -268,8 +268,9 @@ export async function triggerSlotRecovery({
         console.warn("[Slot Recovery] Error enviando botones interactivos:", btnErr);
       }
 
-      // 2. Si falló interactivo (por ejemplo, ventana de 24h cerrada en Meta), recurrir a Plantilla Oficial
+      // 2. Si falló interactivo (por ejemplo, ventana de 24h cerrada en Meta o error de entrega), recurrir a Plantilla Oficial o Texto Directo
       if (!interactiveSent) {
+        let fallbackSent = false;
         try {
           const tplRes = await sendOfficialSlotRecoveryTemplate({
             to: candidatePhone,
@@ -284,10 +285,32 @@ export async function triggerSlotRecovery({
           });
 
           if (tplRes && (tplRes.messages || tplRes.id) && !tplRes.error) {
+            fallbackSent = true;
             console.log(`[Slot Recovery] 📤 Plantilla oficial 'adelanto_cita_prioritaria' enviada con éxito como fallback a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
           }
         } catch (err) {
           console.warn("[Slot Recovery] Error en plantilla de fallback:", err);
+        }
+
+        // 3. Fallback infalible a Mensaje de Texto Directo con instrucciones claras de respuesta
+        if (!fallbackSent) {
+          try {
+            const directText =
+              `Hola *${candidate.nombre_cliente || "Paciente"}*, te escribimos de *${resolvedClinicName}*.\n\n` +
+              `⚡ *¡Se acaba de liberar un hueco prioritario!*\n` +
+              `El *${doctorName}* tiene disponibilidad para:\n` +
+              `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
+              `Como tienes cita para el *${origDateStr}* a las *${origTimeStr} h*, ¿te gustaría adelantarla a este nuevo hueco?\n\n` +
+              `👉 Para aceptarlo responde: *SI, ADELANTAR*\n` +
+              `👉 Para mantener tu cita actual responde: *MANTENER*`;
+
+            const txtRes = await sendTextMessage(candidatePhone, directText, resolvedPhoneId);
+            if (txtRes && !txtRes.error) {
+              console.log(`[Slot Recovery] 📤 Mensaje de texto directo de adelanto enviado a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
+            }
+          } catch (txtErr) {
+            console.warn("[Slot Recovery] Error enviando texto directo de fallback:", txtErr);
+          }
         }
       }
     }

@@ -269,11 +269,7 @@ export async function POST(request: NextRequest) {
 
     const initialEstado = estado || (action === "create" ? "Confirmada" : "Pendiente");
 
-    // Obtener configuración oficial de la clínica
-    const clinic = await getClinicByPhoneOrId(clinicId || 1);
-    const resolvedClinicName = clinic.nombre_clinica || clinicName || "Clínica ClinicNova";
-
-    // Obtener cita previa si se trata de actualización o cambio de estado
+    // Obtener cita previa primero para garantizar que identificamos la clínica correcta
     let previousRecord: any = null;
     if (id_cita) {
       const { data: prevData } = await supabase
@@ -283,6 +279,12 @@ export async function POST(request: NextRequest) {
         .maybeSingle();
       previousRecord = prevData;
     }
+
+    const resolvedClinicId = Number(previousRecord?.id_clinica || clinicId || 1);
+
+    // Obtener configuración oficial de la clínica correspondiente
+    const clinic = await getClinicByPhoneOrId(resolvedClinicId);
+    const resolvedClinicName = clinic.nombre_clinica || clinicName || (resolvedClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
 
     const targetName = pacienteNombre || previousRecord?.nombre_cliente || "Paciente";
     const targetPhone = telefono || previousRecord?.telefono || "";
@@ -551,7 +553,7 @@ export async function POST(request: NextRequest) {
         try {
           whatsappResponse = await sendAppointmentCancellationCtaMessage({
             to: normalizedPhone,
-            clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
+            clinic: { ...clinic, id_clinica: resolvedClinicId, nombre_clinica: resolvedClinicName },
             patientName: targetName,
             date: dtInfo.displayDateLong || dtInfo.displayDate,
             time: `${dtInfo.displayTime} h`,
@@ -585,7 +587,7 @@ export async function POST(request: NextRequest) {
             `• 👤 *Paciente:* ${targetName}\n` +
             `• 📅 *Fecha:* ${dtInfo.displayDateLong || dtInfo.displayDate}\n` +
             `• ⏰ *Hora:* ${dtInfo.displayTime} h\n\n` +
-            `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, abre nuestro portal oficial: https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || clinicId}&phone=${cleanPhone}`;
+            `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, abre nuestro portal oficial: https://clinic-nova.com/citas/portal?clinic=${resolvedClinicId}&phone=${cleanPhone}`;
 
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
@@ -596,7 +598,7 @@ export async function POST(request: NextRequest) {
         try {
           whatsappResponse = await sendAppointmentModificationCtaMessage({
             to: normalizedPhone,
-            clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
+            clinic: { ...clinic, id_clinica: resolvedClinicId, nombre_clinica: resolvedClinicName },
             patientName: targetName,
             date: dtInfo.displayDateLong || dtInfo.displayDate,
             time: `${dtInfo.displayTime} h`,
@@ -636,7 +638,7 @@ export async function POST(request: NextRequest) {
             `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
             `• 📝 *Motivo:* ${targetType}\n\n` +
             `📍 *Ubicación:* ${resolvedClinicName}\n\n` +
-            `Accede a tu portal oficial para gestionar tus consultas: https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || clinicId}&phone=${cleanPhone}&tab=citas`;
+            `Accede a tu portal oficial para gestionar tus consultas: https://clinic-nova.com/citas/portal?clinic=${resolvedClinicId}&phone=${cleanPhone}&tab=citas`;
 
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
@@ -647,7 +649,7 @@ export async function POST(request: NextRequest) {
         try {
           whatsappResponse = await sendAppointmentConfirmationCtaMessage({
             to: normalizedPhone,
-            clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
+            clinic: { ...clinic, id_clinica: resolvedClinicId, nombre_clinica: resolvedClinicName },
             patientName: targetName,
             date: dtInfo.displayDateLong || dtInfo.displayDate,
             time: `${dtInfo.displayTime} h`,
@@ -687,7 +689,7 @@ export async function POST(request: NextRequest) {
             `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
             `• 📝 *Motivo:* ${targetType}\n\n` +
             `📍 *Ubicación:* ${resolvedClinicName}\n\n` +
-            `Accede a tu portal oficial para gestionar tus consultas: https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || clinicId}&phone=${cleanPhone}&tab=citas`;
+            `Accede a tu portal oficial para gestionar tus consultas: https://clinic-nova.com/citas/portal?clinic=${resolvedClinicId}&phone=${cleanPhone}&tab=citas`;
 
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }

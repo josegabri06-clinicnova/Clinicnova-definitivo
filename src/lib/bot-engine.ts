@@ -447,6 +447,7 @@ export async function processIncomingMessage({
     flowToken: `welcome_${clinic.id_clinica}_${from}`,
     clinicName: clinicLabel,
     clinicSchedule,
+    clinicId: clinic.id_clinica,
   });
 }
 

@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
       const { data: apptsData } = await supabase
         .from("citas_generadas_v2")
         .select("*")
+        .eq("id_clinica", clinicId)
         .or(`telefono.ilike.%${phoneSuffix}%,telefono.eq.${cleanPhone}`)
         .gte("fecha", nowIso.slice(0, 10))
         .not("estado", "in", '("Cancelada","cancelled","Cancelado","No Show","no_show")')

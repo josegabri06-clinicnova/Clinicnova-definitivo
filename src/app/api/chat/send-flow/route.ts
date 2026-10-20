@@ -90,6 +90,7 @@ export async function POST(request: NextRequest) {
           flowToken: `manual_book_${clinic.id_clinica}_${cleanPhone}`,
           clinicName,
           clinicSchedule,
+          clinicId: clinic.id_clinica,
         });
         label = "📋 Formulario Oficial de Reserva de Cita enviado";
         break;
@@ -100,6 +101,8 @@ export async function POST(request: NextRequest) {
           to: cleanPhone,
           phoneNumberId: targetPhoneId,
           flowToken: `manual_manage_${clinic.id_clinica}_${cleanPhone}`,
+          clinicName,
+          clinicId: clinic.id_clinica,
         });
         label = "🔄 Formulario Oficial de Gestión de Cita enviado";
         break;

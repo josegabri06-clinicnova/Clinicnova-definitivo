@@ -192,6 +192,18 @@ export async function sendTemplateMessage({
 }
 
 /**
+ * Resuelve de forma infalible el ID de la clínica (1 o 93) según el objeto clinic o el phoneNumberId de Meta
+ */
+export function resolveTargetClinicId(clinic?: any, phoneNumberId?: string): number {
+  if (clinic?.id_clinica && Number(clinic.id_clinica) > 0) return Number(clinic.id_clinica);
+  if (clinic?.id && Number(clinic.id) > 0) return Number(clinic.id);
+  const phoneIdStr = String(phoneNumberId || "");
+  if (phoneIdStr.includes("922866517583306")) return 1;
+  if (phoneIdStr.includes("1294530183750741")) return 93;
+  return 1;
+}
+
+/**
  * Envía la plantilla oficial aprobada en Meta para Agendar Cita (coger_cita_dentok2)
  * Incluye botones de respuesta rápida (Quick Reply) que activan la réplica en código sin depender de Meta Flows
  */
@@ -201,24 +213,27 @@ export async function sendOfficialBookingTemplate({
   flowToken,
   clinicName = "Clínica ClinicNova",
   clinicSchedule = "L-V 08:00-14:00 / 16:00-21:00",
+  clinicId,
 }: {
   to: string;
   phoneNumberId?: string;
   flowToken?: string;
   clinicName?: string;
   clinicSchedule?: string;
+  clinicId?: number;
 }) {
+  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
   const safeName = typeof clinicName === "string" && clinicName.trim()
     ? clinicName.trim()
-    : "Clínica ClinicNova";
+    : (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
   const safeSchedule = typeof clinicSchedule === "string" && clinicSchedule.trim()
     ? clinicSchedule.trim()
     : "L-V 08:00-14:00 / 16:00-21:00";
 
-  // Enviar invitación interactiva oficial con botón directo [📅 Abrir Portal]
+  // Enviar invitación interactiva oficial con botón directo [Acceder a mi portal]
   return sendPatientPortalInvitation({
     to,
-    clinic: { id_clinica: 93, nombre_clinica: safeName, horario_atencion: safeSchedule },
+    clinic: { id_clinica: targetClinicId, nombre_clinica: safeName, horario_atencion: safeSchedule },
     phoneNumberId,
     mode: "booking",
   });
@@ -226,22 +241,29 @@ export async function sendOfficialBookingTemplate({
 
 /**
  * Envía la plantilla oficial aprobada en Meta para Gestionar Cita
- * Incluye botón directo al portal de pacientes en modo gestión [🔄 Mis Citas]
+ * Incluye botón directo al portal de pacientes en modo gestión [Acceder a mi portal]
  */
 export async function sendOfficialManageTemplate({
   to,
   phoneNumberId,
   flowToken,
   clinicName = "Clínica ClinicNova",
+  clinicId,
 }: {
   to: string;
   phoneNumberId?: string;
   flowToken?: string;
   clinicName?: string;
+  clinicId?: number;
 }) {
+  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const safeName = typeof clinicName === "string" && clinicName.trim()
+    ? clinicName.trim()
+    : (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+
   return sendPatientPortalInvitation({
     to,
-    clinic: { id_clinica: 93, nombre_clinica: clinicName },
+    clinic: { id_clinica: targetClinicId, nombre_clinica: safeName },
     phoneNumberId,
     mode: "manage",
   });
@@ -1017,11 +1039,12 @@ export async function sendPatientPortalInvitation({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
-  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}${mode === "manage" ? "&tab=citas" : ""}`;
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${targetClinicId}&phone=${cleanPhone}${nameParam}${mode === "manage" ? "&tab=citas" : ""}`;
 
   const ctaTitle = customCtaTitle || "Acceder a mi portal";
 
@@ -1138,11 +1161,12 @@ export async function sendAppointmentConfirmationCtaMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
-  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}&tab=citas`;
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${targetClinicId}&phone=${cleanPhone}${nameParam}&tab=citas`;
 
   const ctaTitle = customCtaTitle || "Acceder a mi portal";
 
@@ -1249,11 +1273,12 @@ export async function sendAppointmentModificationCtaMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
-  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}&tab=citas`;
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${targetClinicId}&phone=${cleanPhone}${nameParam}&tab=citas`;
 
   const ctaTitle = customCtaTitle || "Acceder a mi portal";
 
@@ -1356,11 +1381,12 @@ export async function sendAppointmentCancellationCtaMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
-  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}`;
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${targetClinicId}&phone=${cleanPhone}${nameParam}`;
 
   const ctaTitle = customCtaTitle || "Acceder a mi portal";
 

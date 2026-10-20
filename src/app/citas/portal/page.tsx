@@ -51,6 +51,18 @@ interface TimeSlot {
   endIso?: string;
 }
 
+function formatDisplayPhone(rawPhone?: string): string {
+  if (!rawPhone) return "";
+  let clean = rawPhone.replace(/\D/g, "");
+  if (clean.startsWith("34") && clean.length === 11) {
+    clean = clean.slice(2);
+  }
+  if (clean.length === 9) {
+    return `${clean.slice(0, 3)} ${clean.slice(3, 5)} ${clean.slice(5, 7)} ${clean.slice(7, 9)}`;
+  }
+  return rawPhone;
+}
+
 export default function PatientPortalPage() {
   return (
     <Suspense
@@ -70,7 +82,7 @@ export default function PatientPortalPage() {
 
 function PatientPortalContent() {
   const searchParams = useSearchParams();
-  const clinicParam = searchParams.get("clinic") || searchParams.get("c") || "93";
+  const clinicParam = searchParams.get("clinic") || searchParams.get("c") || searchParams.get("clinicId") || "1";
   const phoneParam = searchParams.get("phone") || searchParams.get("p") || "";
   const nameParam = searchParams.get("name") || searchParams.get("n") || "";
   const defaultTabParam = searchParams.get("tab") || (searchParams.get("manage") ? "citas" : "reservar");
@@ -78,8 +90,8 @@ function PatientPortalContent() {
   // State
   const [activeTab, setActiveTab] = useState<"reservar" | "citas">(defaultTabParam === "citas" ? "citas" : "reservar");
   const [clinic, setClinic] = useState<ClinicInfo>({
-    id: Number(clinicParam) || 93,
-    name: "Clínica Dental",
+    id: Number(clinicParam) || 1,
+    name: Number(clinicParam) === 93 ? "Clinica Prueba" : "Clínica ClinicNova",
     phone: "",
     address: "",
     city: "",
@@ -95,6 +107,8 @@ function PatientPortalContent() {
   const [patientName, setPatientName] = useState(nameParam);
   const [patientPhone, setPatientPhone] = useState(phoneParam);
   const [selectedTreatment, setSelectedTreatment] = useState<string>("revision");
+  const [customTreatmentText, setCustomTreatmentText] = useState<string>("");
+  const [showWelcome, setShowWelcome] = useState<boolean>(true);
   const [selectedDoctor, setSelectedDoctor] = useState<string>("any");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [availableSlots, setAvailableSlots] = useState<TimeSlot[]>([]);
@@ -263,6 +277,10 @@ function PatientPortalContent() {
 
       const treatObj = treatments.find((t) => t.id === selectedTreatment);
       const docObj = doctors.find((d) => String(d.id) === selectedDoctor);
+      const resolvedTreatmentTitle =
+        selectedTreatment === "otro" && customTreatmentText.trim()
+          ? `Otro: ${customTreatmentText.trim()}`
+          : treatObj ? treatObj.fullTitle : "Consulta General";
 
       const payload = {
         action: "create",
@@ -270,7 +288,7 @@ function PatientPortalContent() {
         telefono: patientPhone.trim(),
         fecha: selectedDate,
         hora: selectedSlot,
-        tipo: treatObj ? treatObj.fullTitle : "Consulta General",
+        tipo: resolvedTreatmentTitle,
         duracion: treatObj ? treatObj.durationMinutes : 30,
         id_trabajador: selectedDoctor !== "any" ? Number(selectedDoctor) : undefined,
         doctor: docObj ? docObj.name : undefined,
@@ -296,7 +314,7 @@ function PatientPortalContent() {
         dateFormatted: DateTime.fromISO(selectedDate, { zone: clinic.timezone }).setLocale("es").toFormat("EEEE, d 'de' MMMM 'de' yyyy"),
         time: selectedSlot,
         doctor: docObj ? docObj.name : "Especialista asignado",
-        treatment: treatObj ? treatObj.fullTitle : "Consulta General",
+        treatment: resolvedTreatmentTitle,
         status: "Confirmada",
         patientName: patientName.trim(),
       };
@@ -453,6 +471,99 @@ function PatientPortalContent() {
         </div>
       )}
 
+      {/* PANTALLA SUPERPUESTA DE BIENVENIDA PERSONALIZADA */}
+      {showWelcome && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fadeIn">
+          <div className="relative w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-6 sm:p-7 overflow-hidden animate-scaleUp">
+            {/* Botón rápido de cierre en la esquina */}
+            <button
+              type="button"
+              onClick={() => setShowWelcome(false)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors text-sm font-bold"
+              aria-label="Cerrar bienvenida"
+            >
+              ✕
+            </button>
+
+            {/* Badge de estado oficial */}
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-semibold tracking-wide mb-4">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Portal Oficial · Agenda 24/7</span>
+            </div>
+
+            {/* Icono / Identidad visual */}
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white flex items-center justify-center text-2xl shadow-md mb-4">
+              🦷
+            </div>
+
+            {/* Título de bienvenida con el nombre dinámico de la clínica */}
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-snug">
+              Bienvenido a <span className="text-slate-900 underline decoration-slate-300 decoration-2 underline-offset-4">{clinic.name}</span>
+            </h2>
+
+            {/* Saludo personalizado al paciente si tenemos su nombre */}
+            {patientName && patientName !== "Paciente" ? (
+              <p className="text-sm font-semibold text-slate-700 mt-2">
+                ¡Hola, <span className="text-slate-900">{patientName}</span>! 👋
+              </p>
+            ) : (
+              <p className="text-sm font-medium text-slate-600 mt-2">
+                ¡Hola! Nos alegra recibirte en nuestro portal de pacientes.
+              </p>
+            )}
+
+            <p className="text-xs text-slate-500 leading-relaxed mt-2">
+              Reserva o gestiona tu cita médica en tiempo real, directa y cómodamente en menos de 1 minuto sin esperas telefónicas.
+            </p>
+
+            {/* Tarjeta de información rápida de la clínica */}
+            <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs text-slate-600">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400">⏰</span>
+                <span className="font-medium text-slate-700">{clinic.schedule || "L-V 09:00 - 20:30 h"}</span>
+              </div>
+              {clinic.phone && (
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400">📞</span>
+                  <span className="font-semibold text-slate-800">{formatDisplayPhone(clinic.phone)}</span>
+                </div>
+              )}
+              {clinic.address && (
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400">📍</span>
+                  <span className="text-slate-600 truncate">{clinic.address}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Botones de acción directos */}
+            <div className="mt-6 space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowWelcome(false)}
+                className="w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm tracking-wide shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+              >
+                <span>Reservar Cita Ahora</span>
+                <span className="text-base">→</span>
+              </button>
+
+              {activeAppointments.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("citas");
+                    setShowWelcome(false);
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors"
+                >
+                  Ver mis citas existentes ({activeAppointments.length})
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header Institucional Claro & Elegante */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-2xs">
         <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between">
@@ -472,7 +583,7 @@ function PatientPortalContent() {
               className="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors shadow-2xs"
             >
               <span>Tel:</span>
-              <span>{clinic.phone}</span>
+              <span>{formatDisplayPhone(clinic.phone)}</span>
             </a>
           )}
         </div>
@@ -628,6 +739,27 @@ function PatientPortalContent() {
                       );
                     })}
                   </div>
+
+                  {/* Cuadro de texto dinámico para "Otro tratamiento" */}
+                  {selectedTreatment === "otro" && (
+                    <div className="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2 shadow-2xs animate-fadeIn">
+                      <label className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                        <span className="text-sm">✏️</span>
+                        <span>Especifica tu motivo de consulta o tratamiento:</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={customTreatmentText}
+                        onChange={(e) => setCustomTreatmentText(e.target.value)}
+                        placeholder="Ej: Dolor en encía, revisión de férula, urgencia dental, etc..."
+                        className="w-full px-3.5 py-2.5 text-xs rounded-lg border border-slate-300 focus:border-slate-800 focus:ring-1 focus:ring-slate-800 outline-none bg-white text-slate-900 transition-all placeholder:text-slate-400 font-medium"
+                        autoFocus
+                      />
+                      <p className="text-[11px] text-slate-500">
+                        Indícanos brevemente qué necesitas para preparar tu consulta médica con antelación.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Paso 2: Especialista */}
