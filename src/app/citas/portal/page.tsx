@@ -234,20 +234,32 @@ function PatientPortalContent() {
     loadPortalData();
   }, [clinicParam, phoneParam]);
 
-  // Generar los próximos 14 días laborables
+  // Generar los próximos días laborables (incluyendo HOY si la jornada aún no ha finalizado)
   const workingDays = useMemo(() => {
-    const list: { iso: string; label: string; dayNum: number; monthName: string }[] = [];
-    let current = DateTime.now().setZone(clinic.timezone || "Europe/Madrid").plus({ days: 1 });
+    const list: { iso: string; label: string; dayNum: number; monthName: string; isToday?: boolean }[] = [];
+    const nowClinic = DateTime.now().setZone(clinic.timezone || "Europe/Madrid");
+    let current = nowClinic;
     let count = 0;
+
+    // Si hoy es lunes a viernes y son antes de las 20:30 (fin de jornada de atención), incluir HOY
+    const isTodayWorkday = current.weekday >= 1 && current.weekday <= 5;
+    const isTodayStillOpen = current.hour < 20 || (current.hour === 20 && current.minute < 30);
+
+    if (!isTodayWorkday || !isTodayStillOpen) {
+      // Si hoy ya cerró la clínica o es fin de semana, comenzar a partir de mañana
+      current = current.plus({ days: 1 });
+    }
 
     while (count < 14) {
       // 1-5 son Lunes a Viernes
       if (current.weekday >= 1 && current.weekday <= 5) {
+        const isToday = current.hasSame(nowClinic, "day");
         list.push({
           iso: current.toISODate()!,
-          label: current.setLocale("es").toFormat("ccc").slice(0, 3).toUpperCase(),
+          label: isToday ? "HOY" : current.setLocale("es").toFormat("ccc").slice(0, 3).toUpperCase(),
           dayNum: current.day,
           monthName: current.setLocale("es").toFormat("LLL"),
+          isToday,
         });
         count++;
       }
@@ -256,10 +268,12 @@ function PatientPortalContent() {
     return list;
   }, [clinic.timezone]);
 
-  // Inicializar fecha seleccionada con el primer día laborable disponible
+  // Inicializar fecha seleccionada con el primer día laborable disponible (HOY si está abierto)
   useEffect(() => {
-    if (workingDays.length > 0 && !selectedDate) {
-      setSelectedDate(workingDays[0].iso);
+    if (workingDays.length > 0) {
+      if (!selectedDate || !workingDays.some((d) => d.iso === selectedDate)) {
+        setSelectedDate(workingDays[0].iso);
+      }
     }
   }, [workingDays, selectedDate]);
 
@@ -888,7 +902,15 @@ function PatientPortalContent() {
                               : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
                           }`}
                         >
-                          <div className={`text-[10px] uppercase font-semibold ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
+                          <div
+                            className={`text-[10px] uppercase font-semibold ${
+                              isSelected
+                                ? "text-slate-300"
+                                : d.isToday
+                                ? "text-emerald-600 font-bold"
+                                : "text-slate-400"
+                            }`}
+                          >
                             {d.label}
                           </div>
                           <div className="text-base font-black my-0.5">{d.dayNum}</div>
@@ -1139,7 +1161,15 @@ function PatientPortalContent() {
                           : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 shadow-2xs"
                       }`}
                     >
-                      <div className={`text-[9px] uppercase font-semibold ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
+                      <div
+                        className={`text-[9px] uppercase font-semibold ${
+                          isSelected
+                            ? "text-slate-300"
+                            : d.isToday
+                            ? "text-emerald-600 font-bold"
+                            : "text-slate-400"
+                        }`}
+                      >
                         {d.label}
                       </div>
                       <div className="text-sm font-black my-0.5">{d.dayNum}</div>
