@@ -1,4 +1,4 @@
-import { supabase, mapWorkerIdToDoctorName, getWorkerNameById } from "./supabase";
+import { supabase, mapWorkerIdToDoctorName, getWorkerNameById, getClinicByPhoneOrId } from "./supabase";
 import { sendInteractiveButtons, sendTextMessage, sendOfficialSlotRecoveryTemplate } from "./whatsapp";
 import { updateCalendarAppointment } from "./google-calendar";
 import { getCalendarIntegrationLinks } from "./calendar-links";
@@ -70,6 +70,7 @@ export async function triggerSlotRecovery({
   clinicId = 1,
   clinicName = "ClinicNova",
   targetPhoneId,
+  cancelledPatientPhone,
 }: {
   cancelledAppointmentId?: string | number;
   date: string; // YYYY-MM-DD
@@ -78,9 +79,16 @@ export async function triggerSlotRecovery({
   clinicId?: number;
   clinicName?: string;
   targetPhoneId?: string;
+  cancelledPatientPhone?: string;
 }): Promise<{ triggered: boolean; candidatesCount: number }> {
   try {
-    console.log(`[Slot Recovery] ⚡ Iniciando motor para hueco liberado: ${date} ${time} (Clínica #${clinicId}, Doctor #${workerId})`);
+    // 0. Resolver clínica de forma aislada y estricta para garantizar que el emisor de WhatsApp
+    // corresponde al 100% al número de teléfono oficial de esta clínica
+    const clinic = await getClinicByPhoneOrId(clinicId);
+    const resolvedPhoneId = targetPhoneId || clinic?.phone_number_id;
+    const resolvedClinicName = clinic?.nombre_clinica || clinicName || "ClinicNova";
+
+    console.log(`[Slot Recovery] ⚡ Iniciando motor para hueco liberado: ${date} ${time} (Clínica #${clinicId} - ${resolvedClinicName}, Doctor #${workerId}, PhoneId: ${resolvedPhoneId})`);
 
     // 1. Validar que la fecha del hueco no esté en el pasado
     const slotIso = `${date}T${time}:00`;
@@ -109,7 +117,7 @@ export async function triggerSlotRecovery({
       workerId,
       doctorName,
       clinicId,
-      clinicName,
+      clinicName: resolvedClinicName,
       claimed: false,
       createdAt: Date.now(),
     });
@@ -170,9 +178,12 @@ export async function triggerSlotRecovery({
       return { triggered: true, candidatesCount: 0 };
     }
 
-    // Filtrar candidatos para omitir la cita cancelada y deduplicar teléfonos
+    // Filtrar candidatos para omitir la cita cancelada, el paciente que canceló, y deduplicar teléfonos
     const seenPhones = new Set<string>();
     const candidates: SlotRecoveryCandidate[] = [];
+
+    let cleanCancelledPhone = cancelledPatientPhone ? cancelledPatientPhone.replace(/\D/g, "") : "";
+    if (cleanCancelledPhone.length === 9) cleanCancelledPhone = `34${cleanCancelledPhone}`;
 
     for (const c of rawCandidates) {
       if (cancelledAppointmentId && String(c.id_cita) === String(cancelledAppointmentId)) continue;
@@ -182,6 +193,19 @@ export async function triggerSlotRecovery({
       let normPhone = c.telefono.replace(/\D/g, "");
       if (normPhone.length === 9) normPhone = `34${normPhone}`;
       if (normPhone.length < 8) continue;
+
+      // 🛑 REGLA CRÍTICA: Excluir tajantemente al paciente que acaba de cancelar su cita
+      if (cleanCancelledPhone) {
+        if (
+          normPhone === cleanCancelledPhone ||
+          normPhone.endsWith(cleanCancelledPhone.slice(-9)) ||
+          cleanCancelledPhone.endsWith(normPhone.slice(-9))
+        ) {
+          console.log(`[Slot Recovery] 🚫 Omitiendo paciente ${c.nombre_cliente} (${normPhone}) de la lista de candidatos por ser quien canceló la cita.`);
+          continue;
+        }
+      }
+
       if (seenPhones.has(normPhone)) continue;
 
       seenPhones.add(normPhone);
@@ -214,7 +238,7 @@ export async function triggerSlotRecovery({
       // 1. Intentar enviar primero por botones interactivos de 1 clic (título estrictamente <= 20 caracteres)
       let interactiveSent = false;
       const bodyText =
-        `Hola *${candidate.nombre_cliente || "Paciente"}*, te escribimos de *${clinicName}*.\n\n` +
+        `Hola *${candidate.nombre_cliente || "Paciente"}*, te escribimos de *${resolvedClinicName}*.\n\n` +
         `⚡ *¡Se acaba de liberar un hueco prioritario!*\n` +
         `El *${doctorName}* tiene disponibilidad para:\n` +
         `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
@@ -233,12 +257,12 @@ export async function triggerSlotRecovery({
           bodyText,
           buttons,
           "⚡ Oportunidad de cita",
-          `${clinicName} · Citas Prioritarias`,
-          targetPhoneId
+          `${resolvedClinicName} · Citas Prioritarias`,
+          resolvedPhoneId
         );
         if (btnRes && (btnRes.messages || btnRes.id) && !btnRes.error) {
           interactiveSent = true;
-          console.log(`[Slot Recovery] 📤 Botones interactivos de adelanto enviados a ${candidate.nombre_cliente} (${candidatePhone})`);
+          console.log(`[Slot Recovery] 📤 Botones interactivos de adelanto enviados a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
         }
       } catch (btnErr) {
         console.warn("[Slot Recovery] Error enviando botones interactivos:", btnErr);
@@ -250,17 +274,17 @@ export async function triggerSlotRecovery({
           const tplRes = await sendOfficialSlotRecoveryTemplate({
             to: candidatePhone,
             patientName: candidate.nombre_cliente || "Paciente",
-            clinicName,
+            clinicName: resolvedClinicName,
             doctorName,
             newDate: displayDate,
             newTime: `${displayTime}h`,
             origDate: origDateStr,
             origTime: `${origTimeStr}h`,
-            phoneNumberId: targetPhoneId,
+            phoneNumberId: resolvedPhoneId,
           });
 
           if (tplRes && (tplRes.messages || tplRes.id) && !tplRes.error) {
-            console.log(`[Slot Recovery] 📤 Plantilla oficial 'adelanto_cita_prioritaria' enviada con éxito como fallback a ${candidate.nombre_cliente} (${candidatePhone})`);
+            console.log(`[Slot Recovery] 📤 Plantilla oficial 'adelanto_cita_prioritaria' enviada con éxito como fallback a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
           }
         } catch (err) {
           console.warn("[Slot Recovery] Error en plantilla de fallback:", err);
@@ -326,8 +350,10 @@ export async function handleClaimRecoveredSlot({
   const displayDate = claim?.displayDate || formatSpanishDate(newDate);
   const displayTime = claim?.displayTime || newTime;
   const clinicId = claim?.clinicId || tokenClinicId || 1;
+  const clinic = await getClinicByPhoneOrId(clinicId);
+  const resolvedPhoneId = targetPhoneId || clinic?.phone_number_id;
+  const resolvedClinicName = clinic?.nombre_clinica || claim?.clinicName || "ClinicNova";
   const workerId = claim?.workerId || tokenWorkerId || 1;
-  const clinicName = claim?.clinicName || "ClinicNova";
   const doctorName = claim?.doctorName || (await getWorkerNameById(workerId)) || "Dr. Especialista";
 
   const dtStart = DateTime.fromISO(`${newDate}T${newTime}:00`, { zone: "Europe/Madrid" });
@@ -347,7 +373,7 @@ export async function handleClaimRecoveredSlot({
     return sendTextMessage(
       fromPhone,
       "No hemos podido localizar los datos de tu cita en el sistema. Por favor contáctanos directamente para ayudarte.",
-      targetPhoneId
+      resolvedPhoneId
     );
   }
 
@@ -383,7 +409,7 @@ export async function handleClaimRecoveredSlot({
       `🛡️ *Tu cita original sigue 100% asegurada:*\n` +
       `📅 *${origDateStr}* a las *${origTimeStr} h* con el *${doctorName}*.\n\n` +
       `No tienes que hacer nada más. Si surge otro hueco antes de tu fecha, ¡te avisaremos de inmediato! 👍🦷`,
-      targetPhoneId
+      resolvedPhoneId
     );
   };
 
@@ -392,7 +418,7 @@ export async function handleClaimRecoveredSlot({
     return sendTextMessage(
       fromPhone,
       `¡Hola *${patientName}*! Tu cita con el *${doctorName}* ya está reprogramada para el *${displayDate}* a las *${displayTime} h*. ¡Te esperamos! ✨`,
-      targetPhoneId
+      resolvedPhoneId
     );
   }
 
@@ -547,9 +573,9 @@ export async function handleClaimRecoveredSlot({
   // 10. Notificar al paciente ganador con mensaje de confirmación y enlaces de calendario
   const calLinks = getCalendarIntegrationLinks({
     id: candidateCitaId,
-    title: `Cita Dental en ${clinicName} - ${doctorName}`,
-    description: `Cita dental adelantada con ${doctorName}.\nPaciente: ${patientName}.\nClínica: ${clinicName}`,
-    location: clinicName,
+    title: `Cita Dental en ${resolvedClinicName} - ${doctorName}`,
+    description: `Cita dental adelantada con ${doctorName}.\nPaciente: ${patientName}.\nClínica: ${resolvedClinicName}`,
+    location: resolvedClinicName,
     startIso: newIsoStart,
     endIso: newIsoEnd,
   });
@@ -557,13 +583,13 @@ export async function handleClaimRecoveredSlot({
   await sendTextMessage(
     fromPhone,
     `🎉 *¡Cita adelantada con éxito!*\n\n` +
-    `Tu cita en *${clinicName}* con el *${doctorName}* ha quedado reprogramada para:\n` +
+    `Tu cita en *${resolvedClinicName}* con el *${doctorName}* ha quedado reprogramada para:\n` +
     `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
     `Tu cita anterior del ${origDateStr} ha quedado liberada.\n` +
-    `📍 *Lugar:* ${clinicName}\n\n` +
+    `📍 *Lugar:* ${resolvedClinicName}\n\n` +
     `${calLinks.whatsAppSnippet}\n\n` +
     `¡Te esperamos con todo preparado! 🦷✨`,
-    targetPhoneId
+    resolvedPhoneId
   );
 
   // 11. Notificar al Director / Recepción de la clínica sobre la recuperación exitosa del hueco
@@ -577,12 +603,12 @@ export async function handleClaimRecoveredSlot({
         `📅 *Nueva cita:* ${displayDate} a las ${displayTime} h\n` +
         `👨‍⚕️ *Doctor:* ${doctorName}\n` +
         `💰 *Impacto:* Sillón ocupado y facturación protegida al 100% sin llamadas de recepción.`,
-        targetPhoneId
+        resolvedPhoneId
       );
     }
   } catch {}
 
-  console.log(`[Slot Recovery] ✅ Cita #${candidateCitaId} adjudicada con éxito al hueco ${newDate} ${newTime}`);
+  console.log(`[Slot Recovery] ✅ Cita #${candidateCitaId} adjudicada con éxito al hueco ${newDate} ${newTime} desde PhoneId ${resolvedPhoneId}`);
   return { success: true };
 }
 
@@ -592,13 +618,21 @@ export async function handleClaimRecoveredSlot({
 export async function handleDeclineRecoveredSlot({
   fromPhone,
   targetPhoneId,
+  clinicId,
 }: {
   fromPhone: string;
   targetPhoneId?: string;
+  clinicId?: number;
 }) {
+  let resolvedPhoneId = targetPhoneId;
+  if (!resolvedPhoneId && clinicId) {
+    const c = await getClinicByPhoneOrId(clinicId);
+    resolvedPhoneId = c?.phone_number_id;
+  }
+
   return sendTextMessage(
     fromPhone,
     `Entendido. Mantenemos tu cita programada sin ningún cambio. ¡Muchas gracias y nos vemos pronto! 😊`,
-    targetPhoneId
+    resolvedPhoneId
   );
 }

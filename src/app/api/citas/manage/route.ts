@@ -240,7 +240,7 @@ export async function POST(request: NextRequest) {
       fecha,
       hora,
       tipo = "Consulta General",
-      estado = "Pendiente",
+      estado,
       notas = "",
       duracion = 60,
       doctor,
@@ -248,6 +248,8 @@ export async function POST(request: NextRequest) {
       clinicId = 1,
       clinicName = "Clínica ClinicNova"
     } = body;
+
+    const initialEstado = estado || (action === "create" ? "Confirmada" : "Pendiente");
 
     // Obtener configuración oficial de la clínica
     const clinic = await getClinicByPhoneOrId(clinicId || 1);
@@ -334,7 +336,7 @@ export async function POST(request: NextRequest) {
           telefono: cleanPhone,
           nombre_cliente: targetName,
           motivo: targetType,
-          estado: estado,
+          estado: initialEstado,
           notas: notas,
           fecha: dtInfo.isoStart,
           fecha_fin: dtInfo.isoEnd,
@@ -493,6 +495,8 @@ export async function POST(request: NextRequest) {
             workerId: savedRecord?.id_trabajador || previousRecord?.id_trabajador || 1,
             clinicId: savedRecord?.id_clinica || previousRecord?.id_clinica || clinic.id_clinica || 1,
             clinicName: resolvedClinicName,
+            targetPhoneId: clinic.phone_number_id,
+            cancelledPatientPhone: cleanPhone || targetPhone,
           });
         } catch (err) {
           console.error("[Citas API] Error disparando Slot Recovery:", err);
@@ -500,12 +504,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 3. Enviar Notificación WhatsApp si hay teléfono (Exactamente idéntica a Flow de WhatsApp)
+    // 3. Enviar Notificación WhatsApp si hay teléfono
     let whatsappSent = false;
     let whatsappResponse: any = null;
     let messageText = "";
 
-    const finalStatus = action === "cancel" ? "Cancelada" : (savedRecord?.estado || estado);
+    const finalStatus = action === "cancel" ? "Cancelada" : (savedRecord?.estado || initialEstado);
 
     if (normalizedPhone) {
       const appointmentId = savedRecord?.id_cita || id_cita || undefined;
@@ -519,113 +523,42 @@ export async function POST(request: NextRequest) {
         endIso: dtInfo.gcalEnd,
       });
 
-      if (finalStatus === "Pendiente") {
-        // CITA PENDIENTE: El paciente recibe la plantilla oficial 48h con botones de confirmación/modificación/cancelación
-        const apptKey = String(appointmentId || Date.now());
-
-        // 1. Guardar la cita en la sesión del paciente para que el bot la asocie si responde
+      if (action === "cancel" || finalStatus === "Cancelada") {
+        // CITA CANCELADA
+        // 1. PRIORIDAD 1: Plantilla Oficial Meta aprobada (cancelacion_cita)
         try {
-          await updateSession({
-            patientPhone: normalizedPhone,
-            patientName: targetName,
-            selectedAppointmentId: apptKey,
-            selectedCalendarEventId: savedRecord?.id_googlecalendar || previousRecord?.id_googlecalendar,
-          });
-        } catch (sessErr) {
-          console.warn("[Citas API] Error actualizando sesión de paciente para cita pendiente:", sessErr);
-        }
-
-        // 2. PRIORIDAD 1: Plantilla Oficial Meta aprobada (confirmacion_cita_48h)
-        try {
-          whatsappResponse = await sendOfficialConfirmation48hTemplate({
+          whatsappResponse = await sendOfficialCancellationTemplate({
             to: normalizedPhone,
             patientName: targetName,
-            clinicName: resolvedClinicName,
             date: dtInfo.displayDate,
             time: `${dtInfo.displayTime} h`,
-            doctor: resolvedDoctorName,
+            clinicName: resolvedClinicName,
             phoneNumberId: clinic.phone_number_id,
           });
         } catch (tplErr) {
-          console.warn("[Citas API] Error enviando plantilla confirmacion_cita_48h:", tplErr);
-        }
-
-        // 3. Fallback a botones interactivos si la plantilla oficial falló
-        if (!whatsappResponse || whatsappResponse.error) {
-          messageText =
-            `✨ *Confirmación de Cita — ${resolvedClinicName}*\n\n` +
-            `Estimado/a *${targetName}*,\n\n` +
-            `Le hemos reservado una cita en nuestra clínica y le agradeceríamos que confirme su asistencia:\n\n` +
-            `• 📅 *Fecha:* ${dtInfo.displayDate}\n` +
-            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n` +
-            `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
-            `• 📝 *Consulta:* ${targetType}\n` +
-            `• 📍 *Centro:* ${resolvedClinicName}\n\n` +
-            `Por favor, seleccione una opción abajo para confirmar su asistencia o liberar su turno:`;
-
-          try {
-            whatsappResponse = await sendInteractiveButtons(
-              normalizedPhone,
-              messageText,
-              [
-                { id: `btn_confirmar_${apptKey}`, title: "✅ Confirmar" },
-                { id: `btn_cancelar_${apptKey}`, title: "❌ No podré ir" },
-              ],
-              `Cita en ${resolvedClinicName}`,
-              `${resolvedClinicName} · Cuidado Dental`,
-              clinic.phone_number_id
-            );
-          } catch (btnErr) {
-            console.warn("[Citas API] Fallback interactivo cita pendiente:", btnErr);
-          }
-        }
-
-        // 4. Fallback a texto simple
-        if (!whatsappResponse || whatsappResponse.error) {
-          whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
-        }
-
-      } else if (action === "create" || (action === "status_change" && finalStatus === "Confirmada")) {
-        // CITA CONFIRMADA DIRECTAMENTE POR RECEPCIÓN / PLATAFORMA
-        // 1. PRIORIDAD 1: Plantilla Oficial Meta aprobada (confirmacion_cita)
-        try {
-          whatsappResponse = await sendOfficialConfirmationTemplate({
-            to: normalizedPhone,
-            patientName: targetName,
-            clinicName: resolvedClinicName,
-            date: dtInfo.displayDate,
-            time: `${dtInfo.displayTime} h`,
-            service: `${targetType} (${resolvedDoctorName})`,
-            phoneNumberId: clinic.phone_number_id,
-          });
-        } catch (tplErr) {
-          console.warn("[Citas API] Error enviando plantilla oficial confirmacion_cita:", tplErr);
+          console.warn("[Citas API] Error enviando plantilla oficial cancelacion_cita:", tplErr);
         }
 
         // 2. Fallback interactivo o texto si la plantilla fallase
         if (!whatsappResponse || whatsappResponse.error) {
           messageText =
-            `🎉 *¡Cita confirmada con éxito en ${resolvedClinicName}!* \n\n` +
+            `❌ *¡Cita cancelada correctamente en ${resolvedClinicName}!* \n\n` +
             `• 👤 *Paciente:* ${targetName}\n` +
             `• 📅 *Fecha:* ${dtInfo.displayDate}\n` +
-            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n` +
-            `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
-            `• 📝 *Motivo:* ${targetType}\n\n` +
-            `📍 *Ubicación:* ${resolvedClinicName}\n\n` +
-            `${calLinks.whatsAppSnippet}\n\n` +
-            `Si necesitas anular o modificar tu cita, puedes hacerlo en cualquier momento pulsando en *"Gestionar cita"*. ¡Te esperamos! 🦷`;
+            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n\n` +
+            `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, solo dinos qué fecha te viene bien por este chat o pulsa en *"Reservar Cita"*. ¡Un saludo cordial!`;
 
           try {
             whatsappResponse = await sendInteractiveButtons(
               normalizedPhone,
               messageText,
-              [{ id: "btn_gestionar", title: "Gestionar cita" }],
+              [{ id: "btn_agendar", title: "Reservar Cita" }],
               undefined,
               undefined,
               clinic.phone_number_id
             );
           } catch (btnErr) {
-            console.warn("[Citas API] Fallback interactivo create:", btnErr);
+            console.warn("[Citas API] Fallback interactivo cancel:", btnErr);
           }
         }
 
@@ -633,17 +566,17 @@ export async function POST(request: NextRequest) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
 
-        // 3. Enviar botón oficial del Portal del Paciente para que tenga acceso permanente a su cita en 1 tap
+        // 3. Enviar botón oficial del Portal del Paciente [📅 Abrir Portal] para nueva reserva inmediata
         try {
           await sendPatientPortalInvitation({
             to: normalizedPhone,
             clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
             patientName: targetName,
             phoneNumberId: clinic.phone_number_id,
-            mode: "manage",
+            mode: "booking",
           });
         } catch (portalErr) {
-          console.warn("[Citas API] Error enviando portal invitation tras create:", portalErr);
+          console.warn("[Citas API] Error enviando portal invitation tras cancel:", portalErr);
         }
 
       } else if (action === "update") {
@@ -721,42 +654,47 @@ export async function POST(request: NextRequest) {
           console.warn("[Citas API] Error enviando portal invitation tras update:", portalErr);
         }
 
-      } else if (action === "cancel" || finalStatus === "Cancelada") {
-        // CITA CANCELADA
-        // 1. PRIORIDAD 1: Plantilla Oficial Meta aprobada (cancelacion_cita)
+      } else if (action === "create" || (action === "status_change" && finalStatus === "Confirmada")) {
+        // CITA CONFIRMADA
+        // 1. PRIORIDAD 1: Plantilla Oficial Meta aprobada (confirmacion_cita)
         try {
-          whatsappResponse = await sendOfficialCancellationTemplate({
+          whatsappResponse = await sendOfficialConfirmationTemplate({
             to: normalizedPhone,
             patientName: targetName,
+            clinicName: resolvedClinicName,
             date: dtInfo.displayDate,
             time: `${dtInfo.displayTime} h`,
-            clinicName: resolvedClinicName,
+            service: `${targetType} (${resolvedDoctorName})`,
             phoneNumberId: clinic.phone_number_id,
           });
         } catch (tplErr) {
-          console.warn("[Citas API] Error enviando plantilla oficial cancelacion_cita:", tplErr);
+          console.warn("[Citas API] Error enviando plantilla oficial confirmacion_cita:", tplErr);
         }
 
         // 2. Fallback interactivo o texto si la plantilla fallase
         if (!whatsappResponse || whatsappResponse.error) {
           messageText =
-            `❌ *¡Cita cancelada correctamente en ${resolvedClinicName}!* \n\n` +
+            `🎉 *¡Cita confirmada con éxito en ${resolvedClinicName}!* \n\n` +
             `• 👤 *Paciente:* ${targetName}\n` +
             `• 📅 *Fecha:* ${dtInfo.displayDate}\n` +
-            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n\n` +
-            `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, solo dinos qué fecha te viene bien por este chat o pulsa en *"Reservar Cita"*. ¡Un saludo cordial!`;
+            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n` +
+            `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
+            `• 📝 *Motivo:* ${targetType}\n\n` +
+            `📍 *Ubicación:* ${resolvedClinicName}\n\n` +
+            `${calLinks.whatsAppSnippet}\n\n` +
+            `Si necesitas anular o modificar tu cita, puedes hacerlo en cualquier momento pulsando en *"Gestionar cita"*. ¡Te esperamos! 🦷`;
 
           try {
             whatsappResponse = await sendInteractiveButtons(
               normalizedPhone,
               messageText,
-              [{ id: "btn_agendar", title: "Reservar Cita" }],
+              [{ id: "btn_gestionar", title: "Gestionar cita" }],
               undefined,
               undefined,
               clinic.phone_number_id
             );
           } catch (btnErr) {
-            console.warn("[Citas API] Fallback interactivo cancel:", btnErr);
+            console.warn("[Citas API] Fallback interactivo create:", btnErr);
           }
         }
 
@@ -764,17 +702,83 @@ export async function POST(request: NextRequest) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
 
-        // 3. Enviar botón oficial del Portal del Paciente [📅 Abrir Portal] para nueva reserva inmediata
+        // 3. Enviar botón oficial del Portal del Paciente para que tenga acceso permanente a su cita en 1 tap [🔄 Mis Citas]
         try {
           await sendPatientPortalInvitation({
             to: normalizedPhone,
             clinic: { ...clinic, id_clinica: clinic.id_clinica || clinicId, nombre_clinica: resolvedClinicName },
             patientName: targetName,
             phoneNumberId: clinic.phone_number_id,
-            mode: "booking",
+            mode: "manage",
           });
         } catch (portalErr) {
-          console.warn("[Citas API] Error enviando portal invitation tras cancel:", portalErr);
+          console.warn("[Citas API] Error enviando portal invitation tras create:", portalErr);
+        }
+
+      } else if (finalStatus === "Pendiente") {
+        // CITA PENDIENTE: El paciente recibe la plantilla oficial 48h con botones de confirmación/modificación/cancelación
+        const apptKey = String(appointmentId || Date.now());
+
+        // 1. Guardar la cita en la sesión del paciente para que el bot la asocie si responde
+        try {
+          await updateSession({
+            patientPhone: normalizedPhone,
+            patientName: targetName,
+            selectedAppointmentId: apptKey,
+            selectedCalendarEventId: savedRecord?.id_googlecalendar || previousRecord?.id_googlecalendar,
+          });
+        } catch (sessErr) {
+          console.warn("[Citas API] Error actualizando sesión de paciente para cita pendiente:", sessErr);
+        }
+
+        // 2. PRIORIDAD 1: Plantilla Oficial Meta aprobada (confirmacion_cita_48h)
+        try {
+          whatsappResponse = await sendOfficialConfirmation48hTemplate({
+            to: normalizedPhone,
+            patientName: targetName,
+            clinicName: resolvedClinicName,
+            date: dtInfo.displayDate,
+            time: `${dtInfo.displayTime} h`,
+            doctor: resolvedDoctorName,
+            phoneNumberId: clinic.phone_number_id,
+          });
+        } catch (tplErr) {
+          console.warn("[Citas API] Error enviando plantilla confirmacion_cita_48h:", tplErr);
+        }
+
+        // 3. Fallback a botones interactivos si la plantilla oficial falló
+        if (!whatsappResponse || whatsappResponse.error) {
+          messageText =
+            `✨ *Confirmación de Cita — ${resolvedClinicName}*\n\n` +
+            `Estimado/a *${targetName}*,\n\n` +
+            `Le hemos reservado una cita en nuestra clínica y le agradeceríamos que confirme su asistencia:\n\n` +
+            `• 📅 *Fecha:* ${dtInfo.displayDate}\n` +
+            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n` +
+            `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
+            `• 📝 *Consulta:* ${targetType}\n` +
+            `• 📍 *Centro:* ${resolvedClinicName}\n\n` +
+            `Por favor, seleccione una opción abajo para confirmar su asistencia o liberar su turno:`;
+
+          try {
+            whatsappResponse = await sendInteractiveButtons(
+              normalizedPhone,
+              messageText,
+              [
+                { id: `btn_confirmar_${apptKey}`, title: "✅ Confirmar" },
+                { id: `btn_cancelar_${apptKey}`, title: "❌ No podré ir" },
+              ],
+              `Cita en ${resolvedClinicName}`,
+              `${resolvedClinicName} · Cuidado Dental`,
+              clinic.phone_number_id
+            );
+          } catch (btnErr) {
+            console.warn("[Citas API] Fallback interactivo cita pendiente:", btnErr);
+          }
+        }
+
+        // 4. Fallback a texto simple
+        if (!whatsappResponse || whatsappResponse.error) {
+          whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
       }
 

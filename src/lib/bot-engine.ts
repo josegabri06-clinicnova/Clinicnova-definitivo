@@ -1340,7 +1340,8 @@ export async function executeReplicaCancellation(
         workerId: mapDoctorToWorkerId(appt.doctor_name),
         clinicId: clinic.id_clinica || 1,
         clinicName: clinic.nombre_clinica,
-        targetPhoneId: phoneNumberId,
+        targetPhoneId: phoneNumberId || clinic.phone_number_id,
+        cancelledPatientPhone: to,
       }).catch((err) => console.error("[Bot Engine] Error disparando Slot Recovery:", err));
     }
 
@@ -1687,6 +1688,7 @@ export async function handleFlowSubmission(
             clinicId: clinic.id_clinica || 1,
             clinicName: clinic.nombre_clinica,
             targetPhoneId: phoneNumberId || clinic.phone_number_id,
+            cancelledPatientPhone: from,
           }).catch((err) => console.error("[Bot Engine] Error disparando Slot Recovery:", err));
         }
         clearSlotsCache(appt.appointment_date);

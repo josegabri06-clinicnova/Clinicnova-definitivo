@@ -365,7 +365,7 @@ export async function sendOfficialModificationTemplate({
   }
 
   // 2. Fallback a plantilla clásica modificacion_cita
-  return sendTemplateMessage({
+  const res = await sendTemplateMessage({
     to,
     templateName: "modificacion_cita",
     languageCode: "es",
@@ -383,6 +383,19 @@ export async function sendOfficialModificationTemplate({
       },
     ],
   });
+
+  if (!res || res.error) {
+    console.warn(
+      `[WhatsApp API] Plantilla 'modificacion_cita' no disponible para PhoneId ${phoneNumberId}. Enviando modificación por texto directo...`
+    );
+    return sendTextMessage(
+      to,
+      `🔄 ¡Hola ${patientName}! Te confirmamos que tu cita en *${clinicName}* ha sido modificada con éxito:\n\n📅 Fecha: ${date}\n⏰ Hora: ${time}\n🦷 Consulta: ${service}\n\n¡Te esperamos en nuestra clínica!`,
+      phoneNumberId
+    );
+  }
+
+  return res;
 }
 
 /**
@@ -447,7 +460,7 @@ export async function sendOfficialCancellationTemplate({
   }
 
   // 2. Fallback a plantilla clásica aprobada cancelacion_cita
-  return sendTemplateMessage({
+  const res = await sendTemplateMessage({
     to,
     templateName: "cancelacion_cita",
     languageCode: "es",
@@ -464,6 +477,19 @@ export async function sendOfficialCancellationTemplate({
       },
     ],
   });
+
+  if (!res || res.error) {
+    console.warn(
+      `[WhatsApp API] Plantilla 'cancelacion_cita' no disponible para PhoneId ${phoneNumberId}. Enviando cancelación por texto directo...`
+    );
+    return sendTextMessage(
+      to,
+      `❌ Hola ${patientName}. Te confirmamos que tu cita del ${date} a las ${time} en *${clinicName}* ha sido cancelada con éxito.\n\nSi deseas reagendarla para otro día o consultar nuevos turnos disponibles, puedes abrir nuestro portal en cualquier momento. ¡Un saludo cordial!`,
+      phoneNumberId
+    );
+  }
+
+  return res;
 }
 
 /**

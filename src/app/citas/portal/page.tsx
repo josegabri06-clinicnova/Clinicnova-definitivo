@@ -276,6 +276,7 @@ function PatientPortalContent() {
         doctor: docObj ? docObj.name : undefined,
         clinicId: clinic.id,
         clinicName: clinic.name,
+        estado: "Confirmada",
       };
 
       const res = await fetch("/api/citas/manage", {
@@ -334,6 +335,7 @@ function PatientPortalContent() {
           action: "cancel",
           id_cita: appt.id,
           clinicId: clinic.id,
+          telefono: patientPhone.trim(),
         }),
       });
       const data = await res.json();
@@ -399,6 +401,7 @@ function PatientPortalContent() {
           fecha: modifyDate,
           hora: selectedModifySlot,
           clinicId: clinic.id,
+          telefono: patientPhone.trim(),
         }),
       });
 
