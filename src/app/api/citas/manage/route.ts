@@ -345,6 +345,10 @@ export async function POST(request: NextRequest) {
 
     if (action === "create") {
       // 1. Guardar en Base de Datos con duración y doctor real
+      const nowMadrid = DateTime.now().setZone("Europe/Madrid");
+      const apptDt = DateTime.fromISO(dtInfo.isoStart, { zone: "Europe/Madrid" });
+      const isUrgentOrImmediate = apptDt.isValid && apptDt.diff(nowMadrid, "hours").hours <= 36;
+
       const { data, error } = await supabase
         .from("citas_generadas_v2")
         .insert({
@@ -358,7 +362,7 @@ export async function POST(request: NextRequest) {
           notas: notas,
           fecha: dtInfo.isoStart,
           fecha_fin: dtInfo.isoEnd,
-          recordatorio_enviado: false,
+          recordatorio_enviado: isUrgentOrImmediate,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         })
