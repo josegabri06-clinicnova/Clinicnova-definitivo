@@ -769,6 +769,7 @@ export async function startReplicaBookingFlow(
 
 /**
  * PANTALLA 2: Selección de Doctor / Especialista (Réplica de flow_agendar_cita.json - trabajadores_disponibles)
+ * Dinámico: Lee los doctores configurados por cada clínica en trabajadores_v2
  */
 export async function startReplicaDoctorSelection(
   to: string,
@@ -784,17 +785,62 @@ export async function startReplicaDoctorSelection(
     selectedTreatment: treat.fullTitle,
   });
 
-  return sendInteractiveButtons(
+  // Consultar doctores reales de la clínica en trabajadores_v2
+  let workers = await getWorkersForClinic(clinic.id_clinica);
+  if (!workers || workers.length === 0) {
+    workers = [
+      { id: "1", title: "👨‍⚕️ Dr. Jose" },
+      { id: "2", title: "👨‍⚕️ Dr. Manuel" },
+    ];
+  }
+
+  // Si la clínica tiene hasta 2 doctores: botones interactivos directos (máximo 3 botones en WhatsApp)
+  if (workers.length <= 2) {
+    const buttons = workers.map((w) => ({
+      id: `doc_${w.id}_${treat.id}`,
+      title: w.title.slice(0, 20),
+    }));
+    buttons.push({
+      id: `doc_any_${treat.id}`,
+      title: "⚡ Primer hueco libre",
+    });
+
+    return sendInteractiveButtons(
+      to,
+      `Has seleccionado: *${treat.fullTitle}* 🦷\n\n` +
+      `¿Deseas atenderte con algún doctor en particular o te asignamos el primer hueco disponible con cualquiera de nuestros especialistas?`,
+      buttons,
+      undefined,
+      "Especialista",
+      phoneNumberId
+    );
+  }
+
+  // Si la clínica tiene más de 2 doctores (3, 4, 5+): lista interactiva completa
+  const rows = workers.slice(0, 9).map((w) => ({
+    id: `doc_${w.id}_${treat.id}`,
+    title: w.title.slice(0, 24),
+    description: `Especialista en ${clinic.nombre_clinica || "la clínica"}`.slice(0, 72),
+  }));
+  rows.push({
+    id: `doc_any_${treat.id}`,
+    title: "⚡ Primer hueco libre",
+    description: "Cualquier especialista disponible",
+  });
+
+  return sendInteractiveList(
     to,
     `Has seleccionado: *${treat.fullTitle}* 🦷\n\n` +
-    `¿Deseas atenderte con algún doctor en particular o asignamos el primer hueco disponible con cualquiera de nuestros especialistas?`,
+    `Selecciona a continuación el especialista con quien deseas agendar tu consulta en *${clinic.nombre_clinica}*:`,
+    "👨‍⚕️ Ver doctores",
     [
-      { id: `doc_1_${treat.id}`, title: "👨‍⚕️ Dr. Jose" },
-      { id: `doc_2_${treat.id}`, title: "👨‍⚕️ Dr. Manuel" },
-      { id: `doc_any_${treat.id}`, title: "⚡ Cualquier doctor" },
+      {
+        title: "Equipo médico disponible",
+        rows,
+      },
     ],
-    undefined,
-    "Especialista",
+    "Especialistas",
+    `${clinic.nombre_clinica} · Cuidado Dental`,
     phoneNumberId
   );
 }
@@ -816,15 +862,19 @@ export async function startReplicaSlotSelection(
 
   let doctorName = "Cualquier especialista";
   let workerIdNum: number | undefined = undefined;
-  if (workerIdOrAny === "1") {
+  let customCalendarId: string | undefined = undefined;
+
+  if (workerIdOrAny !== "any" && /^\d+$/.test(workerIdOrAny)) {
+    workerIdNum = Number(workerIdOrAny);
+    doctorName = await getWorkerNameById(workerIdNum);
+    const workerCal = await getCalendarForWorker(workerIdNum);
+    if (workerCal) customCalendarId = workerCal;
+  } else if (workerIdOrAny === "1") {
     doctorName = "Dr. Jose";
     workerIdNum = 1;
   } else if (workerIdOrAny === "2") {
     doctorName = "Dr. Manuel";
     workerIdNum = 2;
-  } else if (workerIdOrAny !== "any" && /^\d+$/.test(workerIdOrAny)) {
-    workerIdNum = Number(workerIdOrAny);
-    doctorName = await getWorkerNameById(workerIdNum);
   }
 
   // Buscar huecos en los próximos 2 días laborables
@@ -841,12 +891,12 @@ export async function startReplicaSlotSelection(
   let slotsDay2: any[] = [];
 
   try {
-    slotsDay1 = await getAvailableSlots(date1Str, undefined, workerIdNum, duration);
+    slotsDay1 = await getAvailableSlots(date1Str, customCalendarId, workerIdNum, duration);
   } catch (e) {
     console.warn("[Bot Engine] Error slots día 1:", e);
   }
   try {
-    slotsDay2 = await getAvailableSlots(date2Str, undefined, workerIdNum, duration);
+    slotsDay2 = await getAvailableSlots(date2Str, customCalendarId, workerIdNum, duration);
   } catch (e) {
     console.warn("[Bot Engine] Error slots día 2:", e);
   }
@@ -934,11 +984,18 @@ export async function executeReplicaBooking(
   const treatTitle = treat.fullTitle;
   const durationMinutes = treat.durationMinutes || 30;
 
-  let doctor = "Dr. Jose";
-  if (workerIdStr === "2") {
+  let doctor = "Cualquier especialista";
+  let customCalendarId: string | undefined = undefined;
+
+  if (workerIdStr !== "any" && /^\d+$/.test(workerIdStr)) {
+    const workerIdNum = Number(workerIdStr);
+    doctor = await getWorkerNameById(workerIdNum);
+    const workerCal = await getCalendarForWorker(workerIdNum);
+    if (workerCal) customCalendarId = workerCal;
+  } else if (workerIdStr === "1") {
+    doctor = "Dr. Jose";
+  } else if (workerIdStr === "2") {
     doctor = "Dr. Manuel";
-  } else if (workerIdStr !== "any" && /^\d+$/.test(workerIdStr)) {
-    doctor = await getWorkerNameById(Number(workerIdStr));
   }
 
   const tz = clinic.timezone || CLINIC_TIMEZONE;
@@ -956,6 +1013,7 @@ export async function executeReplicaBooking(
         startIso,
         endIso,
         notes: `Reserva WhatsApp Flow Réplica | ${treatTitle} | Doctor: ${doctor} | ${clinic.nombre_clinica}`,
+        calendarId: customCalendarId,
       });
     }
   } catch (err) {
