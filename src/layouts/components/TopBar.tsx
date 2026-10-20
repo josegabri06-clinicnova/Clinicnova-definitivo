@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
 import { useDoctorSession, DoctorProfile } from '../../context/DoctorSessionContext';
+import { useIsSuperAdmin } from '../../hooks/useIsSuperAdmin';
 import { playChime, showDesktopNotification, requestDesktopNotificationPermission } from '../../utils/audioAlert';
 
 interface TopBarProps {
@@ -68,6 +69,41 @@ export default function TopBar({
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [pinVerifying, setPinVerifying] = useState(false);
+
+  // Superadmin Clinic Switcher State
+  const { isSuperAdmin } = useIsSuperAdmin();
+  const [clinicsList, setClinicsList] = useState<any[]>([]);
+  const [showClinicSwitcher, setShowClinicSwitcher] = useState(false);
+  const [currentSuperClinicId, setCurrentSuperClinicId] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('clinicnova_superadmin_selected_clinic_id');
+      if (stored && /^\d+$/.test(stored)) return Number(stored);
+    }
+    return 1;
+  });
+
+  useEffect(() => {
+    if (isSuperAdmin) {
+      supabase
+        .from('clinicas')
+        .select('id_clinica, nombre_clinica, telefono, ciudad')
+        .order('id_clinica', { ascending: true })
+        .then(({ data }) => {
+          if (data && data.length > 0) {
+            setClinicsList(data);
+          }
+        });
+    }
+  }, [isSuperAdmin]);
+
+  const activeSuperClinic = clinicsList.find((c) => c.id_clinica === currentSuperClinicId) || clinicsList[0];
+
+  const handleSelectSuperClinic = (id: number) => {
+    localStorage.setItem('clinicnova_superadmin_selected_clinic_id', String(id));
+    setCurrentSuperClinicId(id);
+    setShowClinicSwitcher(false);
+    window.dispatchEvent(new Event('clinicnova-superadmin-clinic-change'));
+  };
 
   const fetchDoctorsForPin = async () => {
     try {
@@ -551,6 +587,73 @@ export default function TopBar({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        {/* Selector de Clínica Activa para Superadmin */}
+        {isSuperAdmin && (
+          <div className="relative">
+            <button
+              onClick={() => setShowClinicSwitcher(!showClinicSwitcher)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold shadow-xs transition-all cursor-pointer"
+              title="SuperAdmin: Seleccionar clínica activa"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <i className="ri-hospital-line text-sm text-sky-400"></i>
+              <span className="max-w-[120px] sm:max-w-[180px] truncate">
+                {activeSuperClinic?.nombre_clinica || `Clínica #${currentSuperClinicId}`}
+              </span>
+              <i className="ri-arrow-down-s-line text-slate-400 text-xs"></i>
+            </button>
+
+            {showClinicSwitcher && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setShowClinicSwitcher(false)} />
+                <div className="absolute right-0 sm:left-0 mt-2 w-72 bg-white rounded-xl border border-gray-200 shadow-xl py-2 z-40">
+                  <div className="px-3 py-1.5 border-b border-gray-100 flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                      Intercambiar Clínica
+                    </span>
+                    <span className="text-[10px] bg-sky-100 text-sky-800 font-bold px-1.5 py-0.5 rounded">
+                      SuperAdmin
+                    </span>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto py-1 divide-y divide-gray-50">
+                    {clinicsList.map((c) => (
+                      <button
+                        key={c.id_clinica}
+                        onClick={() => handleSelectSuperClinic(c.id_clinica)}
+                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
+                          currentSuperClinicId === c.id_clinica ? "bg-sky-50 text-sky-900 font-bold" : "text-gray-700"
+                        }`}
+                      >
+                        <div className="truncate pr-2">
+                          <div className="truncate font-semibold">{c.nombre_clinica}</div>
+                          <div className="text-[10px] text-gray-400 font-normal">
+                            ID: {c.id_clinica} {c.telefono ? `· 📞 ${c.telefono}` : ""}
+                          </div>
+                        </div>
+                        {currentSuperClinicId === c.id_clinica && (
+                          <i className="ri-check-line text-sky-600 text-base font-bold"></i>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="border-t border-gray-100 p-2">
+                    <button
+                      onClick={() => {
+                        setShowClinicSwitcher(false);
+                        navigate('/admin/clinicas/nueva');
+                      }}
+                      className="w-full py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <i className="ri-add-line text-sky-600"></i>
+                      Añadir Nueva Clínica
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {/* Modo Doctor vs Modo Director */}
         {isDoctorMode && activeDoctor ? (
           <div className="flex items-center gap-2">

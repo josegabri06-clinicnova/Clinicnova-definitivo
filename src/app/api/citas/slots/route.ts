@@ -33,12 +33,17 @@ export async function GET(request: NextRequest) {
       date,
       workerId: workerIdNum,
       duration,
-      slots: slots.map((s) => ({
-        time: s.timeLabel,
-        available: true,
-        startIso: s.startIso,
-        endIso: s.endIso,
-      })),
+      slots: slots.map((s) => {
+        const startTime = s.startIso ? s.startIso.slice(11, 16) : s.timeLabel.split(" ")[0] || "10:00";
+        return {
+          time: startTime,
+          timeLabel: `${startTime} h`,
+          timeRange: s.timeLabel,
+          available: true,
+          startIso: s.startIso,
+          endIso: s.endIso,
+        };
+      }),
     });
   } catch (error: any) {
     console.error("[Slots API] Error:", error);

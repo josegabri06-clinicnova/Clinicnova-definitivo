@@ -149,11 +149,15 @@ export async function GET(request: NextRequest) {
       console.warn("[Citas API] Error obteniendo doctores:", wErr);
     }
 
-    // 2. Query de citas
+    // 2. Query de citas filtrada estrictamente por clínica (Aislamiento Multi-inquilino)
     let query = supabase
       .from("citas_generadas_v2")
       .select("*")
       .order("fecha", { ascending: true });
+
+    if (clinicId) {
+      query = query.eq("id_clinica", clinicId);
+    }
 
     if (targetWorkerId) {
       query = query.eq("id_trabajador", targetWorkerId);

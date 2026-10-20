@@ -56,17 +56,40 @@ export function useCurrentUser() {
           .eq('user_id', userId)
           .maybeSingle();
 
-        // Si es SuperAdmin / Jose Gabriel, forzar siempre rol Director / Administrador
+        // Si es SuperAdmin / Jose Gabriel, forzar siempre rol Director / Administrador con selector de clínica
         if (isSuper || usuarioClinica?.rol === 'superadmin') {
+          let selectedClinicId = usuarioClinica?.id_clinica || 1;
+          if (typeof window !== 'undefined') {
+            const stored = localStorage.getItem('clinicnova_superadmin_selected_clinic_id');
+            if (stored && /^\d+$/.test(stored)) {
+              selectedClinicId = Number(stored);
+            }
+          }
+
+          let clinicName = 'Clínica Principal';
+          try {
+            const { data: cData } = await supabase
+              .from('clinicas')
+              .select('nombre_clinica')
+              .eq('id_clinica', selectedClinicId)
+              .maybeSingle();
+            if (cData?.nombre_clinica) {
+              clinicName = cData.nombre_clinica;
+            }
+          } catch (e) {
+            // fallback
+          }
+
           if (!cancelled) {
             setUser({
               nombre: 'Jose Gabriel',
               email: authEmail,
-              rol: 'SuperAdmin / Director de Clínica',
-              especialidad: 'Dirección Médica & Gestión',
+              rol: 'SuperAdmin / Director',
+              especialidad: 'Dirección Médica & Multi-Clínica',
               inicial: 'J',
+              clinicaNombre: clinicName,
               id_trabajador: null,
-              id_clinica: usuarioClinica?.id_clinica || 1,
+              id_clinica: selectedClinicId,
               isDoctor: false,
               isAdmin: true,
             });
@@ -135,6 +158,14 @@ export function useCurrentUser() {
     // Initial fetch
     fetchUser();
 
+    // Listen to custom clinic change event for SuperAdmin
+    const handleClinicChange = () => {
+      fetchUser();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("clinicnova-superadmin-clinic-change", handleClinicChange);
+    }
+
     // Listen to auth state changes
     const {
       data: { subscription },
@@ -147,6 +178,9 @@ export function useCurrentUser() {
     return () => {
       cancelled = true;
       subscription.unsubscribe();
+      if (typeof window !== "undefined") {
+        window.removeEventListener("clinicnova-superadmin-clinic-change", handleClinicChange);
+      }
     };
   }, []);
 

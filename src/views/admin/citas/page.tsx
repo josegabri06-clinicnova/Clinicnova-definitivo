@@ -177,14 +177,15 @@ export default function CitasPage() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [currentUser.id_clinica]);
 
   const loadAppointments = async (showFullLoading = false) => {
     try {
       if (showFullLoading) {
         setLoading(true);
       }
-      const res = await fetch('/api/citas/manage');
+      const clinicId = currentUser.id_clinica || 1;
+      const res = await fetch(`/api/citas/manage?clinicId=${clinicId}`);
       const data = await res.json();
 
       if (data.success && Array.isArray(data.doctores)) {
