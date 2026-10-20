@@ -265,19 +265,14 @@ export async function sendOfficialBookingTemplate({
 
   if (!res || res.error) {
     console.warn(
-      `[WhatsApp API] Plantilla 'coger_cita_dentok2' aún no activa para PhoneId ${phoneNumberId}. Enviando menú interactivo en código directo.`
+      `[WhatsApp API] Plantilla 'coger_cita_dentok2' aún no activa para PhoneId ${phoneNumberId}. Enviando invitación directa al portal del paciente.`
     );
-    return sendInteractiveButtons(
+    return sendPatientPortalInvitation({
       to,
-      `¡Hola! 👋 Bienvenido/a a *${safeName}* 🦷\n\n¿Quieres agendar una cita o gestionar tus consultas?\n\n⏰ *Horario:* ${safeSchedule}`,
-      [
-        { id: "btn_reservar", title: "📅 Reservar cita" },
-        { id: "btn_gestionar", title: "🔄 Gestionar cita" },
-      ],
-      undefined,
-      "Clínica Dental",
-      phoneNumberId
-    );
+      clinic: { id_clinica: 93, nombre_clinica: safeName, horario_atencion: safeSchedule },
+      phoneNumberId,
+      mode: "booking",
+    });
   }
 
   return res;
@@ -1061,4 +1056,87 @@ export async function sendInteractiveFlowMessage({
     console.error("[WhatsApp API] Error de red enviando Flow:", error);
     return null;
   }
+}
+
+/**
+ * Envía invitación interactiva al Portal del Paciente oficial (Webview en 1 solo proceso)
+ * Abre el navegador integrado de WhatsApp con la agenda y gestión de citas de la clínica
+ */
+export async function sendPatientPortalInvitation({
+  to,
+  clinic,
+  patientName = "Paciente",
+  phoneNumberId,
+  mode = "booking",
+}: {
+  to: string;
+  clinic: any;
+  patientName?: string;
+  phoneNumberId?: string;
+  mode?: "booking" | "manage";
+}) {
+  const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
+  const targetPhoneId = phoneNumberId || defaultPhoneId;
+  const cleanPhone = to.replace(/\D/g, "");
+  const clinicName = clinic.nombre_clinica || "Clínica Dental";
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}&name=${encodeURIComponent(patientName)}${mode === "manage" ? "&tab=citas" : ""}`;
+
+  const ctaTitle = mode === "manage" ? "🔄 Gestionar Mis Citas" : "📅 Reservar Cita";
+  const bodyText = mode === "manage"
+    ? `¡Hola ${patientName}! 👋\n\nAccede a tu *Portal del Paciente en ${clinicName}* para consultar, modificar la fecha o anular tus citas activas en un solo paso:`
+    : `¡Hola ${patientName}! 👋\n\nAccede a tu *Portal del Paciente en ${clinicName}* para reservar tu cita médica en un solo paso (Tratamiento, Especialista y Turno en tiempo real):`;
+
+  // 1. Intentar mensaje interactivo nativo con botón CTA_URL (Abre la webview dentro de WhatsApp)
+  const ctaPayload = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: cleanPhone,
+    type: "interactive",
+    interactive: {
+      type: "cta_url",
+      header: {
+        type: "text",
+        text: `🦷 ${clinicName}`,
+      },
+      body: {
+        text: bodyText,
+      },
+      footer: {
+        text: "Portal Oficial del Paciente",
+      },
+      action: {
+        name: "cta_url",
+        parameters: {
+          display_text: ctaTitle,
+          url: portalUrl,
+        },
+      },
+    },
+  };
+
+  try {
+    const res = await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(ctaPayload),
+    });
+
+    const data = await res.json();
+    if (res.ok && !data.error) {
+      return data;
+    }
+    console.warn("[WhatsApp API] Fallback de cta_url a mensaje de texto enriquecido:", data);
+  } catch (err) {
+    console.warn("[WhatsApp API] Error enviando cta_url:", err);
+  }
+
+  // 2. Fallback a mensaje directo con enlace clickable
+  return sendTextMessage(
+    cleanPhone,
+    `${bodyText}\n\n👉 *Pulsa aquí para abrir tu portal:* \n${portalUrl}\n\n_Acceso seguro sin contraseñas._ ✨`,
+    targetPhoneId
+  );
 }

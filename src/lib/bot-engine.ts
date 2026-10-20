@@ -33,6 +33,7 @@ import {
   sendOfficialConfirmation48hTemplate,
   sendOfficialReminder24hTemplate,
   sendOfficialReviewTemplate,
+  sendPatientPortalInvitation,
 } from "./whatsapp";
 import { getCalendarIntegrationLinks } from "./calendar-links";
 import {
@@ -368,14 +369,20 @@ export async function processIncomingMessage({
     normalizedButton.includes("cambiar");
 
   // C) Si el paciente pulsa en "Gestionar Cita" o expresa intención de cancelar/modificar:
-  // Lanzar la Réplica en Código del Flow de Gestión (idéntico a flow_modificar_cita.json)
+  // Abre el Portal del Paciente oficial en modo gestión (Todo en un proceso unificado)
   if (isCancelIntent || isModifyIntent) {
-    return startReplicaManageFlow(from, clinic, targetPhoneId, patientName, isCancelIntent ? "cancel" : "manage");
+    return sendPatientPortalInvitation({
+      to: from,
+      clinic,
+      patientName,
+      phoneNumberId: targetPhoneId,
+      mode: "manage",
+    });
   }
 
   // D) Intención de RESERVAR CITA
   // Si pulsa el botón de respuesta rápida "Reservar cita" o escribe intención de cita:
-  // Lanzar la Réplica en Código del Flow de Agendar Cita (idéntico a flow_agendar_cita.json)
+  // Abre el Portal del Paciente oficial en modo reserva (Tratamiento -> Doctor -> Turno en 1 sola pantalla)
   const bookingRegex = /(reserv|agend|pedir cita|coger cita|nueva cita|quiero (una )?cita|solicitar cita)/i;
   const isBookingIntent =
     !isCancelIntent &&
@@ -389,7 +396,13 @@ export async function processIncomingMessage({
       normalizedButton.includes("reserv"));
 
   if (isBookingIntent) {
-    return startReplicaBookingFlow(from, clinic, targetPhoneId, patientName);
+    return sendPatientPortalInvitation({
+      to: from,
+      clinic,
+      patientName,
+      phoneNumberId: targetPhoneId,
+      mode: "booking",
+    });
   }
 
   // E) Intención de INFORMACIÓN / HORARIOS / UBICACIÓN
