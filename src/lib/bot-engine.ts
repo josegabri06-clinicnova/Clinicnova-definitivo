@@ -597,14 +597,18 @@ export async function sendAppointmentReminder24h(appt: AppointmentRecord) {
 
   // 2. Si la plantilla oficial falló, enviar mensaje interactivo con botones de Confirmar / Anular
   if (!tplRes || tplRes.error) {
+    const cleanPatient = paciente && paciente !== "Paciente" && paciente.trim()
+      ? `Hola *${paciente.trim()}*,`
+      : `Hola,`;
+
     const reminderBody =
-      `🔔 *Recordatorio de tu Cita de Mañana — ${clinic.nombre_clinica}*\n\n` +
-      `Hola *${paciente}*, te recordamos los detalles de tu cita médica para mañana:\n\n` +
+      `🔔 *Recordatorio de Cita — ${clinic.nombre_clinica}*\n\n` +
+      `${cleanPatient} te recordamos los datos de tu consulta de mañana:\n\n` +
       `• 📅 *Fecha:* ${fechaFormateada}\n` +
       `• ⏰ *Hora:* ${horaFormateada} h\n` +
-      `• 👨‍⚕️ *Doctor/a:* ${doctor}\n` +
-      `• 📍 *Lugar:* ${clinic.nombre_clinica}\n\n` +
-      `Por favor, pulsa abajo para confirmar tu asistencia o anular/cambiar la cita:`;
+      `• 👨‍⚕️ *Especialista:* ${doctor}\n` +
+      `• 📍 *Centro:* ${clinic.nombre_clinica}\n\n` +
+      `Por favor, confirma tu asistencia o gestiona cualquier cambio:`;
 
     try {
       const btnRes = await sendInteractiveButtons(

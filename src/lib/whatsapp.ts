@@ -976,7 +976,7 @@ export async function sendInteractiveFlowMessage({
 export async function sendPatientPortalInvitation({
   to,
   clinic,
-  patientName = "Paciente",
+  patientName = "",
   phoneNumberId,
   mode = "booking",
 }: {
@@ -990,12 +990,32 @@ export async function sendPatientPortalInvitation({
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
   const clinicName = clinic.nombre_clinica || "Clínica Dental";
-  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}&name=${encodeURIComponent(patientName)}${mode === "manage" ? "&tab=citas" : ""}`;
+
+  const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
+  const nameParam = cleanName ? `&name=${encodeURIComponent(cleanName)}` : "";
+  const portalUrl = `https://clinic-nova.com/citas/portal?clinic=${clinic.id_clinica || 93}&phone=${cleanPhone}${nameParam}${mode === "manage" ? "&tab=citas" : ""}`;
 
   const ctaTitle = mode === "manage" ? "🔄 Mis Citas" : "📅 Abrir Portal";
+
+  const safeGreeting = cleanName
+    ? `¡Hola, *${cleanName}*! 👋`
+    : `¡Hola! 👋 Te damos la bienvenida.`;
+
   const bodyText = mode === "manage"
-    ? `¡Hola ${patientName}! 👋\n\nAccede a tu *Portal del Paciente en ${clinicName}* para consultar, modificar la fecha o anular tus citas activas en un solo paso:`
-    : `¡Hola ${patientName}! 👋\n\nAccede a tu *Portal del Paciente en ${clinicName}* para reservar tu cita médica en un solo paso (Tratamiento, Especialista y Turno en tiempo real):`;
+    ? `${safeGreeting}\n\n` +
+      `Accede a tu portal oficial para gestionar tus consultas:\n\n` +
+      `• 📋 *Consultar citas y horarios*\n` +
+      `• ✏️ *Modificar fecha o especialista*\n` +
+      `• ❌ *Anular turno si no puedes asistir*`
+    : `${safeGreeting}\n\n` +
+      `Para reservar tu cita en tiempo real, abre nuestro portal oficial:\n\n` +
+      `• 🩺 *Elige tratamiento y doctor*\n` +
+      `• 📅 *Consulta huecos libres en directo*\n` +
+      `• ⚡ *Confirmación inmediata en 1 clic*`;
+
+  const footerText = mode === "manage"
+    ? "Gestión de Citas 24/7"
+    : "Citas Oficiales · Sin esperas";
 
   // 1. Intentar mensaje interactivo nativo con botón CTA_URL (Abre la webview dentro de WhatsApp)
   const ctaPayload = {
@@ -1013,7 +1033,7 @@ export async function sendPatientPortalInvitation({
         text: bodyText,
       },
       footer: {
-        text: "Portal Oficial del Paciente",
+        text: footerText,
       },
       action: {
         name: "cta_url",
