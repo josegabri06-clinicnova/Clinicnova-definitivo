@@ -88,6 +88,23 @@ export async function POST(request: NextRequest) {
     const patientName = contact?.profile?.name || "Paciente";
     const phoneNumberId = value?.metadata?.phone_number_id;
 
+    // Condición de seguridad: Solo responder si coincide con la clínica dental (ignorando Jaroje)
+    const DENTAL_PHONE_NUMBER_ID = process.env.META_WA_PHONE_NUMBER_ID || "922866517583306";
+    const JAROJE_PHONE_NUMBER_IDS = ["1378816458649407", "1376816458849107"];
+
+    if (
+      JAROJE_PHONE_NUMBER_IDS.includes(String(phoneNumberId)) ||
+      (phoneNumberId && String(phoneNumberId) !== String(DENTAL_PHONE_NUMBER_ID))
+    ) {
+      console.log(
+        `[Webhook WhatsApp] 🛑 Mensaje ignorado para Phone ID ${phoneNumberId} (no pertenece a la clínica dental / corresponde a Jaroje)`
+      );
+      return NextResponse.json(
+        { status: "ignored_not_dental_clinic", phone_number_id: phoneNumberId },
+        { status: 200 }
+      );
+    }
+
     // Identificar cliente/clínica
     const client = await getClientByPhoneNumberId(phoneNumberId);
     const clientId = client?.id_clinica || 1;
