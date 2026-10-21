@@ -370,6 +370,7 @@ export async function getClientByPhoneNumberId(phoneNumberId?: string): Promise<
     const { data, error } = await supabase
       .from("clinicas")
       .select("*")
+      .eq("activo", true)
       .or(`whatsapp_phone_number_id.eq.${cleanId},phone_number_id.eq.${cleanId}`)
       .maybeSingle();
 
@@ -525,9 +526,9 @@ export async function getWabaTemplates(wabaId: string): Promise<any[]> {
   }
 }
 
-// 🔒 KILL SWITCH DE SEGURIDAD (Desactivación temporal de creación de plantillas en Meta)
-// Puesto en false a petición del usuario para evitar crear plantillas en WABAs de clientes externos.
-export const AUTO_CREATE_META_TEMPLATES_ENABLED = false;
+// 🔒 SWITCH DE CREACIÓN AUTOMÁTICA DE PLANTILLAS EN META GRAPH API
+// Activado para que al conectar una WABA y crear una clínica desde Clinicnova se aprovisionen las plantillas necesarias
+export const AUTO_CREATE_META_TEMPLATES_ENABLED = true;
 
 /**
  * Crea una plantilla en la WABA de Meta

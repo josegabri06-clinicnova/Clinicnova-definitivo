@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { arePhonesEqual, formatPhoneDisplay } from '@/lib/chat-store';
 import TemplateModal, { TemplateType } from './components/TemplateModal';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 interface ChatMessage {
   id: string;
@@ -33,6 +34,7 @@ interface ChatConversation {
 }
 
 export default function ChatPage() {
+  const { user: currentUser } = useCurrentUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const phoneParam = searchParams.get('phone') || '';
@@ -248,6 +250,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           phone: selectedPhone,
           type,
+          clinicId: currentUser?.id_clinica || 1,
           customDetails,
         }),
       });

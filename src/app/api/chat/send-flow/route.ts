@@ -49,8 +49,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const clinic = await getClinicByPhoneOrId(resolvedClinicId);
-    const targetPhoneId = clinic.phone_number_id || (resolvedClinicId === 93 ? "1294530183750741" : "922866517583306");
+    const clinic = await getClinicByPhoneOrId(resolvedClinicId || 1);
+    const targetPhoneId = clinic.phone_number_id;
     const clinicName = clinic.nombre_clinica || "Clínica Dental";
 
     // Intentar autocompletar variables si no vienen en customDetails
@@ -60,13 +60,14 @@ export async function POST(request: NextRequest) {
     let doctor = customDetails.doctor?.trim();
     let service = customDetails.service?.trim();
 
-    // Si falta algún dato y la plantilla lo necesita, buscar la cita más relevante de este paciente
+    // Si falta algún dato y la plantilla lo necesita, buscar la cita más relevante de este paciente EN ESTA CLÍNICA
     if (!patientName || !date || !time || !doctor || !service) {
       try {
         const last9 = cleanPhone.slice(-9);
         const { data: appt } = await supabase
           .from("citas_generadas_v2")
           .select("*")
+          .eq("id_clinica", clinic.id_clinica)
           .or(`telefono.ilike.%${last9}%,telefono_cliente.ilike.%${last9}%`)
           .order("fecha", { ascending: false })
           .limit(1)

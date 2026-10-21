@@ -163,11 +163,14 @@ export async function recordChatMessage({
       { onConflict: "patient_phone" }
     );
 
-    // 2. Actualizar whatsapp_conversations
+    // 2. Actualizar whatsapp_conversations con client_id y phone_number_id dinámicos
+    const convClientId = Number(metadata?.clientId || metadata?.client_id || 1);
+    const convPhoneId = String(metadata?.targetPhoneId || metadata?.phoneNumberId || (convClientId === 93 ? "1294530183750741" : "922866517583306"));
+
     await supabase.from("whatsapp_conversations").upsert(
       {
-        client_id: 1,
-        phone_number_id: process.env.META_WA_PHONE_NUMBER_ID || "922866517583306",
+        client_id: convClientId,
+        phone_number_id: convPhoneId,
         customer_phone: cleanPhone,
         last_sender: sender,
         last_message_at: nowIso,

@@ -8,7 +8,7 @@ import {
 import { createCalendarAppointment, deleteCalendarAppointment } from "@/lib/google-calendar";
 import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { sendAppointmentConfirmation48h } from "@/lib/bot-engine";
-import { getAppointmentById, mark48hReminderSent } from "@/lib/supabase";
+import { getAppointmentById, mark48hReminderSent, getClinicByPhoneOrId } from "@/lib/supabase";
 import { DateTime } from "luxon";
 
 function normalizePhoneNumber(rawPhone: string): string | null {
@@ -61,8 +61,27 @@ export async function POST(request: NextRequest) {
       doctor,
       clinicName = "ClinicNova",
       status,
-      calendarEventId
+      calendarEventId,
+      clinicId,
     } = body;
+
+    const appointmentId = body.id || body.id_cita;
+
+    // Resolver la clínica de forma estricta para garantizar que el emisor de WhatsApp
+    // corresponde al 100% al número de teléfono y WABA de esta clínica
+    let resolvedClinicId = clinicId ? Number(clinicId) : null;
+    let dbApptRecord: any = null;
+
+    if (appointmentId) {
+      dbApptRecord = await getAppointmentById(String(appointmentId));
+      if (dbApptRecord?.id_clinica) {
+        resolvedClinicId = Number(dbApptRecord.id_clinica);
+      }
+    }
+
+    const clinic = await getClinicByPhoneOrId(resolvedClinicId || 1);
+    const targetPhoneId = clinic.phone_number_id;
+    const finalClinicName = clinic.nombre_clinica || clinicName || "ClinicNova";
 
     const normalizedPhone = normalizePhoneNumber(phone);
     const dateFormatted = formatSpanishDate(date);
@@ -74,22 +93,18 @@ export async function POST(request: NextRequest) {
     let whatsappResponse: any = null;
     let messageText = "";
 
-    const appointmentId = body.id || body.id_cita;
     const startIso = date && hora ? `${date}T${hora}:00` : "";
     const calLinks = startIso ? getCalendarIntegrationLinks({
       id: appointmentId,
-      title: `Cita en ${clinicName}${doctor ? ` - ${doctor}` : ""}`,
-      description: `Cita para ${patientName || "Paciente"}.\nConsulta: ${treatmentFormatted}.\nClínica: ${clinicName}`,
-      location: clinicName,
+      title: `Cita en ${finalClinicName}${doctor ? ` - ${doctor}` : ""}`,
+      description: `Cita para ${patientName || "Paciente"}.\nConsulta: ${treatmentFormatted}.\nClínica: ${finalClinicName}`,
+      location: finalClinicName,
       startIso,
     }) : null;
 
     // Si la acción es disparar recordatorio interactivo o el estado es Pendiente
     if (action === "send_reminder_48h" || status === "Pendiente") {
-      let apptRecord = null;
-      if (appointmentId) {
-        apptRecord = await getAppointmentById(String(appointmentId));
-      }
+      let apptRecord = dbApptRecord;
       if (!apptRecord) {
         apptRecord = {
           id: String(appointmentId || Date.now()),
@@ -100,7 +115,7 @@ export async function POST(request: NextRequest) {
           end_time: date && hora ? `${date}T${hora}:00` : "",
           doctor_name: doctor || "Especialista",
           reason: motivo || "Consulta",
-          id_clinica: 1,
+          id_clinica: clinic.id_clinica || 1,
         } as any;
       }
 
@@ -119,7 +134,7 @@ export async function POST(request: NextRequest) {
 
     // Construir mensaje según la acción
     if (action === "create" || (action === "status_change" && (status === "Confirmada" || status === "Pendiente"))) {
-      messageText = `¡Hola ${patientName || "estimado/a paciente"}! 👋 Te confirmamos que tu cita en ${clinicName} ha sido agendada con éxito:
+      messageText = `¡Hola ${patientName || "estimado/a paciente"}! 👋 Te confirmamos que tu cita en ${finalClinicName} ha sido agendada con éxito:
 
 📅 Fecha: ${dateFormatted}
 ⏰ Hora: ${timeFormatted}h
@@ -129,7 +144,7 @@ export async function POST(request: NextRequest) {
 
 ${calLinks ? `${calLinks.whatsAppSnippet}\n\n` : ""}Te enviaremos un recordatorio antes de tu visita. Si necesitas modificarla o tienes alguna duda, puedes responder directamente a este WhatsApp. ¡Muchas gracias!`;
     } else if (action === "update") {
-      messageText = `¡Hola ${patientName || "estimado/a paciente"}! 🔄 Te confirmamos que tu cita en ${clinicName} ha sido modificada:
+      messageText = `¡Hola ${patientName || "estimado/a paciente"}! 🔄 Te confirmamos que tu cita en ${finalClinicName} ha sido modificada:
 
 📅 Nueva Fecha: ${dateFormatted}
 ⏰ Nueva Hora: ${timeFormatted}h
@@ -137,24 +152,25 @@ ${calLinks ? `${calLinks.whatsAppSnippet}\n\n` : ""}Te enviaremos un recordatori
 
 ${calLinks ? `${calLinks.whatsAppSnippet}\n\n` : ""}Tu agenda ha sido actualizada correctamente en nuestro sistema. Si necesitas cualquier otro cambio, respóndenos a este mensaje. ¡Hasta pronto!`;
     } else if (action === "cancel" || status === "Cancelada") {
-      messageText = `¡Hola ${patientName || "estimado/a paciente"}! ❌ Te confirmamos que tu cita del ${dateFormatted} a las ${timeFormatted}h en ${clinicName} ha sido cancelada correctamente.
+      messageText = `¡Hola ${patientName || "estimado/a paciente"}! ❌ Te confirmamos que tu cita del ${dateFormatted} a las ${timeFormatted}h en ${finalClinicName} ha sido cancelada correctamente.
 
 Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, solo dinos qué fecha te viene bien por este chat. ¡Un saludo cordial!`;
     }
 
-    // Enviar WhatsApp si hay número de teléfono válido con Plantilla Oficial aprobada
+    // Enviar WhatsApp si hay número de teléfono válido con Plantilla Oficial aprobada desde el número de la clínica
     if (normalizedPhone) {
-      console.log(`[Citas Notify API] 📱 Enviando WhatsApp a ${normalizedPhone} para acción '${action}'...`);
+      console.log(`[Citas Notify API] 📱 Enviando WhatsApp a ${normalizedPhone} para acción '${action}' desde PhoneId ${targetPhoneId} (${finalClinicName})...`);
 
       if (action === "create" || (action === "status_change" && status === "Confirmada")) {
         try {
           whatsappResponse = await sendOfficialConfirmationTemplate({
             to: normalizedPhone,
             patientName: patientName || "Paciente",
-            clinicName: clinicName || "Clínica ClinicNova",
+            clinicName: finalClinicName,
             date: dateFormatted,
             time: `${timeFormatted} h`,
             service: `${treatmentFormatted}${doctorFormatted}`,
+            phoneNumberId: targetPhoneId,
           });
         } catch (e) {
           console.warn("[Citas Notify API] Error plantilla confirmacion_cita:", e);
@@ -164,10 +180,11 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
           whatsappResponse = await sendOfficialModificationTemplate({
             to: normalizedPhone,
             patientName: patientName || "Paciente",
-            clinicName: clinicName || "Clínica ClinicNova",
+            clinicName: finalClinicName,
             date: dateFormatted,
             time: `${timeFormatted} h`,
             service: `${treatmentFormatted}${doctorFormatted}`,
+            phoneNumberId: targetPhoneId,
           });
         } catch (e) {
           console.warn("[Citas Notify API] Error plantilla modificacion_cita:", e);
@@ -179,7 +196,8 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
             patientName: patientName || "Paciente",
             date: dateFormatted,
             time: `${timeFormatted} h`,
-            clinicName: clinicName || "Clínica ClinicNova",
+            clinicName: finalClinicName,
+            phoneNumberId: targetPhoneId,
           });
         } catch (e) {
           console.warn("[Citas Notify API] Error plantilla cancelacion_cita:", e);
@@ -188,7 +206,7 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
 
       // Fallback a texto si la plantilla fallase
       if (!whatsappResponse || whatsappResponse.error) {
-        whatsappResponse = await sendTextMessage(normalizedPhone, messageText);
+        whatsappResponse = await sendTextMessage(normalizedPhone, messageText, targetPhoneId);
       }
 
       whatsappSent = !!(whatsappResponse && (whatsappResponse.messages || whatsappResponse.id) && !whatsappResponse.error);

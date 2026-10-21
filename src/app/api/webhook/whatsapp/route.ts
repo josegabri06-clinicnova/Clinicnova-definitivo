@@ -88,26 +88,26 @@ export async function POST(request: NextRequest) {
     const patientName = contact?.profile?.name || "Paciente";
     const phoneNumberId = value?.metadata?.phone_number_id;
 
-    // Condición de seguridad: Solo responder si coincide con la clínica dental (ignorando Jaroje)
-    const DENTAL_PHONE_NUMBER_ID = process.env.META_WA_PHONE_NUMBER_ID || "922866517583306";
-    const JAROJE_PHONE_NUMBER_IDS = ["1378816458649407", "1376816458849107"];
+    if (!phoneNumberId) {
+      console.log("[Webhook WhatsApp] 🛑 Evento sin phone_number_id en metadata. Ignorado.");
+      return NextResponse.json({ status: "ignored_missing_phone_id" }, { status: 200 });
+    }
 
-    if (
-      JAROJE_PHONE_NUMBER_IDS.includes(String(phoneNumberId)) ||
-      (phoneNumberId && String(phoneNumberId) !== String(DENTAL_PHONE_NUMBER_ID))
-    ) {
+    // Condición de seguridad multi-inquilino:
+    // Solo procesar y responder si el phone_number_id pertenece a una clínica dental activa en ClinicNova
+    const client = await getClientByPhoneNumberId(phoneNumberId);
+
+    if (!client || !client.id_clinica) {
       console.log(
-        `[Webhook WhatsApp] 🛑 Mensaje ignorado para Phone ID ${phoneNumberId} (no pertenece a la clínica dental / corresponde a Jaroje)`
+        `[Webhook WhatsApp] 🛑 Mensaje ignorado para Phone ID ${phoneNumberId} (no pertenece a ninguna clínica dental registrada y activa en ClinicNova)`
       );
       return NextResponse.json(
-        { status: "ignored_not_dental_clinic", phone_number_id: phoneNumberId },
+        { status: "ignored_unregistered_clinic", phone_number_id: phoneNumberId },
         { status: 200 }
       );
     }
 
-    // Identificar cliente/clínica
-    const client = await getClientByPhoneNumberId(phoneNumberId);
-    const clientId = client?.id_clinica || 1;
+    const clientId = client.id_clinica;
 
     // 3. Comprobar si la conversación está en Takeover Humano (Coexistencia)
     const isTakeoverActive = await checkHumanTakeover(clientId, from);

@@ -264,6 +264,7 @@ export default function AppointmentModal({
           action: 'send_reminder_48h',
           id: appointment?.id || appointment?.id_cita,
           id_cita: appointment?.id || appointment?.id_cita,
+          clinicId: appointment?.id_clinica || 1,
           phone: formData.telefono,
           patientName: formData.pacienteNombre,
           date: formData.fecha,
