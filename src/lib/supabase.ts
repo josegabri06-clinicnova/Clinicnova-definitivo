@@ -11,7 +11,10 @@ const supabaseKey =
   "sb_publishable_BtMhTCH2nJQbriicNp5dcA_SVrXRtHD";
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { persistSession: typeof window !== "undefined" },
+  auth: {
+    persistSession: typeof window !== "undefined",
+    autoRefreshToken: typeof window !== "undefined",
+  },
 });
 
 // Memoria caché temporal en caso de fallback

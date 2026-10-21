@@ -29,30 +29,7 @@ function DashboardLayoutContent() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Auto-bloqueo por inactividad a los 3 minutos en ordenador compartido
-  useEffect(() => {
-    if (!activeProfile && !isDoctorMode) return;
-
-    let timer: NodeJS.Timeout;
-
-    const resetTimer = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        console.log('[ClinicNova] Inactividad de 3 minutos detectada: Bloqueando pantalla del terminal...');
-        lockProfile();
-        window.location.href = '/admin/perfiles';
-      }, 3 * 60 * 1000); // 3 minutos
-    };
-
-    const activityEvents = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'click'];
-    activityEvents.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    resetTimer();
-
-    return () => {
-      clearTimeout(timer);
-      activityEvents.forEach((ev) => window.removeEventListener(ev, resetTimer));
-    };
-  }, [activeProfile, isDoctorMode, lockProfile]);
+  // Sesión persistente: la sesión se mantiene siempre abierta sin auto-bloqueo por inactividad
 
   const userName = isDoctorMode
     ? (activeDoctor?.displayName || activeDoctor?.nombre || 'Doctor')

@@ -144,7 +144,9 @@ export const DoctorSessionProvider: React.FC<{ children: React.ReactNode }> = ({
 
         try {
           sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
+          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
           sessionStorage.removeItem(DOCTOR_LEGACY_KEY);
+          localStorage.removeItem(DOCTOR_LEGACY_KEY);
         } catch {}
 
         return { success: true };
@@ -166,6 +168,7 @@ export const DoctorSessionProvider: React.FC<{ children: React.ReactNode }> = ({
         setActiveDoctor(null);
         try {
           sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
+          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
         } catch {}
         return { success: true };
       }
@@ -212,7 +215,9 @@ export const DoctorSessionProvider: React.FC<{ children: React.ReactNode }> = ({
 
         try {
           sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
+          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
           sessionStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(docProfile));
+          localStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(docProfile));
         } catch {}
         return { success: true };
       } else {
@@ -237,7 +242,9 @@ export const DoctorSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     setActiveDoctor(doctor);
     try {
       sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
       sessionStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(doctor));
+      localStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(doctor));
     } catch {}
   };
 
