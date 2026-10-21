@@ -525,10 +525,19 @@ export async function getWabaTemplates(wabaId: string): Promise<any[]> {
   }
 }
 
+// 🔒 KILL SWITCH DE SEGURIDAD (Desactivación temporal de creación de plantillas en Meta)
+// Puesto en false a petición del usuario para evitar crear plantillas en WABAs de clientes externos.
+export const AUTO_CREATE_META_TEMPLATES_ENABLED = false;
+
 /**
  * Crea una plantilla en la WABA de Meta
  */
 export async function createMetaTemplate(wabaId: string, payload: any): Promise<any> {
+  if (!AUTO_CREATE_META_TEMPLATES_ENABLED) {
+    console.warn(`[MetaWhatsAppService] 🛑 BLOQUEADO: Intento de crear plantilla '${payload?.name}' en WABA ${wabaId} cancelado por Kill Switch.`);
+    return { id: null, status: "BLOCKED_BY_KILL_SWITCH", message: "Creación de plantillas en Meta pausada temporalmente por el usuario." };
+  }
+
   const token = getSystemToken();
   if (!token || !wabaId) return null;
 
@@ -687,6 +696,12 @@ export async function syncClientTemplates(clientId: number): Promise<number> {
       }
       syncedCount++;
     } else {
+      // 🔒 Si la plantilla no existe en Meta y el Kill Switch está activo, NO crear nada en Meta
+      if (!AUTO_CREATE_META_TEMPLATES_ENABLED) {
+        console.log(`[MetaWhatsAppService] ⏸️ Creación de template '${masterTpl.name}' en Meta omitida por Kill Switch. La WABA ${wabaId} queda intacta.`);
+        continue;
+      }
+
       // Si falta en Meta, construir el payload inyectando el Flow ID correspondiente
       const components = JSON.parse(JSON.stringify(masterTpl.components));
 
