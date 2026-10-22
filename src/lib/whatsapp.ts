@@ -249,6 +249,52 @@ export async function sendOfficialBookingTemplate({
 }
 
 /**
+ * Envía la plantilla oficial aprobada en Meta para Bienvenida y Reserva en el Portal (bienvenida_portal_paciente)
+ * Mensaje oficial fuera de la ventana de 24h con botón interactivo de acceso directo al portal de la clínica
+ */
+export async function sendOfficialWelcomePortalTemplate({
+  to,
+  phoneNumberId,
+  clinicName = "Clínica ClinicNova",
+  clinicId,
+}: {
+  to: string;
+  phoneNumberId?: string;
+  clinicName?: string;
+  clinicId?: number;
+}) {
+  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const safeName = typeof clinicName === "string" && clinicName.trim()
+    ? clinicName.trim()
+    : (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+  const cleanPhone = to.replace(/\D/g, "");
+  const portalUrlParam = `?clinic=${targetClinicId}&phone=${cleanPhone}`;
+
+  return sendTemplateMessage({
+    to,
+    templateName: "bienvenida_portal_paciente",
+    languageCode: "es",
+    components: [
+      {
+        type: "header",
+        parameters: [
+          { type: "text", text: safeName }
+        ],
+      },
+      {
+        type: "button",
+        sub_type: "url",
+        index: "0",
+        parameters: [
+          { type: "text", text: portalUrlParam }
+        ],
+      },
+    ],
+    phoneNumberId,
+  });
+}
+
+/**
  * Envía la plantilla oficial aprobada en Meta para Gestionar Cita
  * Incluye botón directo al portal de pacientes en modo gestión [Acceder a mi portal]
  */

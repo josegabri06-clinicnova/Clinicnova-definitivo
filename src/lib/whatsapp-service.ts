@@ -313,6 +313,45 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
       },
     ],
   },
+  // 11. bienvenida_portal_paciente
+  {
+    key: "bienvenida_portal_paciente",
+    name: "bienvenida_portal_paciente",
+    language: "es",
+    category: "MARKETING",
+    version: 1,
+    active: true,
+    required: false,
+    components: [
+      {
+        type: "HEADER",
+        format: "TEXT",
+        text: "{{1}}",
+        example: {
+          header_text: ["Clínica ClinicNova"],
+        },
+      },
+      {
+        type: "BODY",
+        text: "¡Hola! 👋 Te damos la bienvenida.\n\nPara reservar tu cita en tiempo real, abre nuestro portal oficial:\n\n• 🩺 *Elige tratamiento y doctor*\n• 📅 *Consulta huecos libres en directo*\n• ⚡ *Confirmación inmediata en 1 clic*",
+      },
+      {
+        type: "FOOTER",
+        text: "Portal del Paciente 24/7",
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "URL",
+            text: "Acceder al portal",
+            url: "https://clinic-nova.com/citas/portal{{1}}",
+            example: ["https://clinic-nova.com/citas/portal?clinic=1"],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 // ==============================================================================
