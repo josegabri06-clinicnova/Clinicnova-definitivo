@@ -33,7 +33,25 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const querySecret = searchParams.get("secret") || searchParams.get("apiKey") || searchParams.get("key");
 
-    console.log("[Cron Automation] ⏰ Iniciando ejecutor de recordatorios, reseñas y recall de ClinicNova...");
+    // Clave de seguridad oficial (Vercel Cron / Supabase pg_cron / Triggers autorizados)
+    const expectedSecret = process.env.CRON_SECRET || "clinicnova_cron_sec_8f93a7c2e1b40d659a72e8f1";
+
+    const isBearerValid = authHeader === `Bearer ${expectedSecret}`;
+    const isApiKeyValid = apiKeyHeader === expectedSecret;
+    const isQueryValid = querySecret === expectedSecret;
+
+    if (!isBearerValid && !isApiKeyValid && !isQueryValid) {
+      console.warn("[Cron Automation] ⚠️ Intento de acceso no autorizado al cron de recordatorios:", {
+        ip: request.headers.get("x-forwarded-for") || "unknown",
+        userAgent: request.headers.get("user-agent") || "unknown",
+      });
+      return NextResponse.json(
+        { error: "Unauthorized: Token CRON_SECRET no válido o ausente." },
+        { status: 401 }
+      );
+    }
+
+    console.log("[Cron Automation] ⏰ Iniciando ejecutor de recordatorios, reseñas y recall de ClinicNova (Autorizado)...");
 
     const results48h: Array<{ id?: string; phone: string; status: string }> = [];
     const results24h: Array<{ id?: string; phone: string; status: string }> = [];
@@ -124,8 +142,22 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const sent24hCount = results24h.filter((r) => r.status === "sent_24h").length;
+    const sentReviewsCount = resultsReviews.filter((r) => r.status === "sent_review_request").length;
+    const sentRecallsCount = resultsRecalls.filter((r) => r.status === "sent_3m_recall").length;
+    const totalComunicaciones = sent24hCount + sentReviewsCount + sentRecallsCount;
+
+    if (totalComunicaciones > 0) {
+      console.log(
+        `[Cron Automation] 🚀 Total comunicaciones enviadas: ${totalComunicaciones} (Recordatorios 24h: ${sent24hCount}, Reseñas: ${sentReviewsCount}, Recalls 3m: ${sentRecallsCount})`
+      );
+    } else {
+      console.log("[Cron Automation] ℹ️ Ejecución completada: No hubo comunicaciones pendientes en este ciclo.");
+    }
+
     return NextResponse.json({
       success: true,
+      total_sent: totalComunicaciones,
       reminders_48h: {
         status: "unificado_en_recordatorio_unico_24h",
         processed: 0,
@@ -134,22 +166,22 @@ export async function GET(request: NextRequest) {
       },
       reminders_24h: {
         processed: appts24h.length,
-        sent: results24h.filter((r) => r.status === "sent_24h").length,
+        sent: sent24hCount,
         details: results24h,
       },
       reviews_booster: {
         processed: apptsReviews.length,
-        sent: resultsReviews.filter((r) => r.status === "sent_review_request").length,
+        sent: sentReviewsCount,
         details: resultsReviews,
       },
       recalls_3m: {
         processed: apptsRecalls.length,
-        sent: resultsRecalls.filter((r) => r.status === "sent_3m_recall").length,
+        sent: sentRecallsCount,
         details: resultsRecalls,
       },
       recalls_6m: {
         processed: apptsRecalls.length,
-        sent: resultsRecalls.filter((r) => r.status === "sent_3m_recall").length,
+        sent: sentRecallsCount,
         details: resultsRecalls,
       },
       timestamp: new Date().toISOString(),
@@ -161,7 +193,7 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Soporte para POST en caso de invocación desde n8n o triggers externos
+ * Soporte para invocación segura mediante POST desde Supabase pg_cron (pg_net) o webhooks autorizados
  */
 export async function POST(request: NextRequest) {
   return GET(request);
