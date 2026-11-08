@@ -335,6 +335,7 @@ export async function sendOfficialConfirmationTemplate({
   time,
   service,
   phoneNumberId,
+  clinicId,
 }: {
   to: string;
   patientName: string;
@@ -343,16 +344,21 @@ export async function sendOfficialConfirmationTemplate({
   time: string;
   service: string;
   phoneNumberId?: string;
+  clinicId?: number;
 }) {
   const safeName = (patientName && patientName.trim()) ? patientName.trim() : "Estimado/a Paciente";
   const safeClinic = (clinicName && clinicName.trim()) ? clinicName.trim() : "Clínica ClinicNova";
   const safeDate = (date && date.trim()) ? date.trim() : "próxima fecha";
   const safeTime = (time && time.trim()) ? time.trim() : "hora convenida";
   const safeService = (service && service.trim()) ? service.trim() : "Consulta General";
+  const cleanPhone = to.replace(/\D/g, "");
+  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const portalSuffix = `?clinic=${targetClinicId}&phone=${cleanPhone}&tab=citas`;
 
-  const res = await sendTemplateMessage({
+  // 1. PRIORIDAD: Intentar confirmacion_cita_v2 en Meta (incluye botón oficial [Acceder a mi portal])
+  let res = await sendTemplateMessage({
     to,
-    templateName: "confirmacion_cita",
+    templateName: "confirmacion_cita_v2",
     languageCode: "es",
     phoneNumberId,
     components: [
@@ -366,8 +372,40 @@ export async function sendOfficialConfirmationTemplate({
           { type: "text", text: safeService },
         ],
       },
+      {
+        type: "button",
+        sub_type: "url",
+        index: "0",
+        parameters: [
+          { type: "text", text: portalSuffix },
+        ],
+      },
     ],
   });
+
+  // 2. FALLBACK OFICIAL: Si confirmacion_cita_v2 está en revisión en Meta o devuelve error,
+  // enviar inmediatamente confirmacion_cita (aprobada y garantizada al 100% fuera de 24h)
+  if (!res || res.error) {
+    console.log("[WhatsApp API] confirmacion_cita_v2 no disponible aún en Meta. Enviando plantilla oficial confirmacion_cita garantizada...");
+    res = await sendTemplateMessage({
+      to,
+      templateName: "confirmacion_cita",
+      languageCode: "es",
+      phoneNumberId,
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: safeName },
+            { type: "text", text: safeClinic },
+            { type: "text", text: safeDate },
+            { type: "text", text: safeTime },
+            { type: "text", text: safeService },
+          ],
+        },
+      ],
+    });
+  }
 
   if (!res || res.error) {
     console.warn(
@@ -375,7 +413,7 @@ export async function sendOfficialConfirmationTemplate({
     );
     return sendTextMessage(
       to,
-      `¡Hola ${patientName}! 👋 Te confirmamos que tu cita en *${clinicName}* ha sido agendada con éxito:\n\n📅 Fecha: ${date}\n⏰ Hora: ${time}\n🦷 Consulta: ${service}\n\n¡Te esperamos en nuestra clínica!`,
+      `¡Hola ${safeName}! 👋 Te confirmamos que tu cita en *${safeClinic}* ha sido agendada con éxito:\n\n📅 Fecha: ${safeDate}\n⏰ Hora: ${safeTime}\n🦷 Consulta: ${safeService}\n\n📍 Te esperamos en nuestra clínica. Puedes gestionar tu cita aquí: https://clinic-nova.com/citas/portal?clinic=${targetClinicId}&phone=${cleanPhone}&tab=citas`,
       phoneNumberId
     );
   }
