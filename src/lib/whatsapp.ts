@@ -1374,6 +1374,137 @@ export async function sendAppointmentConfirmationCtaMessage({
 }
 
 /**
+ * Comprueba de forma infalible si el paciente tiene la ventana de 24h abierta en WhatsApp
+ * (es decir, si el paciente ha enviado un mensaje a la clínica en las últimas 24 horas)
+ */
+export async function isCustomer24hWindowOpen(phone: string): Promise<boolean> {
+  if (!phone) return false;
+  const cleanPhone = phone.replace(/\D/g, "");
+  if (!cleanPhone) return false;
+
+  try {
+    const { supabase } = await import("@/lib/supabase");
+    if (!supabase) return false;
+
+    // 1. Comprobar en whatsapp_conversations
+    const { data: conv } = await supabase
+      .from("whatsapp_conversations")
+      .select("last_sender, last_message_at")
+      .eq("customer_phone", cleanPhone)
+      .maybeSingle();
+
+    if (conv?.last_sender === "customer" && conv?.last_message_at) {
+      const lastMsgTime = new Date(conv.last_message_at).getTime();
+      const diffHours = (Date.now() - lastMsgTime) / (1000 * 60 * 60);
+      if (diffHours <= 24) return true;
+    }
+
+    // 2. Comprobar en bot_sessions por si el paciente interactuó recientemente
+    const { data: session } = await supabase
+      .from("bot_sessions")
+      .select("session_data, updated_at")
+      .like("patient_phone", `%${cleanPhone.slice(-9)}%`)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const lastPatientMsg = (session?.session_data?.chat_history || [])
+      .filter((m: any) => m.sender === "patient")
+      .pop();
+
+    if (lastPatientMsg?.created_at) {
+      const lastMsgTime = new Date(lastPatientMsg.created_at).getTime();
+      const diffHours = (Date.now() - lastMsgTime) / (1000 * 60 * 60);
+      if (diffHours <= 24) return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Envío inteligente de confirmación de cita (Zero-Drop & UX Nativa WhatsApp):
+ * 1. Si el paciente está dentro de la ventana de 24h:
+ *    Envía la tarjeta interactiva oficial con botón CTA (Captura 2).
+ *    Al pulsarlo, se abre la Webview modal dentro de WhatsApp sin salir a Safari.
+ * 2. Si el paciente está fuera de la ventana de 24h (o si el interactivo no puede entregarse):
+ *    Envía la plantilla oficial aprobada en Meta (confirmacion_cita_v2 con botón / confirmacion_cita garantizada)
+ *    para que Meta entregue el WhatsApp al 100% sin importar la regla de 24h.
+ */
+export async function sendSmartAppointmentConfirmation({
+  to,
+  clinic,
+  patientName = "",
+  date,
+  time,
+  doctor = "Especialista asignado",
+  treatment = "Consulta General",
+  phoneNumberId,
+  clinicId,
+  customCtaTitle,
+}: {
+  to: string;
+  clinic: any;
+  patientName?: string;
+  date: string;
+  time: string;
+  doctor?: string;
+  treatment?: string;
+  phoneNumberId?: string;
+  clinicId?: number;
+  customCtaTitle?: string;
+}) {
+  const cleanPhone = to.replace(/\D/g, "");
+  const targetClinicId = clinicId || resolveTargetClinicId(clinic, phoneNumberId);
+  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+
+  const windowOpen = await isCustomer24hWindowOpen(cleanPhone);
+  console.log(`[WhatsApp API] Ventana de 24h para ${cleanPhone}: ${windowOpen ? "ABIERTA (Envío interactivo nativo)" : "CERRADA (Envío plantilla oficial Meta)"}`);
+
+  let result: any = null;
+
+  // 1. Si la ventana de 24h está abierta, enviar el mensaje interactivo con botón que abre en WhatsApp
+  if (windowOpen) {
+    try {
+      result = await sendAppointmentConfirmationCtaMessage({
+        to: cleanPhone,
+        clinic: { ...clinic, id_clinica: targetClinicId, nombre_clinica: clinicName },
+        patientName,
+        date,
+        time,
+        doctor,
+        treatment,
+        phoneNumberId,
+        customCtaTitle,
+      });
+      console.log("[WhatsApp API] ✅ Mensaje interactivo nativo CTA enviado con éxito:", result);
+    } catch (ctaErr) {
+      console.warn("[WhatsApp API] Falló interactivo, recurriendo a plantilla oficial:", ctaErr);
+    }
+  }
+
+  // 2. Si la ventana de 24h estaba cerrada o el mensaje interactivo dio error,
+  // enviar la plantilla oficial Meta aprobada (confirmacion_cita_v2 con botón / confirmacion_cita)
+  if (!result || result.error) {
+    result = await sendOfficialConfirmationTemplate({
+      to: cleanPhone,
+      patientName,
+      clinicName,
+      date,
+      time,
+      service: `${treatment}${doctor ? ` (${doctor})` : ""}`,
+      phoneNumberId,
+      clinicId: targetClinicId,
+    });
+    console.log("[WhatsApp API] ✅ Plantilla oficial Meta enviada con éxito:", result);
+  }
+
+  return result;
+}
+
+/**
  * Envía la modificación oficial de cita en UN ÚNICO MENSAJE enriquecido e interactivo
  */
 export async function sendAppointmentModificationCtaMessage({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   sendTextMessage,
+  sendSmartAppointmentConfirmation,
   sendAppointmentConfirmationCtaMessage,
   sendOfficialConfirmationTemplate,
   sendOfficialModificationTemplate,
@@ -164,7 +165,7 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
 
       if (action === "create" || (action === "status_change" && status === "Confirmada")) {
         try {
-          whatsappResponse = await sendAppointmentConfirmationCtaMessage({
+          whatsappResponse = await sendSmartAppointmentConfirmation({
             to: normalizedPhone,
             clinic: { ...clinic, id_clinica: resolvedClinicId, nombre_clinica: finalClinicName },
             patientName: patientName || "Paciente",
@@ -173,26 +174,11 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
             doctor: doctor || "Especialista asignado",
             treatment: treatmentFormatted,
             phoneNumberId: targetPhoneId,
+            clinicId: resolvedClinicId || 1,
             customCtaTitle: "Acceder a mi portal",
           });
-        } catch (ctaErr) {
-          console.warn("[Citas Notify API] Error enviando CTA confirmation:", ctaErr);
-        }
-
-        if (!whatsappResponse || whatsappResponse.error) {
-          try {
-            whatsappResponse = await sendOfficialConfirmationTemplate({
-              to: normalizedPhone,
-              patientName: patientName || "Paciente",
-              clinicName: finalClinicName,
-              date: dateFormatted,
-              time: `${timeFormatted} h`,
-              service: `${treatmentFormatted}${doctorFormatted}`,
-              phoneNumberId: targetPhoneId,
-            });
-          } catch (e) {
-            console.warn("[Citas Notify API] Error plantilla confirmacion_cita:", e);
-          }
+        } catch (smartErr) {
+          console.warn("[Citas Notify API] Error en envío inteligente de confirmación:", smartErr);
         }
       } else if (action === "update") {
         try {

@@ -15,6 +15,7 @@ import {
   sendOfficialModificationTemplate,
   sendOfficialCancellationTemplate,
   sendPatientPortalInvitation,
+  sendSmartAppointmentConfirmation,
   sendAppointmentConfirmationCtaMessage,
   sendAppointmentModificationCtaMessage,
   sendAppointmentCancellationCtaMessage,
@@ -644,11 +645,12 @@ export async function POST(request: NextRequest) {
         }
 
       } else if (action === "create" || (action === "status_change" && finalStatus === "Confirmada")) {
-        // CITA CREADA O CONFIRMADA:
-        // 1. PRIORIDAD 1: Mensaje enriquecido con botón interactivo oficial [Acceder a mi portal] (Captura 2)
-        // Al pulsarlo en WhatsApp iOS/Android, abre la Webview modal integrada directamente sin llevar a Safari
+        // CITA CREADA O CONFIRMADA (ENVÍO INTELIGENTE ZERO-DROP CON BOTÓN NATIVO):
+        // 1. Si la ventana de 24h está abierta: envía la tarjeta interactiva oficial con botón [Acceder a mi portal]
+        // 2. Si la ventana de 24h está cerrada: envía la plantilla oficial aprobada en Meta (confirmacion_cita_v2)
+        //    que TAMBIÉN tiene el botón oficial [Acceder a mi portal] y abre en Webview sin salir a Safari.
         try {
-          whatsappResponse = await sendAppointmentConfirmationCtaMessage({
+          whatsappResponse = await sendSmartAppointmentConfirmation({
             to: normalizedPhone,
             clinic: { ...clinic, id_clinica: resolvedClinicId, nombre_clinica: resolvedClinicName },
             patientName: targetName,
@@ -657,30 +659,12 @@ export async function POST(request: NextRequest) {
             doctor: resolvedDoctorName,
             treatment: targetType,
             phoneNumberId: clinic.phone_number_id,
+            clinicId: resolvedClinicId,
             customCtaTitle: "Acceder a mi portal",
           });
-          console.log("[Citas API] ✅ Mensaje interactivo oficial con botón de portal enviado a:", normalizedPhone, whatsappResponse);
-        } catch (ctaErr) {
-          console.warn("[Citas API] Error enviando mensaje interactivo CTA con botón:", ctaErr);
-        }
-
-        // 2. PRIORIDAD 2: Fallback oficial si Meta rechazara el interactivo
-        if (!whatsappResponse || whatsappResponse.error) {
-          try {
-            whatsappResponse = await sendOfficialConfirmationTemplate({
-              to: normalizedPhone,
-              patientName: targetName,
-              clinicName: resolvedClinicName,
-              date: dtInfo.displayDate,
-              time: `${dtInfo.displayTime} h`,
-              service: `${targetType}${resolvedDoctorName ? ` (${resolvedDoctorName})` : ''}`,
-              phoneNumberId: clinic.phone_number_id,
-              clinicId: resolvedClinicId,
-            });
-            console.log("[Citas API] ⚠️ Enviado mediante fallback de plantilla oficial:", whatsappResponse);
-          } catch (tplErr) {
-            console.warn("[Citas API] Error en fallback de plantilla oficial:", tplErr);
-          }
+          console.log("[Citas API] ✅ Confirmación de cita enviada a:", normalizedPhone, whatsappResponse);
+        } catch (smartErr) {
+          console.warn("[Citas API] Error en envío inteligente de confirmación:", smartErr);
         }
 
         // 3. PRIORIDAD 3: Fallback texto directo
