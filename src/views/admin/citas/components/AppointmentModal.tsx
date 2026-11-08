@@ -11,6 +11,7 @@ interface AppointmentModalProps {
   onStatusChange?: (appointmentId: string, newStatus: string) => void;
   appointment?: any;
   doctores?: any[];
+  initialDate?: string;
 }
 
 export default function AppointmentModal({
@@ -20,6 +21,7 @@ export default function AppointmentModal({
   onStatusChange,
   appointment,
   doctores = [],
+  initialDate,
 }: AppointmentModalProps) {
   const { isDoctorMode, activeDoctor } = useDoctorSession();
   const [activeTab, setActiveTab] = useState<'details' | 'edit'>('details');
@@ -189,7 +191,7 @@ export default function AppointmentModal({
         pacienteId: '',
         pacienteNombre: '',
         telefono: '',
-        fecha: getTodayStr(),
+        fecha: initialDate || getTodayStr(),
         hora: '10:00',
         tipo: 'Consulta General',
         estado: 'Confirmada',
@@ -201,7 +203,7 @@ export default function AppointmentModal({
       setOriginalMeta({});
       setActiveTab('edit'); // Directo a creación si es cita nueva
     }
-  }, [isOpen, appointment]);
+  }, [isOpen, appointment, initialDate]);
 
   const handleSubmit = async (e?: React.FormEvent | React.MouseEvent) => {
     if (e && typeof e.preventDefault === 'function') {

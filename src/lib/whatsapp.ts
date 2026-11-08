@@ -344,6 +344,12 @@ export async function sendOfficialConfirmationTemplate({
   service: string;
   phoneNumberId?: string;
 }) {
+  const safeName = (patientName && patientName.trim()) ? patientName.trim() : "Estimado/a Paciente";
+  const safeClinic = (clinicName && clinicName.trim()) ? clinicName.trim() : "Clínica ClinicNova";
+  const safeDate = (date && date.trim()) ? date.trim() : "próxima fecha";
+  const safeTime = (time && time.trim()) ? time.trim() : "hora convenida";
+  const safeService = (service && service.trim()) ? service.trim() : "Consulta General";
+
   const res = await sendTemplateMessage({
     to,
     templateName: "confirmacion_cita",
@@ -353,11 +359,11 @@ export async function sendOfficialConfirmationTemplate({
       {
         type: "body",
         parameters: [
-          { type: "text", text: patientName },
-          { type: "text", text: clinicName },
-          { type: "text", text: date },
-          { type: "text", text: time },
-          { type: "text", text: service },
+          { type: "text", text: safeName },
+          { type: "text", text: safeClinic },
+          { type: "text", text: safeDate },
+          { type: "text", text: safeTime },
+          { type: "text", text: safeService },
         ],
       },
     ],

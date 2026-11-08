@@ -43,6 +43,11 @@ const menuItems = [
     icon: 'ri-calendar-check-line',
   },
   {
+    name: 'Equipo & PINs',
+    path: '/admin/equipo',
+    icon: 'ri-team-line',
+  },
+  {
     name: 'Chat WhatsApp',
     path: '/admin/chat',
     icon: 'ri-whatsapp-line',
@@ -136,9 +141,9 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
           <nav className="flex-1 overflow-y-auto py-4">
             <ul className="space-y-1 px-3">
               {menuItems.map((item) => {
-                // Si estamos en Modo Doctor con PIN, aislar estrictamente a tareas clínicas
+                // Si estamos en Modo Doctor con PIN, aislar estrictamente a tareas clínicas (solo su agenda y pacientes)
                 if (isDoctorMode) {
-                  const doctorAllowedPaths = ['/admin/dashboard', '/admin/citas', '/admin/pacientes', '/admin/historial-medico'];
+                  const doctorAllowedPaths = ['/admin/citas', '/admin/pacientes', '/admin/historial-medico'];
                   if (!doctorAllowedPaths.includes(item.path)) {
                     return null;
                   }
@@ -152,7 +157,6 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
                 const isActive = location.pathname === item.path;
                 let itemName = item.name;
                 if (isDoctorMode) {
-                  if (item.path === '/admin/dashboard') itemName = 'Mi Día';
                   if (item.path === '/admin/citas') itemName = 'Mi Agenda';
                 }
 

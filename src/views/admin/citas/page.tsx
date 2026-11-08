@@ -307,13 +307,17 @@ export default function CitasPage() {
     }
   }, [notificationToast]);
 
-  const handleCreateAppointment = () => {
+  const [modalInitialDate, setModalInitialDate] = useState<string | undefined>(undefined);
+
+  const handleCreateAppointment = (dateStr?: string) => {
     setSelectedAppointment(null);
+    setModalInitialDate(dateStr || undefined);
     setIsModalOpen(true);
   };
 
   const handleEditAppointment = (appointment: any) => {
     setSelectedAppointment(appointment);
+    setModalInitialDate(undefined);
     setIsModalOpen(true);
   };
 
@@ -542,7 +546,7 @@ export default function CitasPage() {
             <span className="hidden sm:inline">Importar Agenda</span>
           </button>
           <button
-            onClick={handleCreateAppointment}
+            onClick={() => handleCreateAppointment()}
             className="min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto md:h-auto md:px-4 md:py-2.5 bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition-colors font-medium flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
           >
             <i className="ri-add-line text-xl md:text-lg"></i>
@@ -911,6 +915,7 @@ export default function CitasPage() {
           <CalendarView
             appointments={filteredAppointments}
             onEditAppointment={handleEditAppointment}
+            onCreateAppointment={handleCreateAppointment}
           />
         )}
 
@@ -929,6 +934,7 @@ export default function CitasPage() {
         onStatusChange={handleChangeStatus}
         appointment={selectedAppointment}
         doctores={doctores}
+        initialDate={modalInitialDate}
       />
 
       <ImportAppointmentsModal

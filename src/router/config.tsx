@@ -173,7 +173,7 @@ const routes: RouteObject[] = [
   { path: "/admin/login", element: (<Suspense fallback={<LazyFallback />}><AdminLogin /></Suspense>) },
   { path: "/admin/perfiles", element: (<Suspense fallback={<LazyFallback />}><ProtectedRoute><PerfilesSelector /></ProtectedRoute></Suspense>) },
   { path: "/admin/nueva-contrasena", element: (<Suspense fallback={<LazyFallback />}><NuevaContrasena /></Suspense>) },
-  { path: "/admin", element: <Navigate to="/admin/dashboard" replace /> },
+  { path: "/admin", element: <Navigate to="/admin/perfiles" replace /> },
   { path: "/admin", element: <AdminRoutes />, children: [
     { path: "dashboard", element: (<Suspense fallback={<LazyFallback />}><Dashboard /></Suspense>) },
     { path: "equipo", element: (<Suspense fallback={<LazyFallback />}><Equipo /></Suspense>) },

@@ -4,9 +4,10 @@ import { estadosCita } from '../../../../mocks/citas';
 interface CalendarViewProps {
   appointments: any[];
   onEditAppointment: (appointment: any) => void;
+  onCreateAppointment?: (dateStr?: string) => void;
 }
 
-export default function CalendarView({ appointments, onEditAppointment }: CalendarViewProps) {
+export default function CalendarView({ appointments, onEditAppointment, onCreateAppointment }: CalendarViewProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<number | null>(() => {
     return new Date().getDate();
@@ -154,7 +155,7 @@ export default function CalendarView({ appointments, onEditAppointment }: Calend
                   <div
                     key={day}
                     onClick={() => setSelectedDay(day)}
-                    className={`aspect-square min-h-[42px] md:min-h-[85px] border rounded-xl p-1 md:p-2 cursor-pointer transition-all duration-150 flex flex-col justify-between ${
+                    className={`group aspect-square min-h-[42px] md:min-h-[85px] border rounded-xl p-1 md:p-2 cursor-pointer transition-all duration-150 flex flex-col justify-between ${
                       isSelected
                         ? 'bg-sky-600 border-sky-600 text-white shadow-md ring-2 ring-sky-300 md:ring-0 transform -translate-y-0.5'
                         : isToday
@@ -169,6 +170,23 @@ export default function CalendarView({ appointments, onEditAppointment }: Calend
                       }`}>
                         {day}
                       </span>
+                      {/* Botón rápido + en escritorio al hacer hover */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                          onCreateAppointment?.(dateStr);
+                        }}
+                        className={`hidden md:flex w-5 h-5 rounded-md items-center justify-center transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-white/20 hover:bg-white/30 text-white'
+                            : 'opacity-0 group-hover:opacity-100 bg-sky-50 hover:bg-sky-100 text-sky-600 shadow-2xs'
+                        }`}
+                        title={`Añadir cita para el ${day} de ${monthNames[month]}`}
+                      >
+                        <i className="ri-add-line text-xs font-bold"></i>
+                      </button>
                       {/* Badge con total de citas en móvil */}
                       {dayAppointments.length > 0 && (
                         <span className={`md:hidden px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
@@ -243,9 +261,23 @@ export default function CalendarView({ appointments, onEditAppointment }: Calend
                   Agenda del {effectiveSelectedDay} de {monthNames[month]}
                 </h3>
               </div>
-              <span className="px-3 py-1 bg-white border border-gray-200 text-gray-800 rounded-full text-xs font-bold shadow-2xs">
-                {selectedDayAppointments.length} {selectedDayAppointments.length === 1 ? 'cita' : 'citas'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 bg-white border border-gray-200 text-gray-800 rounded-full text-xs font-bold shadow-2xs">
+                  {selectedDayAppointments.length} {selectedDayAppointments.length === 1 ? 'cita' : 'citas'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(effectiveSelectedDay).padStart(2, '0')}`;
+                    onCreateAppointment?.(dateStr);
+                  }}
+                  className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-xl flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
+                  title="Nueva Cita para este día"
+                >
+                  <i className="ri-add-line font-bold"></i>
+                  <span>Cita</span>
+                </button>
+              </div>
             </div>
 
             {selectedDayAppointments.length === 0 ? (
@@ -254,7 +286,18 @@ export default function CalendarView({ appointments, onEditAppointment }: Calend
                   <i className="ri-calendar-check-line"></i>
                 </div>
                 <p className="text-sm font-bold text-gray-800">Sin citas este día</p>
-                <p className="text-xs text-gray-400 mt-0.5">Toca otro día en el calendario de arriba para ver su horario</p>
+                <p className="text-xs text-gray-400 mt-0.5 mb-3">Puedes agendar una cita directamente aquí</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(effectiveSelectedDay).padStart(2, '0')}`;
+                    onCreateAppointment?.(dateStr);
+                  }}
+                  className="px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95"
+                >
+                  <i className="ri-add-line text-sm font-bold"></i>
+                  <span>+ Agendar cita en este día</span>
+                </button>
               </div>
             ) : (
               <div className="space-y-3">
@@ -396,17 +439,31 @@ export default function CalendarView({ appointments, onEditAppointment }: Calend
                   {selectedDay} de {monthNames[month]}
                 </h3>
               </div>
-              <button
-                onClick={() => setSelectedDay(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors cursor-pointer text-gray-400 hover:text-gray-600"
-                title="Cerrar panel"
-              >
-                <i className="ri-close-line text-lg"></i>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(effectiveSelectedDay).padStart(2, '0')}`;
+                    onCreateAppointment?.(dateStr);
+                  }}
+                  className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs transition-all cursor-pointer active:scale-95"
+                  title="Nueva Cita para este día"
+                >
+                  <i className="ri-add-line font-bold"></i>
+                  <span>Nueva Cita</span>
+                </button>
+                <button
+                  onClick={() => setSelectedDay(null)}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors cursor-pointer text-gray-400 hover:text-gray-600"
+                  title="Cerrar panel"
+                >
+                  <i className="ri-close-line text-lg"></i>
+                </button>
+              </div>
             </div>
 
             {/* Contador de citas */}
-            <div className="px-5 py-2.5 bg-gray-50/70 border-b border-gray-100">
+            <div className="px-5 py-2.5 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between">
               <span className="text-xs text-gray-600">
                 <span className="font-bold text-gray-900">{selectedDayAppointments.length}</span>{' '}
                 {selectedDayAppointments.length === 1 ? 'cita programada' : 'citas programadas'}
@@ -417,10 +474,22 @@ export default function CalendarView({ appointments, onEditAppointment }: Calend
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {selectedDayAppointments.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="w-12 h-12 flex items-center justify-center bg-gray-100 rounded-full mb-3 text-gray-400 text-xl">
+                  <div className="w-12 h-12 flex items-center justify-center bg-sky-50 text-sky-500 rounded-full mb-3 text-xl">
                     <i className="ri-calendar-line"></i>
                   </div>
-                  <p className="text-sm font-medium text-gray-500">Sin citas este día</p>
+                  <p className="text-sm font-bold text-gray-900 mb-0.5">Sin citas este día</p>
+                  <p className="text-xs text-gray-400 max-w-[200px] mb-4">No hay pacientes programados para esta fecha</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(effectiveSelectedDay).padStart(2, '0')}`;
+                      onCreateAppointment?.(dateStr);
+                    }}
+                    className="px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95"
+                  >
+                    <i className="ri-add-line text-sm font-bold"></i>
+                    <span>+ Agendar Cita</span>
+                  </button>
                 </div>
               ) : (
                 selectedDayAppointments
