@@ -351,6 +351,39 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
         ],
       },
     ],
+  },  // 12. presupuesto_pendiente (envío y recordatorios de presupuestos fuera de la ventana de 24h)
+  {
+    key: "presupuesto_pendiente",
+    name: "presupuesto_pendiente",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: false,
+    components: [
+      {
+        type: "BODY",
+        text: "Hola {{1}} 👋 Tienes disponible tu presupuesto de *{{2}}* en *{{3}}* por un importe de *{{4}}*.\n\nPuedes revisarlo con calma, resolver dudas y aceptarlo desde el botón de abajo.",
+        example: {
+          body_text: [["Laura", "Implante dental", "Clínica ClinicNova", "1.250,00 €"]],
+        },
+      },
+      {
+        type: "FOOTER",
+        text: "Responde a este mensaje si tienes cualquier duda",
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          {
+            type: "URL",
+            text: "Ver mi presupuesto",
+            url: "https://clinic-nova.com/presupuesto/{{1}}",
+            example: ["https://clinic-nova.com/presupuesto/ejemplo123"],
+          },
+        ],
+      },
+    ],
   },
 ];
 

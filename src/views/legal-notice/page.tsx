@@ -192,7 +192,7 @@ export default function LegalNotice() {
                 ClinicNova cumple con las directrices del Reglamento General de Protección de Datos (RGPD) de la Unión Europea y la Ley Orgánica 3/2018, de 5 de diciembre, de Protección de Datos Personales y garantía de los derechos digitales (LOPDGDD). Para más información, consulte nuestra Política de Privacidad.
               </p>
               <p className="text-base leading-relaxed mt-4">
-                El tratamiento de datos personales en el contexto de los servicios de ClinicNova se realiza con la máxima diligencia, implementando medidas técnicas y organizativas apropiadas para garantizar la seguridad de la información. Esto incluye el cifrado de datos sensibles, controles de acceso basados en roles, auditorías de seguridad periódicas y cumplimiento de los estándares de la industria para el sector sanitario. La información de pacientes y datos médicos se maneja con el nivel de protección más estricto, conforme a la legislación sanitaria vigente.
+                El tratamiento de datos personales en el contexto de los servicios de ClinicNova se realiza con la máxima diligencia, implementando medidas técnicas y organizativas apropiadas para garantizar la seguridad de la información. Esto incluye el cifrado de datos en tránsito y en reposo, controles de acceso basados en perfiles, verificación en dos pasos y un registro de accesos a los datos de pacientes. La información de pacientes y datos médicos se maneja con el nivel de protección más estricto, conforme a la legislación sanitaria vigente.
               </p>
             </section>
 

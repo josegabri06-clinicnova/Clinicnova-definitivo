@@ -60,7 +60,7 @@ export default function Page() {
         name: "¿Cumple con el RGPD y normativas sanitarias?",
         acceptedAnswer: {
           "@type": "Answer",
-          text: "Totalmente. Utilizamos infraestructura oficial certificada de Meta Cloud API con cifrado de extremo a extremo y cumplimos el RGPD europeo para datos de salud.",
+          text: "Totalmente. Utilizamos infraestructura oficial certificada de Meta Cloud API con conexiones cifradas, verificación en dos pasos y registro de accesos, y cumplimos el RGPD europeo para datos de salud.",
         },
       },
     ],

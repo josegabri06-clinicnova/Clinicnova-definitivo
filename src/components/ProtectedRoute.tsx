@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useDoctorSession } from '../context/DoctorSessionContext';
+import { getPendingMfaFactorId } from '../utils/mfa';
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
@@ -12,14 +13,23 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
   useEffect(() => {
     const checkAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      setIsAuthenticated(!!session);
+      // Con la verificación en dos pasos activada, una sesión que solo ha superado la contraseña no es suficiente
+      const mfaPending = session ? await getPendingMfaFactorId() : null;
+      setIsAuthenticated(!!session && !mfaPending);
       setLoading(false);
     };
 
     checkAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAuthenticated(!!session);
+      if (!session) {
+        setIsAuthenticated(false);
+        return;
+      }
+      // No llamar a otros métodos de supabase.auth de forma síncrona dentro del callback (evita bloqueos)
+      setTimeout(() => {
+        getPendingMfaFactorId().then((pending) => setIsAuthenticated(!pending));
+      }, 0);
     });
 
     return () => subscription.unsubscribe();

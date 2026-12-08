@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac, timingSafeEqual } from "crypto";
 import { MetaWebhookPayload } from "@/lib/types";
 import { markMessageAsRead } from "@/lib/whatsapp";
 import { processIncomingMessage } from "@/lib/bot-engine";
@@ -36,11 +37,34 @@ export async function GET(request: NextRequest) {
 }
 
 /**
+ * Comprueba la firma X-Hub-Signature-256 que Meta añade a cada evento (HMAC-SHA256 del cuerpo con el App Secret).
+ * Sin esta comprobación, cualquiera podría enviar mensajes falsos al bot.
+ */
+function isValidMetaSignature(rawBody: string, signatureHeader: string | null): boolean | null {
+  const appSecret = process.env.META_APP_SECRET;
+  if (!appSecret) return null; // no se puede comprobar
+  if (!signatureHeader?.startsWith("sha256=")) return false;
+  const expected = createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
+  const received = signatureHeader.slice(7);
+  if (received.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(received, "hex"), Buffer.from(expected, "hex"));
+}
+
+/**
  * POST: Receptor de eventos, mensajes, WhatsApp Flows (nfm_reply) y Coexistencia
  */
 export async function POST(request: NextRequest) {
   try {
-    const payload = (await request.json()) as any;
+    const rawBody = await request.text();
+    const signatureOk = isValidMetaSignature(rawBody, request.headers.get("x-hub-signature-256"));
+    if (signatureOk === false) {
+      console.warn("[Webhook WhatsApp] ⚠️ Firma X-Hub-Signature-256 no válida.");
+      // Activa el rechazo con META_WEBHOOK_ENFORCE_SIGNATURE=true una vez comprobado que META_APP_SECRET es el de la app correcta
+      if (process.env.META_WEBHOOK_ENFORCE_SIGNATURE === "true") {
+        return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+      }
+    }
+    const payload = JSON.parse(rawBody || "{}") as any;
 
     const entry = payload.entry?.[0];
     const change = entry?.changes?.[0];
@@ -187,7 +211,7 @@ export async function POST(request: NextRequest) {
       if (shouldAutoResumeBot) {
         console.log(`[Webhook WhatsApp] ⚡ Intención de cita detectada ("${text}") durante Modo Humano. Desactivando modo humano y reactivando bot automáticamente para ${from}.`);
         try {
-          await toggleChatTakeover(from, false);
+          await toggleChatTakeover(from, false, 60, clientId);
         } catch (tErr) {
           console.warn("[Webhook WhatsApp] Error al reactivar bot automáticamente:", tErr);
         }
@@ -206,6 +230,7 @@ export async function POST(request: NextRequest) {
         buttonId,
         nfmReplyJson,
         phoneNumberId,
+        messageType: message.type,
       });
       console.log(`[Webhook WhatsApp] ✅ Procesado completado para ${from}:`, result);
     } catch (err) {

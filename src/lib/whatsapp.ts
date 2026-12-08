@@ -888,6 +888,65 @@ export async function sendTextMessage(to: string, text: string, phoneNumberId?: 
 }
 
 /**
+ * Envía un mensaje interactivo con botón de enlace (cta_url). Solo se entrega dentro de la ventana de 24h.
+ * Devuelve { ok, data } y registra el mensaje en el inbox del chat si Meta lo acepta.
+ */
+export async function sendCtaUrlMessage({
+  to,
+  header,
+  body,
+  footer,
+  buttonText,
+  url,
+  phoneNumberId,
+}: {
+  to: string;
+  header?: string;
+  body: string;
+  footer?: string;
+  buttonText: string;
+  url: string;
+  phoneNumberId?: string;
+}): Promise<{ ok: boolean; data: any }> {
+  const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
+  const targetPhoneId = phoneNumberId || defaultPhoneId;
+  if (!token || !targetPhoneId) return { ok: false, data: { error: "Meta no configurado" } };
+  const cleanPhone = to.replace(/\D/g, "");
+
+  const interactive: any = {
+    type: "cta_url",
+    body: { text: body.slice(0, 1024) },
+    action: { name: "cta_url", parameters: { display_text: buttonText.slice(0, 20), url } },
+  };
+  if (header) interactive.header = { type: "text", text: header.slice(0, 60) };
+  if (footer) interactive.footer = { text: footer.slice(0, 60) };
+
+  try {
+    const res = await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: cleanPhone, type: "interactive", interactive }),
+    });
+    const data = await res.json();
+    if (!res.ok || data?.error) return { ok: false, data };
+    try {
+      const { recordChatMessage } = await import("./chat-store");
+      await recordChatMessage({
+        phone: cleanPhone,
+        sender: "bot",
+        text: `${body}\n[${buttonText}] ${url}`,
+        metadata: { targetPhoneId, messageId: data?.messages?.[0]?.id, type: "cta_url" },
+      });
+    } catch {
+      // ignorar error de registro
+    }
+    return { ok: true, data };
+  } catch (error) {
+    return { ok: false, data: { error: String(error) } };
+  }
+}
+
+/**
  * Envía un mensaje con botones de respuesta rápida (Hasta 3 botones)
  */
 export async function sendInteractiveButtons(

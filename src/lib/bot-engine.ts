@@ -47,6 +47,8 @@ import {
   handleClaimRecoveredSlot,
   handleDeclineRecoveredSlot,
 } from "./slot-recovery";
+import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
+import { toggleChatTakeover } from "./chat-store";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
@@ -79,6 +81,7 @@ export async function processIncomingMessage({
   buttonId,
   nfmReplyJson,
   phoneNumberId,
+  messageType,
 }: {
   from: string;
   patientName?: string;
@@ -86,6 +89,7 @@ export async function processIncomingMessage({
   buttonId?: string;
   nfmReplyJson?: string;
   phoneNumberId?: string;
+  messageType?: string;
 }) {
   const normalizedText = (text || "").toLowerCase().trim();
   const normalizedButton = (buttonId || "").toLowerCase().trim();
@@ -98,24 +102,27 @@ export async function processIncomingMessage({
   const targetPhoneId = phoneNumberId || clinic.phone_number_id;
 
   // 0. Si el usuario responde a una oferta del Motor Anti-Huecos (rec_yes_ / rec_no_ o botones de plantilla Meta)
+  // Las palabras "adelantar" / "mantener" escritas a mano solo cuentan como respuesta a una oferta
+  // del Motor Anti-Huecos si el mensaje es corto Y el paciente tiene (o acaba de tener) una oferta.
+  // Antes cualquier frase con "mantener" (p. ej. "¿cómo mantengo la higiene?") disparaba la respuesta de la oferta.
+  const textLooksLikeSlotReply =
+    !buttonId &&
+    normalizedText.length > 0 &&
+    normalizedText.length <= 40 &&
+    /(adelantar|mantener)/.test(normalizedText);
+  const textSlotReplyAllowed = textLooksLikeSlotReply ? await phoneHasSlotOffer(from) : false;
+
   const isSlotAccept =
     normalizedButton.startsWith("rec_yes_") ||
     normalizedButton.includes("adelantar") ||
     normalizedButton.includes("si, adelantar") ||
     normalizedButton.includes("sí, adelantar") ||
-    normalizedText.includes("adelantar") ||
-    normalizedText.includes("adelantar cita") ||
-    normalizedText.includes("adelantar mi cita") ||
-    normalizedText === "si, adelantar" ||
-    normalizedText === "sí, adelantar";
+    (textSlotReplyAllowed && normalizedText.includes("adelantar"));
 
   const isSlotDecline =
     normalizedButton.startsWith("rec_no_") ||
     normalizedButton.includes("mantener") ||
-    normalizedText.includes("mantener") ||
-    normalizedText.includes("mantener mi cita") ||
-    normalizedText.includes("mantener cita") ||
-    normalizedText === "mantener";
+    (textSlotReplyAllowed && !normalizedText.includes("adelantar") && normalizedText.includes("mantener"));
 
   if (isSlotAccept) {
     let candidateCitaId: string | undefined;
@@ -193,6 +200,28 @@ export async function processIncomingMessage({
       fromPhone: from,
       targetPhoneId,
     });
+  }
+
+  // Notas de voz, fotos y documentos: el bot no puede interpretarlos, así que responde con algo útil
+  // en lugar de la plantilla de bienvenida.
+  if (!text && !buttonId && !nfmReplyJson && messageType && messageType !== "text") {
+    const clinicPhone = (clinic as any).telefono || "";
+    if (messageType === "audio" || messageType === "voice") {
+      return sendTextMessage(
+        from,
+        `🎧 ¡Gracias por tu mensaje! Por aquí no podemos escuchar notas de voz. ¿Nos lo escribes en un mensaje?` +
+          (clinicPhone ? `\n\nSi prefieres hablar con recepción, llámanos al ${clinicPhone}.` : ""),
+        targetPhoneId
+      );
+    }
+    if (["image", "document", "video"].includes(messageType)) {
+      await toggleChatTakeover(from, true, 240, clinic.id_clinica);
+      return sendTextMessage(
+        from,
+        `📎 Hemos recibido tu archivo. Una persona de recepción lo revisará y te contestará por aquí lo antes posible.`,
+        targetPhoneId
+      );
+    }
   }
 
   // 1. Si el usuario completó un Formulario nativo de WhatsApp (WhatsApp Flow - nfm_reply)
@@ -466,12 +495,18 @@ export async function processIncomingMessage({
       normalizedButton.includes("info"));
 
   if (isInfoIntent) {
+    // Datos reales de la clínica (antes el horario y las especialidades estaban fijos en el código)
+    const c: any = clinic;
+    const horario = formatClinicSchedule(c.horario_atencion);
+    const direccion = [c.direccion, c.ciudad].filter(Boolean).join(", ");
     await sendTextMessage(
       from,
       `📍 *${clinic.nombre_clinica}*\n\n` +
-      `• ⏰ *Horario de atención:* Lunes a Viernes de 09:00 a 14:30 y de 16:00 a 20:30 h\n` +
-      `• 🦷 *Especialidades:* Odontología integral, Implantes, Ortodoncia y Estética Dental.\n` +
-      `• 📍 *Ubicación:* ${clinic.nombre_clinica}`,
+      (horario ? `• ⏰ *Horario de atención:* ${horario}\n` : "") +
+      (c.descripcion ? `• 🦷 ${c.descripcion}\n` : "") +
+      (direccion ? `• 📍 *Dirección:* ${direccion}\n` : "") +
+      (c.maps ? `• 🗺️ *Cómo llegar:* ${c.maps}\n` : "") +
+      (c.telefono ? `• 📞 *Teléfono:* ${c.telefono}` : ""),
       targetPhoneId
     );
     return sendPatientPortalInvitation({
@@ -481,6 +516,12 @@ export async function processIncomingMessage({
       phoneNumberId: targetPhoneId,
       mode: "booking",
     });
+  }
+
+  // F) Asistente IA para preguntas en texto libre (solo si la clínica lo ha activado)
+  if (text && !buttonId && !nfmReplyJson && !isPlainGreeting(normalizedText) && isAiAssistantEnabled(clinic)) {
+    const aiResult = await handleFreeTextWithAI({ from, text, patientName, clinic, targetPhoneId });
+    if (aiResult) return aiResult;
   }
 
   // 5. Saludo general o mensaje inicial:
@@ -2004,4 +2045,98 @@ export async function handleFlowSubmission(
     `Si necesitas anular o modificar tu cita, puedes hacerlo en cualquier momento pulsando en *"Gestionar cita"*. ¡Te esperamos! 🦷`;
 
   return sendTextMessage(from, mensajeConfirmacion, clinic.phone_number_id);
+}
+
+
+/**
+ * ¿Tiene este teléfono una oferta del Motor Anti-Huecos pendiente o recién adjudicada?
+ * Se usa para no confundir textos con "adelantar"/"mantener" con respuestas a la oferta.
+ */
+async function phoneHasSlotOffer(phone: string): Promise<boolean> {
+  if (!supabase) return false;
+  const normFrom = phone.replace(/\D/g, "");
+  const shortFrom = normFrom.startsWith("34") ? normFrom.slice(2) : normFrom;
+  try {
+    const { data } = await supabase
+      .from("citas_generadas_v2")
+      .select("id_cita")
+      .or(`telefono.eq.${normFrom},telefono.eq.${shortFrom},telefono.eq.+${normFrom}`)
+      .like("notas", "%[oferta_adelanto_%")
+      .limit(1);
+    return Boolean(data && data.length > 0);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Responde con el asistente IA y ejecuta la acción que decide:
+ * responder · reservar (portal) · gestionar (portal) · derivar (pausa el bot y avisa a recepción en el chat).
+ * Devuelve null si la IA no está disponible para que el bot siga con su flujo normal.
+ */
+async function handleFreeTextWithAI({
+  from,
+  text,
+  patientName,
+  clinic,
+  targetPhoneId,
+}: {
+  from: string;
+  text: string;
+  patientName?: string;
+  clinic: any;
+  targetPhoneId?: string;
+}) {
+  let doctors: Array<{ nombre: string; especialidad?: string | null }> = [];
+  try {
+    if (supabase) {
+      const { data } = await supabase
+        .from("trabajadores_v2")
+        .select("nombre, especialidad")
+        .eq("id_clinica", clinic.id_clinica)
+        .eq("activo", true);
+      doctors = (data || []).filter((d: any) => d?.nombre);
+    }
+  } catch {
+    // sin equipo: la IA responde con el resto de datos
+  }
+
+  const decision = await askClinicAssistant({
+    clinic,
+    text,
+    patientName,
+    doctors,
+    treatments: FLOW_REPLICA_TREATMENTS.map((t) => t.fullTitle.replace(/^[^A-Za-zÁÉÍÓÚáéíóúÑñ]+/, "")),
+  });
+  if (!decision) return null;
+
+  await sendTextMessage(from, decision.respuesta, targetPhoneId);
+
+  if (decision.accion === "reservar" || decision.accion === "gestionar") {
+    return sendPatientPortalInvitation({
+      to: from,
+      clinic,
+      patientName,
+      phoneNumberId: targetPhoneId,
+      mode: decision.accion === "reservar" ? "booking" : "manage",
+    });
+  }
+
+  if (decision.accion === "derivar") {
+    const minutos = Number(clinic.asistente_ia_derivar_minutos) > 0 ? Number(clinic.asistente_ia_derivar_minutos) : 240;
+    await toggleChatTakeover(from, true, minutos, clinic.id_clinica);
+    try {
+      const { recordChatMessage } = await import("./chat-store");
+      await recordChatMessage({
+        phone: from,
+        sender: "bot",
+        text: "🤝 [Asistente IA] Conversación derivada a recepción: el bot queda en pausa hasta que alguien responda.",
+        metadata: { type: "ai_handoff", question: text.slice(0, 300) },
+      });
+    } catch {
+      // ignorar
+    }
+  }
+
+  return { status: "ai_" + decision.accion };
 }
