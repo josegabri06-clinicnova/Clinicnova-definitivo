@@ -252,7 +252,7 @@ export default function PresupuestosPage() {
       {kpis && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
           <Kpi icon="ri-hourglass-2-line" color="text-sky-600 bg-sky-50" label="Pendientes de respuesta" value={String(kpis.pendientes)} sub={`${euros(kpis.importe_pendiente)} en juego`} />
-          <Kpi icon="ri-money-euro-circle-line" color="text-emerald-600 bg-emerald-50" label="Importe aceptado" value={euros(kpis.importe_aceptado)} sub={`${kpis.aceptados} presupuestos`} />
+          <Kpi icon="ri-money-euro-circle-line" color="text-emerald-600 bg-emerald-50" label="Importe aceptado" value={euros(kpis.importe_aceptado)} sub={`${kpis.aceptados} ${kpis.aceptados === 1 ? "presupuesto" : "presupuestos"}`} />
           <Kpi icon="ri-percent-line" color="text-indigo-600 bg-indigo-50" label="Tasa de aceptación" value={kpis.tasa_aceptacion == null ? '—' : `${kpis.tasa_aceptacion}%`} sub="Sobre los ya respondidos" />
           <Kpi icon="ri-notification-3-line" color="text-amber-600 bg-amber-50" label="Recordatorios automáticos" value="3 · 7 · 15 días" sub="Por WhatsApp, sin intervención" />
         </div>
