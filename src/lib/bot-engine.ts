@@ -31,7 +31,9 @@ import {
   sendOfficialBookingTemplate,
   sendOfficialManageTemplate,
   sendOfficialConfirmation48hTemplate,
+  sendOfficialConfirmationRequestTemplate,
   sendOfficialReminder24hTemplate,
+  isCustomer24hWindowOpen,
   sendOfficialReviewTemplate,
   sendPatientPortalInvitation,
 } from "./whatsapp";
@@ -49,6 +51,7 @@ import {
 } from "./slot-recovery";
 import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
 import { toggleChatTakeover } from "./chat-store";
+import { fechaCitaLegible } from "./recordatorios-cita";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
@@ -543,92 +546,125 @@ export async function processIncomingMessage({
 }
 
 /**
- * Envía el mensaje interactivo elegante de confirmación 48 horas antes de la cita
- * Incluye 3 botones interactivos y aviso de que si no responde su cita se mantendrá confirmada.
+ * Pide al paciente que confirme una cita (cita «Pendiente» o recordatorio manual desde el panel).
+ *
+ * - Con la ventana de 24h abierta: mensaje interactivo con 3 botones
+ *   [✅ Confirmar] [📅 Cambiar fecha] [❌ No podré ir].
+ * - Con la ventana cerrada: plantilla oficial `solicitud_confirmacion_cita` (mismos 3 botones,
+ *   con el ID de la cita en el payload). Si aún no está aprobada en Meta, se usa la antigua
+ *   `confirmacion_cita_48h` y, en último caso, texto con el enlace al portal.
+ *
+ * `motivo` solo cambia el encabezado: "reserva" (acabamos de reservarla) o "recordatorio".
  */
-export async function sendAppointmentConfirmation48h(appt: AppointmentRecord) {
+export async function sendAppointmentConfirmationRequest(
+  appt: AppointmentRecord,
+  motivo: "reserva" | "recordatorio" = "reserva"
+) {
   const clinic = await getClinicByPhoneOrId(appt.id_clinica);
   const clinicTz = clinic.timezone || CLINIC_TIMEZONE;
+  const clinicName = clinic.nombre_clinica || "la clínica";
 
-  const startDt = appt.start_time
-    ? DateTime.fromISO(appt.start_time, { zone: clinicTz })
-    : null;
-
-  const fechaFormateada =
-    startDt && startDt.isValid
-      ? startDt.setLocale("es").toFormat("dd/MM/yyyy")
-      : appt.appointment_date;
-  const horaFormateada =
-    startDt && startDt.isValid
-      ? startDt.toFormat("HH:mm")
-      : "10:00";
-
+  const startDt = appt.start_time ? DateTime.fromISO(appt.start_time, { zone: clinicTz }) : null;
+  const fechaLegible = startDt && startDt.isValid
+    ? fechaCitaLegible(startDt, clinicTz)
+    : appt.appointment_date;
+  const fechaCorta = startDt && startDt.isValid ? startDt.toFormat("dd/MM/yyyy") : appt.appointment_date;
+  const hora = startDt && startDt.isValid ? `${startDt.toFormat("HH:mm")} h` : "";
   const doctor = appt.doctor_name || "Especialista";
-  const paciente = appt.patient_name || "Paciente";
+  const paciente = (appt.patient_name || "").trim();
   const apptKey = appt.id || "cita";
+  const to = appt.patient_phone;
 
-  // Guardar la cita en la sesión del paciente para resolución unívoca de respuestas y botones
-  if (appt.id && appt.patient_phone) {
+  // Guardar la cita en la sesión para que una respuesta escrita ("sí", "confirmo") se asocie a ella
+  if (appt.id && to) {
     await updateSession({
-      patientPhone: appt.patient_phone,
-      patientName: paciente,
+      patientPhone: to,
+      patientName: paciente || "Paciente",
       selectedAppointmentId: appt.id,
       selectedCalendarEventId: appt.google_calendar_event_id,
     });
   }
 
+  const tratamiento = appt.reason && appt.reason !== "Consulta" ? `\n• 🦷 ${appt.reason}` : "";
+  const fechaCapital = fechaLegible.charAt(0).toUpperCase() + fechaLegible.slice(1);
+  const intro = motivo === "reserva"
+    ? `te hemos reservado esta cita en *${clinicName}*:`
+    : `te recordamos tu cita en *${clinicName}*:`;
   const bodyText =
-    `✨ *Confirmación de Cita — ${clinic.nombre_clinica}*\n\n` +
-    `Estimado/a *${paciente}*,\n\n` +
-    `Le recordamos que tiene una cita reservada con nosotros en 48 horas:\n\n` +
-    `• 📅 *Fecha:* ${fechaFormateada}\n` +
-    `• ⏰ *Hora:* ${horaFormateada} h\n` +
-    `• 👨‍⚕️ *Doctor:* ${doctor}\n` +
-    `• 📍 *Centro:* ${clinic.nombre_clinica}\n\n` +
-    `Le agradeceríamos que confirme su asistencia seleccionando una opción abajo:\n\n` +
-    `ℹ️ _Aviso: Si no responde, entenderemos que todo está correcto y su cita se dará como confirmada automáticamente._`;
+    `Hola${paciente && paciente !== "Paciente" ? ` *${paciente}*` : ""}, ${intro}\n\n` +
+    `• 📅 *${fechaCapital}*\n` +
+    `• ⏰ *${hora}*\n` +
+    `• 👨‍⚕️ ${doctor}${tratamiento}\n\n` +
+    `¿Podrás venir? Pulsa *Confirmar* para asegurar tu cita. Si no te viene bien, puedes cambiarla o avisarnos aquí mismo.`;
 
-  console.log(`[Bot Engine] ⏳ Enviando confirmación 48h con botones a ${appt.patient_phone} para cita ${fechaFormateada} ${horaFormateada} (${clinic.nombre_clinica})`);
+  const windowOpen = await isCustomer24hWindowOpen(to);
+  console.log(`[Bot Engine] Pidiendo confirmación de cita ${apptKey} a ${to} (${motivo}, ventana ${windowOpen ? "abierta" : "cerrada"})`);
 
-  // Intentar primero mensaje interactivo con botones de acción directa
-  const interactiveRes = await sendInteractiveButtons(
-    appt.patient_phone,
-    bodyText,
-    [
-      { id: `btn_confirmar_${apptKey}`, title: "✅ Confirmar" },
-      { id: `btn_cancelar_${apptKey}`, title: "❌ No podré ir" },
-    ],
-    `Cita en ${clinic.nombre_clinica}`,
-    `${clinic.nombre_clinica} · Cuidado Dental`,
-    clinic.phone_number_id
-  );
-
-  if (interactiveRes && !interactiveRes.error) {
-    console.log(`[Bot Engine] ✅ Confirmación 48h con botones interactivos entregada a ${appt.patient_phone}`);
-    return interactiveRes;
+  // 1. Ventana abierta: botones interactivos (gratis y con el ID de la cita)
+  if (windowOpen) {
+    const res = await sendInteractiveButtons(
+      to,
+      bodyText,
+      [
+        { id: `btn_confirmar_${apptKey}`, title: "✅ Confirmar" },
+        { id: `btn_modificar_${apptKey}`, title: "📅 Cambiar fecha" },
+        { id: `btn_cancelar_ask_${apptKey}`, title: "❌ No podré ir" },
+      ],
+      motivo === "reserva" ? "Confirma tu cita" : "Recordatorio de cita",
+      clinicName.slice(0, 60),
+      clinic.phone_number_id
+    );
+    if (res && !res.error) return res;
   }
 
-  // Fallback a plantilla oficial de confirmación 48h si la ventana de 24h estuviera cerrada
-  console.warn("[Bot Engine] Fallback a plantilla oficial 48h tras error en botones:", interactiveRes?.error);
+  // 2. Ventana cerrada: plantilla oficial con los 3 botones
   try {
-    const tplRes = await sendOfficialConfirmation48hTemplate({
-      to: appt.patient_phone,
-      patientName: paciente,
-      clinicName: clinic.nombre_clinica,
-      date: fechaFormateada,
-      time: `${horaFormateada} h`,
+    const res = await sendOfficialConfirmationRequestTemplate({
+      to,
+      patientName: paciente || "Paciente",
+      clinicName,
+      date: fechaCapital,
+      time: hora,
+      doctor,
+      appointmentId: String(apptKey),
+      phoneNumberId: clinic.phone_number_id,
+    });
+    if (res && !res.error) return res;
+  } catch (err) {
+    console.warn("[Bot Engine] Plantilla solicitud_confirmacion_cita no disponible:", err);
+  }
+
+  // 3. Plantilla antigua (botones sin ID: la cita se resuelve por la sesión guardada arriba)
+  try {
+    const res = await sendOfficialConfirmation48hTemplate({
+      to,
+      patientName: paciente || "Paciente",
+      clinicName,
+      date: fechaCorta,
+      time: hora,
       doctor,
       phoneNumberId: clinic.phone_number_id,
     });
-    if (tplRes && !tplRes.error) {
-      console.log(`[Bot Engine] ✅ Plantilla oficial 48h enviada como fallback a ${appt.patient_phone}`);
-      return tplRes;
-    }
-  } catch (tplErr) {
-    console.error("[Bot Engine] Error enviando plantilla de confirmación 48h:", tplErr);
+    if (res && !res.error) return res;
+  } catch (err) {
+    console.warn("[Bot Engine] Plantilla confirmacion_cita_48h no disponible:", err);
   }
 
-  return interactiveRes;
+  // 4. Último recurso: texto con el enlace al portal, donde también puede confirmar
+  const cleanPhone = (to || "").replace(/\D/g, "");
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com").replace(/\/$/, "");
+  return sendTextMessage(
+    to,
+    `${bodyText}\n\nResponde *SÍ* para confirmar o entra en tu portal: ${siteUrl}/citas/portal?clinic=${clinic.id_clinica}&phone=${cleanPhone}&tab=citas`,
+    clinic.phone_number_id
+  );
+}
+
+/**
+ * Compatibilidad: el botón «Pedir confirmación» del panel y /api/citas/notify siguen llamando a esta función.
+ */
+export async function sendAppointmentConfirmation48h(appt: AppointmentRecord) {
+  return sendAppointmentConfirmationRequest(appt, "recordatorio");
 }
 
 /**

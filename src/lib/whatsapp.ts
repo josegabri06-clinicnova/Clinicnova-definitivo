@@ -62,6 +62,15 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
         `Tu agenda ha sido actualizada en nuestro sistema. Si necesitas realizar cualquier otro cambio, pulsa en el botón de abajo 👇\n` +
         `[Gestionar Cita]`
       );
+    case "solicitud_confirmacion_cita":
+      return (
+        `Hola ${params[0] || "Paciente"}, tienes una cita reservada en ${params[1] || "nuestra clínica"}:\n\n` +
+        `📅 ${params[2] || ""}\n` +
+        `⏰ ${params[3] || ""}\n` +
+        `👨‍⚕️ ${params[4] || ""}\n\n` +
+        `¿Podrás venir? Confirma tu asistencia con el botón de abajo o avísanos si necesitas cambiarla.\n` +
+        `[Confirmar asistencia] [Cambiar fecha] [No podré ir]`
+      );
     case "confirmacion_cita_48h":
       return (
         `Estimado/a ${params[0] || "Paciente"}, le recordamos que tiene una cita reservada en ${params[1] || "nuestra clínica"} para el ${params[2] || ""} a las ${params[3] || ""} con ${params[4] || "el especialista"}.\n\n` +
@@ -655,6 +664,56 @@ export async function sendOfficialConfirmation48hTemplate({
 }
 
 /**
+ * Envía la plantilla oficial `solicitud_confirmacion_cita` (fuera de la ventana de 24h).
+ * Sus 3 botones de respuesta rápida llevan el ID de la cita en el payload, así el bot sabe
+ * exactamente qué cita confirmar, mover o anular aunque el paciente tenga varias.
+ */
+export async function sendOfficialConfirmationRequestTemplate({
+  to,
+  patientName,
+  clinicName,
+  date,
+  time,
+  doctor,
+  appointmentId,
+  phoneNumberId,
+}: {
+  to: string;
+  patientName: string;
+  clinicName: string;
+  date: string;
+  time: string;
+  doctor: string;
+  appointmentId: string;
+  phoneNumberId?: string;
+}) {
+  const payloads = [`btn_confirmar_${appointmentId}`, `btn_modificar_${appointmentId}`, `btn_cancelar_ask_${appointmentId}`];
+  return sendTemplateMessage({
+    to,
+    templateName: "solicitud_confirmacion_cita",
+    languageCode: "es",
+    phoneNumberId,
+    components: [
+      {
+        type: "body",
+        parameters: [
+          { type: "text", text: patientName },
+          { type: "text", text: clinicName },
+          { type: "text", text: date },
+          { type: "text", text: time },
+          { type: "text", text: doctor },
+        ],
+      },
+      ...payloads.map((payload, index) => ({
+        type: "button",
+        sub_type: "quick_reply",
+        index: String(index),
+        parameters: [{ type: "payload", payload }],
+      })),
+    ],
+  });
+}
+
 /**
  * Envía la plantilla oficial de recordatorio 24h
  * Prioriza "recordatorio_24h_confirmar" (con botones de Confirmar Asistencia y Modificar Cita)

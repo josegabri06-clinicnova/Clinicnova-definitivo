@@ -30,6 +30,8 @@ import { triggerSlotRecovery } from "@/lib/slot-recovery";
 import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { DateTime } from "luxon";
 import { getDoctorPalette } from "@/lib/doctor-palette";
+import { sendAppointmentConfirmationRequest } from "@/lib/bot-engine";
+import { reservaHaceDeRecordatorio, notasConRecordatorioEnviado } from "@/lib/recordatorios-cita";
 
 function normalizePhoneNumber(rawPhone: string): string | null {
   if (!rawPhone) return null;
@@ -348,10 +350,6 @@ export async function POST(request: NextRequest) {
 
     if (action === "create") {
       // 1. Guardar en Base de Datos con duración y doctor real
-      const nowMadrid = DateTime.now().setZone("Europe/Madrid");
-      const apptDt = DateTime.fromISO(dtInfo.isoStart, { zone: "Europe/Madrid" });
-      const isUrgentOrImmediate = apptDt.isValid && apptDt.diff(nowMadrid, "hours").hours <= 36;
-
       const { data, error } = await supabase
         .from("citas_generadas_v2")
         .insert({
@@ -644,6 +642,30 @@ export async function POST(request: NextRequest) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
 
+      } else if (finalStatus === "Pendiente" && (action === "create" || action === "status_change")) {
+        // CITA PENDIENTE: pedir al paciente que la confirme con botones
+        // [✅ Confirmar] [📅 Cambiar fecha] [❌ No podré ir]
+        try {
+          whatsappResponse = await sendAppointmentConfirmationRequest(
+            {
+              id: appointmentId ? String(appointmentId) : undefined,
+              id_clinica: resolvedClinicId,
+              patient_phone: normalizedPhone,
+              patient_name: targetName,
+              doctor_name: resolvedDoctorName,
+              reason: targetType,
+              appointment_date: dtInfo.dateOnly,
+              start_time: dtInfo.isoStart,
+              end_time: dtInfo.isoEnd,
+              google_calendar_event_id: savedRecord?.id_googlecalendar || previousRecord?.id_googlecalendar || undefined,
+              status: "CONFIRMED",
+            },
+            "reserva"
+          );
+        } catch (reqErr) {
+          console.warn("[Citas API] Error pidiendo confirmación de cita pendiente:", reqErr);
+        }
+
       } else if (action === "create" || (action === "status_change" && finalStatus === "Confirmada")) {
         // CITA CREADA O CONFIRMADA (ENVÍO INTELIGENTE ZERO-DROP CON BOTÓN NATIVO):
         // 1. Si la ventana de 24h está abierta: envía la tarjeta interactiva oficial con botón [Acceder a mi portal]
@@ -682,74 +704,30 @@ export async function POST(request: NextRequest) {
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
 
-      } else if (finalStatus === "Pendiente") {
-        // CITA PENDIENTE: El paciente recibe la plantilla oficial 48h con botones de confirmación/modificación/cancelación
-        const apptKey = String(appointmentId || Date.now());
-
-        // 1. Guardar la cita en la sesión del paciente para que el bot la asocie si responde
-        try {
-          await updateSession({
-            patientPhone: normalizedPhone,
-            patientName: targetName,
-            selectedAppointmentId: apptKey,
-            selectedCalendarEventId: savedRecord?.id_googlecalendar || previousRecord?.id_googlecalendar,
-          });
-        } catch (sessErr) {
-          console.warn("[Citas API] Error actualizando sesión de paciente para cita pendiente:", sessErr);
-        }
-
-        // 2. PRIORIDAD 1: Plantilla Oficial Meta aprobada (confirmacion_cita_48h)
-        try {
-          whatsappResponse = await sendOfficialConfirmation48hTemplate({
-            to: normalizedPhone,
-            patientName: targetName,
-            clinicName: resolvedClinicName,
-            date: dtInfo.displayDate,
-            time: `${dtInfo.displayTime} h`,
-            doctor: resolvedDoctorName,
-            phoneNumberId: clinic.phone_number_id,
-          });
-        } catch (tplErr) {
-          console.warn("[Citas API] Error enviando plantilla confirmacion_cita_48h:", tplErr);
-        }
-
-        // 3. Fallback a botones interactivos si la plantilla oficial falló
-        if (!whatsappResponse || whatsappResponse.error) {
-          messageText =
-            `✨ *Confirmación de Cita — ${resolvedClinicName}*\n\n` +
-            `Estimado/a *${targetName}*,\n\n` +
-            `Le hemos reservado una cita en nuestra clínica y le agradeceríamos que confirme su asistencia:\n\n` +
-            `• 📅 *Fecha:* ${dtInfo.displayDate}\n` +
-            `• ⏰ *Hora:* ${dtInfo.displayTime} h\n` +
-            `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
-            `• 📝 *Consulta:* ${targetType}\n` +
-            `• 📍 *Centro:* ${resolvedClinicName}\n\n` +
-            `Por favor, seleccione una opción abajo para confirmar su asistencia o liberar su turno:`;
-
-          try {
-            whatsappResponse = await sendInteractiveButtons(
-              normalizedPhone,
-              messageText,
-              [
-                { id: `btn_confirmar_${apptKey}`, title: "✅ Confirmar" },
-                { id: `btn_cancelar_${apptKey}`, title: "❌ No podré ir" },
-              ],
-              `Cita en ${resolvedClinicName}`,
-              `${resolvedClinicName} · Cuidado Dental`,
-              clinic.phone_number_id
-            );
-          } catch (btnErr) {
-            console.warn("[Citas API] Fallback interactivo cita pendiente:", btnErr);
-          }
-        }
-
-        // 4. Fallback a texto simple
-        if (!whatsappResponse || whatsappResponse.error) {
-          whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
-        }
       }
 
       whatsappSent = !!(whatsappResponse && (whatsappResponse.messages || whatsappResponse.id) && !whatsappResponse.error);
+
+      // Citas para hoy o mañana: el recordatorio diario (09:00) ya no llega a tiempo o llegaría
+      // a las pocas horas de reservar. El mensaje que acabamos de enviar hace de recordatorio,
+      // así que se marca como enviado para no mandar otro.
+      const esReservaOPendiente =
+        action === "create" || (action === "status_change" && finalStatus === "Pendiente");
+      if (whatsappSent && esReservaOPendiente && appointmentId && reservaHaceDeRecordatorio(dtInfo.isoStart)) {
+        try {
+          await supabase
+            .from("citas_generadas_v2")
+            .update({
+              recordatorio_enviado: true,
+              fecha_recordatorio: new Date().toISOString(),
+              notas: notasConRecordatorioEnviado(savedRecord?.notas ?? previousRecord?.notas),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id_cita", Number(appointmentId));
+        } catch (markErr) {
+          console.warn("[Citas API] No se pudo marcar el recordatorio como enviado:", markErr);
+        }
+      }
     }
 
     return NextResponse.json({
