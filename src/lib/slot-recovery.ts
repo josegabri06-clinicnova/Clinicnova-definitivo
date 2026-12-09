@@ -240,7 +240,7 @@ export async function triggerSlotRecovery({
       const bodyText =
         `Hola *${candidate.nombre_cliente || "Paciente"}*, te escribimos de *${resolvedClinicName}*.\n\n` +
         `⚡ *¡Se acaba de liberar un hueco prioritario!*\n` +
-        `El *${doctorName}* tiene disponibilidad para:\n` +
+        `*${doctorName}* tiene disponibilidad para:\n` +
         `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
         `Como tienes tu cita programada para el *${origDateStr}* a las *${origTimeStr} h*, ` +
         `¿te gustaría *adelantar tu cita* a esta nueva fecha y no tener que esperar?\n\n` +
@@ -303,7 +303,7 @@ export async function triggerSlotRecovery({
             const directText =
               `Hola *${candidate.nombre_cliente || "Paciente"}*, te escribimos de *${resolvedClinicName}*.\n\n` +
               `⚡ *¡Se acaba de liberar un hueco prioritario!*\n` +
-              `El *${doctorName}* tiene disponibilidad para:\n` +
+              `*${doctorName}* tiene disponibilidad para:\n` +
               `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
               `Como tienes cita para el *${origDateStr}* a las *${origTimeStr} h*, ¿te gustaría adelantarla a este nuevo hueco?\n\n` +
               `👉 Para aceptarlo responde: *SI, ADELANTAR*\n` +
@@ -611,7 +611,7 @@ export async function handleClaimRecoveredSlot({
   await sendTextMessage(
     fromPhone,
     `🎉 *¡Cita adelantada con éxito!*\n\n` +
-    `Tu cita en *${resolvedClinicName}* con el *${doctorName}* ha quedado reprogramada para:\n` +
+    `Tu cita en *${resolvedClinicName}* con *${doctorName}* ha quedado reprogramada para:\n` +
     `📅 *${displayDate}* a las *${displayTime} h*.\n\n` +
     `Tu cita anterior del ${origDateStr} ha quedado liberada.\n` +
     `📍 *Lugar:* ${resolvedClinicName}\n\n` +
