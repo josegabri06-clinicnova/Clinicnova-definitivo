@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import MfaSettings from '@/components/security/MfaSettings';
 import AiAssistantSettings from '@/components/security/AiAssistantSettings';
+import WhatsAppTemplatesSettings from '@/components/security/WhatsAppTemplatesSettings';
 import { supabase } from '../../../lib/supabase';
 import { useMetaWhatsAppSignup } from '../../../hooks/useMetaWhatsAppSignup';
 import { launchWhatsAppSignup, WHATSAPP_DIRECT_ONBOARD_URL } from '../../../utils/whatsappEmbeddedSignup';
@@ -829,6 +830,7 @@ export default function Configuracion() {
                 </>
               )}
               <AiAssistantSettings />
+              <WhatsAppTemplatesSettings />
             </div>
           )}
 
