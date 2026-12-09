@@ -597,7 +597,7 @@ export async function sendAppointmentConfirmationRequest(
     `• 👨‍⚕️ ${doctor}${tratamiento}\n\n` +
     `¿Podrás venir? Pulsa *Confirmar* para asegurar tu cita. Si no te viene bien, puedes cambiarla o avisarnos aquí mismo.`;
 
-  const windowOpen = await isCustomer24hWindowOpen(to);
+  const windowOpen = await isCustomer24hWindowOpen(to, clinic.phone_number_id);
   console.log(`[Bot Engine] Pidiendo confirmación de cita ${apptKey} a ${to} (${motivo}, ventana ${windowOpen ? "abierta" : "cerrada"})`);
 
   // 1. Ventana abierta: botones interactivos (gratis y con el ID de la cita)

@@ -112,7 +112,7 @@ export async function enviarPresupuestoWhatsApp(p: Presupuesto, modo: "envio" | 
   const importe = formatEuros(p.total);
   const url = urlPublica(p.token);
 
-  const ventanaAbierta = await isCustomer24hWindowOpen(telefonoIntl);
+  const ventanaAbierta = await isCustomer24hWindowOpen(telefonoIntl, phoneId);
   if (ventanaAbierta) {
     const cuerpo = modo === "envio"
       ? `¡Hola${nombre ? `, *${nombre}*` : ""}! 👋\n\nTe enviamos tu presupuesto de *${p.titulo}* por un importe de *${importe}*.` +
@@ -194,7 +194,7 @@ export async function enviarAceptacionWhatsApp(p: Presupuesto): Promise<{ ok: bo
     (p.financiacion_texto ? `\n💳 ${p.financiacion_texto}` : "") +
     `\n\nEl siguiente paso es reservar la primera sesión. Elige el día y la hora que mejor te vengan:`;
 
-  if (await isCustomer24hWindowOpen(to)) {
+  if (await isCustomer24hWindowOpen(to, clinic.phone_number_id)) {
     const res = await sendCtaUrlMessage({
       to,
       header: "✅ Presupuesto aceptado",

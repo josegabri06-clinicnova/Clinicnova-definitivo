@@ -253,7 +253,7 @@ export async function triggerSlotRecovery({
 
       // Los botones interactivos solo llegan si el paciente nos ha escrito en las últimas 24 h.
       // Fuera de esa ventana Meta acepta el envío pero no lo entrega, así que vamos directos a la plantilla.
-      const windowOpen = await isCustomer24hWindowOpen(candidatePhone);
+      const windowOpen = await isCustomer24hWindowOpen(candidatePhone, resolvedPhoneId);
       if (windowOpen) {
         try {
           const btnRes = await sendInteractiveButtons(

@@ -1109,6 +1109,25 @@ export async function recordPatientMessage(
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }, { onConflict: "client_id,customer_phone" });
+
+    // Ventana de 24 h por número de la clínica: hora del último mensaje del paciente a ESTE número
+    if (phoneNumberId) {
+      const { data: ses } = await supabase
+        .from("bot_sessions")
+        .select("patient_phone, session_data")
+        .like("patient_phone", `%${cleanPhone.slice(-9)}%`)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (ses?.patient_phone) {
+        const sessionData = (ses.session_data || {}) as Record<string, unknown>;
+        const mapa = { ...((sessionData.ultimo_mensaje_paciente || {}) as Record<string, string>), [String(phoneNumberId)]: new Date().toISOString() };
+        await supabase
+          .from("bot_sessions")
+          .update({ session_data: { ...sessionData, ultimo_mensaje_paciente: mapa } })
+          .eq("patient_phone", ses.patient_phone);
+      }
+    }
   } catch (err) {
     console.error("[MetaWhatsAppService] Error registrando mensaje de paciente:", err);
   }

@@ -255,11 +255,11 @@ export async function getOrCreateSession(
       patientPhone: data.patient_phone,
       patientName: data.patient_name || defaultName,
       state: (data.state as BotState) || "IDLE",
-      selectedDate: data.session_data?.selectedDate,
-      selectedSlotStart: data.session_data?.selectedSlotStart,
-      selectedSlotEnd: data.session_data?.selectedSlotEnd,
-      selectedAppointmentId: data.session_data?.selectedAppointmentId,
-      selectedCalendarEventId: data.session_data?.selectedCalendarEventId,
+      selectedDate: data.session_data?.selectedDate ?? undefined,
+      selectedSlotStart: data.session_data?.selectedSlotStart ?? undefined,
+      selectedSlotEnd: data.session_data?.selectedSlotEnd ?? undefined,
+      selectedAppointmentId: data.session_data?.selectedAppointmentId ?? undefined,
+      selectedCalendarEventId: data.session_data?.selectedCalendarEventId ?? undefined,
       lastUpdated: data.updated_at,
     };
   } catch {
@@ -290,16 +290,24 @@ export async function updateSession(
   if (!supabase) return;
 
   try {
+    // Conservar el resto de datos de la sesión (historial del chat, ventana de 24 h por número...):
+    // antes se sobrescribían enteros cada vez que el bot actualizaba el estado.
+    const { data: previa } = await supabase
+      .from("bot_sessions")
+      .select("session_data")
+      .eq("patient_phone", updated.patientPhone)
+      .maybeSingle();
     await supabase.from("bot_sessions").upsert({
       patient_phone: updated.patientPhone,
       patient_name: updated.patientName,
       state: updated.state,
       session_data: {
-        selectedDate: updated.selectedDate,
-        selectedSlotStart: updated.selectedSlotStart,
-        selectedSlotEnd: updated.selectedSlotEnd,
-        selectedAppointmentId: updated.selectedAppointmentId,
-        selectedCalendarEventId: updated.selectedCalendarEventId,
+        ...((previa?.session_data as Record<string, unknown>) || {}),
+        selectedDate: updated.selectedDate ?? null,
+        selectedSlotStart: updated.selectedSlotStart ?? null,
+        selectedSlotEnd: updated.selectedSlotEnd ?? null,
+        selectedAppointmentId: updated.selectedAppointmentId ?? null,
+        selectedCalendarEventId: updated.selectedCalendarEventId ?? null,
       },
       updated_at: updated.lastUpdated,
     });

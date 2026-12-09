@@ -1495,45 +1495,44 @@ export async function sendAppointmentConfirmationCtaMessage({
  * Comprueba de forma infalible si el paciente tiene la ventana de 24h abierta en WhatsApp
  * (es decir, si el paciente ha enviado un mensaje a la clínica en las últimas 24 horas)
  */
-export async function isCustomer24hWindowOpen(phone: string): Promise<boolean> {
+/**
+ * ¿Puede la clínica escribir al paciente sin plantilla? Meta solo lo permite si el paciente
+ * ha escrito a ESE número de WhatsApp en las últimas 24 h: la ventana es por número de la
+ * clínica, no por paciente. Si se manda un mensaje libre fuera de la ventana, Meta lo acepta
+ * pero no lo entrega, así que ante la duda se responde «cerrada» y se usa la plantilla.
+ *
+ * `phoneNumberId`: número de WhatsApp de la clínica desde el que se va a enviar.
+ */
+export async function isCustomer24hWindowOpen(phone: string, phoneNumberId?: string | null): Promise<boolean> {
   if (!phone) return false;
   const cleanPhone = phone.replace(/\D/g, "");
   if (!cleanPhone) return false;
+  const numeroClinica = String(phoneNumberId || process.env.META_WA_PHONE_NUMBER_ID || "").trim();
+  const dentroDe24h = (iso?: string | null) => Boolean(iso) && Date.now() - new Date(String(iso)).getTime() <= 24 * 3600 * 1000;
 
   try {
     const { supabase } = await import("@/lib/supabase");
     if (!supabase) return false;
 
-    // 1. Comprobar en whatsapp_conversations
-    const { data: conv } = await supabase
-      .from("whatsapp_conversations")
-      .select("last_sender, last_message_at")
-      .eq("customer_phone", cleanPhone)
-      .maybeSingle();
-
-    if (conv?.last_sender === "customer" && conv?.last_message_at) {
-      const lastMsgTime = new Date(conv.last_message_at).getTime();
-      const diffHours = (Date.now() - lastMsgTime) / (1000 * 60 * 60);
-      if (diffHours <= 24) return true;
-    }
-
-    // 2. Comprobar en bot_sessions por si el paciente interactuó recientemente
+    // 1. Último mensaje del paciente a ESTE número (lo apunta el webhook al recibirlo)
     const { data: session } = await supabase
       .from("bot_sessions")
-      .select("session_data, updated_at")
+      .select("session_data")
       .like("patient_phone", `%${cleanPhone.slice(-9)}%`)
       .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    const porNumero = (session?.session_data?.ultimo_mensaje_paciente || {}) as Record<string, string>;
+    if (numeroClinica && dentroDe24h(porNumero[numeroClinica])) return true;
 
-    const lastPatientMsg = (session?.session_data?.chat_history || [])
-      .filter((m: any) => m.sender === "patient")
-      .pop();
-
-    if (lastPatientMsg?.created_at) {
-      const lastMsgTime = new Date(lastPatientMsg.created_at).getTime();
-      const diffHours = (Date.now() - lastMsgTime) / (1000 * 60 * 60);
-      if (diffHours <= 24) return true;
+    // 2. Conversación registrada para ese número con el último mensaje del paciente
+    if (numeroClinica) {
+      const { data: convs } = await supabase
+        .from("whatsapp_conversations")
+        .select("last_sender, last_message_at, phone_number_id")
+        .eq("customer_phone", cleanPhone)
+        .eq("phone_number_id", numeroClinica);
+      if ((convs || []).some((c) => c.last_sender === "customer" && dentroDe24h(c.last_message_at))) return true;
     }
 
     return false;
@@ -1578,7 +1577,7 @@ export async function sendSmartAppointmentConfirmation({
   const targetClinicId = clinicId || resolveTargetClinicId(clinic, phoneNumberId);
   const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
 
-  const windowOpen = await isCustomer24hWindowOpen(cleanPhone);
+  const windowOpen = await isCustomer24hWindowOpen(cleanPhone, phoneNumberId || clinic?.phone_number_id);
   console.log(`[WhatsApp API] Ventana de 24h para ${cleanPhone}: ${windowOpen ? "ABIERTA (Envío interactivo nativo)" : "CERRADA (Envío plantilla oficial Meta)"}`);
 
   let result: any = null;

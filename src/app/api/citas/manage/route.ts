@@ -117,8 +117,9 @@ function parseSafeDateTime(rawDate?: string, rawTime?: string, rawDuration: numb
     durationMin,
     isoStart: dt.toISO() || `${cleanDate}T${cleanTime}:00.000Z`,
     isoEnd: endDt.toISO() || `${cleanDate}T${cleanTime}:${durationMin}.000Z`,
-    gcalStart: `${cleanDate}T${cleanTime}:00+02:00`,
-    gcalEnd: `${endDt.toFormat("yyyy-MM-dd'T'HH:mm:ss")}+02:00`,
+    // Desfase real de Madrid ese día (+01:00 en invierno, +02:00 en verano); antes iba fijo en +02:00
+    gcalStart: dt.toISO({ suppressMilliseconds: true }) || `${cleanDate}T${cleanTime}:00`,
+    gcalEnd: endDt.toISO({ suppressMilliseconds: true }) || `${cleanDate}T${cleanTime}:00`,
     displayDate: formatSpanishDate(cleanDate),
     displayDateLong: formatSpanishDateLong(cleanDate),
     displayTime: cleanTime
