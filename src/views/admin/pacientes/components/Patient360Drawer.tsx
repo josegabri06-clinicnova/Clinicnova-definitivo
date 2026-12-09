@@ -17,6 +17,7 @@ import {
   uploadAndRegisterPatientDocument,
 } from '../../../../lib/clinical-records';
 import OdontogramView from '../../../../components/clinical/OdontogramView';
+import { logAccess } from '@/utils/api-client';
 import BodyMapView from '../../../../components/clinical/BodyMapView';
 
 interface Patient360DrawerProps {
@@ -87,6 +88,8 @@ export default function Patient360Drawer({
 
   useEffect(() => {
     loadAllPatientData();
+    // RGPD: registrar quién abre la ficha clínica del paciente
+    logAccess('ver_ficha_paciente', 'paciente', patient.id_cliente, { nombre: patient.nombre });
   }, [patient.id_cliente]);
 
   const loadAllPatientData = async () => {
@@ -341,6 +344,18 @@ export default function Patient360Drawer({
               >
                 <i className="ri-whatsapp-fill text-base text-emerald-600"></i>
                 <span className="hidden sm:inline">WhatsApp</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  onClose();
+                  navigate(`/admin/presupuestos?nuevo=1&paciente=${patient.id_cliente}&nombre=${encodeURIComponent(patient.nombre)}&telefono=${encodeURIComponent(patient.telefono)}`);
+                }}
+                className="p-2 sm:px-3 sm:py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                title="Crear y enviar un presupuesto por WhatsApp a este paciente"
+              >
+                <i className="ri-file-list-2-line text-base text-sky-600"></i>
+                <span className="hidden sm:inline">Presupuesto</span>
               </button>
 
               <a

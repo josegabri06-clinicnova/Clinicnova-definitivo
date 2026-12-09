@@ -88,6 +88,9 @@ const NuevaClinica = React.lazy(() => import("../views/admin/clinicas/nueva/page
 const Perfil = React.lazy(() => import("../views/admin/perfil/page"));
 const DoctorKiosk = React.lazy(() => import("../views/doctor/kiosk/page"));
 const PerfilesSelector = React.lazy(() => import("../views/admin/perfiles/page"));
+const Presupuestos = React.lazy(() => import("../views/admin/presupuestos/page"));
+const Auditoria = React.lazy(() => import("../views/admin/auditoria/page"));
+const PresupuestoPublico = React.lazy(() => import("../views/presupuesto-publico/page"));
 
 const LazyFallback = () => <SplashLoader />;
 
@@ -169,6 +172,9 @@ const routes: RouteObject[] = [
   { path: "/doctor", element: <Navigate to="/admin/perfiles" replace /> },
   { path: "/doctor/login", element: <Navigate to="/admin/perfiles" replace /> },
 
+  // Presupuesto público del paciente (enlace enviado por WhatsApp)
+  { path: "/presupuesto/:token", element: (<Suspense fallback={<LazyFallback />}><PresupuestoPublico /></Suspense>) },
+
   // Admin routes
   { path: "/admin/login", element: (<Suspense fallback={<LazyFallback />}><AdminLogin /></Suspense>) },
   { path: "/admin/perfiles", element: (<Suspense fallback={<LazyFallback />}><ProtectedRoute><PerfilesSelector /></ProtectedRoute></Suspense>) },
@@ -183,7 +189,9 @@ const routes: RouteObject[] = [
     { path: "citas", element: (<Suspense fallback={<LazyFallback />}><Citas /></Suspense>) },
     { path: "chat", element: (<Suspense fallback={<LazyFallback />}><Chat /></Suspense>) },
     { path: "historial-medico", element: (<Suspense fallback={<LazyFallback />}><HistorialMedico /></Suspense>) },
+    { path: "presupuestos", element: (<Suspense fallback={<LazyFallback />}><Presupuestos /></Suspense>) },
     { path: "facturas", element: (<Suspense fallback={<LazyFallback />}><Facturas /></Suspense>) },
+    { path: "auditoria", element: (<Suspense fallback={<LazyFallback />}><Auditoria /></Suspense>) },
     { path: "procesar-factura", element: (<Suspense fallback={<LazyFallback />}><ProcesarFactura /></Suspense>) },
     { path: "informes-fiscales", element: (<Suspense fallback={<LazyFallback />}><InformesFiscales /></Suspense>) },
     { path: "configuracion", element: (<Suspense fallback={<LazyFallback />}><Configuracion /></Suspense>) },

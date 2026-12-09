@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { logAccess } from '@/utils/api-client';
 import { supabase } from '../../../lib/supabase';
 import {
   PatientClinicalRecord,
@@ -65,6 +66,7 @@ export default function HistorialMedicoPage() {
 
   const handleSelectPatient = async (patient: Patient) => {
     setSelectedPatient(patient);
+    logAccess('ver_historial_clinico', 'paciente', patient.id_cliente, { nombre: patient.nombre });
     setShowPatientList(false);
     setSearchTerm('');
     try {

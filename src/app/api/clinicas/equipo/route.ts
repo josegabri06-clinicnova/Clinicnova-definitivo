@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -9,9 +9,16 @@ const serviceKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   "";
 
-const adminClient = createClient(supabaseUrl, serviceKey, {
-  auth: { persistSession: false },
-});
+// El cliente se crea al primer uso (no al compilar): así el build no falla
+// en entornos de Vercel donde aún no están configuradas las claves de Supabase.
+let adminClientInstance: SupabaseClient | null = null;
+function getAdminClient() {
+  if (!adminClientInstance) {
+    if (!serviceKey) throw new Error("Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno.");
+    adminClientInstance = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  }
+  return adminClientInstance;
+}
 
 import { DOCTOR_PALETTES, getDoctorPalette } from "@/lib/doctor-palette";
 
@@ -21,7 +28,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const clinicId = Number(searchParams.get("clinicId") || searchParams.get("id_clinica") || "1");
 
-    const { data: workers, error } = await adminClient
+    const { data: workers, error } = await getAdminClient()
       .from("trabajadores_v2")
       .select("*")
       .eq("id_clinica", clinicId)
@@ -110,7 +117,7 @@ export async function POST(request: NextRequest) {
       if ((crearSubcuenta || cleanEmail) && cleanEmail) {
         try {
           // Intentamos enviar invitación formal por correo mediante Supabase Auth
-          const { data: inviteRes, error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(cleanEmail, {
+          const { data: inviteRes, error: inviteErr } = await getAdminClient().auth.admin.inviteUserByEmail(cleanEmail, {
             redirectTo: redirectUrl,
             data: {
               full_name: cleanName,
@@ -127,7 +134,7 @@ export async function POST(request: NextRequest) {
             console.warn("[API Clinicas Equipo] Aviso inviteUserByEmail:", inviteErr?.message);
 
             // Si el correo ya existía en Auth, enviamos email de recuperación para configurar su clave
-            const { error: resetErr } = await adminClient.auth.resetPasswordForEmail(cleanEmail, {
+            const { error: resetErr } = await getAdminClient().auth.resetPasswordForEmail(cleanEmail, {
               redirectTo: redirectUrl,
             });
 
@@ -139,13 +146,13 @@ export async function POST(request: NextRequest) {
             }
 
             // Buscar si ya existía el usuario para obtener su ID
-            const { data: existingUsers } = await adminClient.auth.admin.listUsers();
+            const { data: existingUsers } = await getAdminClient().auth.admin.listUsers();
             const found = existingUsers?.users?.find(u => u.email?.toLowerCase() === cleanEmail);
             if (found) {
               createdUserId = found.id;
             } else {
               // Si no existía y falló el envío SMTP nativo, creamos el usuario en Auth
-              const { data: authUser } = await adminClient.auth.admin.createUser({
+              const { data: authUser } = await getAdminClient().auth.admin.createUser({
                 email: cleanEmail,
                 email_confirm: true,
                 user_metadata: {
@@ -162,7 +169,7 @@ export async function POST(request: NextRequest) {
 
           // Generamos enlace seguro de activación como respaldo
           try {
-            const { data: linkData } = await adminClient.auth.admin.generateLink({
+            const { data: linkData } = await getAdminClient().auth.admin.generateLink({
               type: "recovery",
               email: cleanEmail,
               options: { redirectTo: redirectUrl },
@@ -179,7 +186,7 @@ export async function POST(request: NextRequest) {
       }
 
       // 2. Insertar en trabajadores_v2
-      const { data: newWorker, error: insertError } = await adminClient
+      const { data: newWorker, error: insertError } = await getAdminClient()
         .from("trabajadores_v2")
         .insert({
           id_clinica: resolvedClinicId,
@@ -205,7 +212,7 @@ export async function POST(request: NextRequest) {
       // 3. Vincular en usuarios_clinica si se creó o asoció un usuario Auth
       if (createdUserId) {
         try {
-          await adminClient.from("usuarios_clinica").upsert({
+          await getAdminClient().from("usuarios_clinica").upsert({
             user_id: createdUserId,
             id_clinica: resolvedClinicId,
             rol: rol || "doctor",
@@ -242,7 +249,7 @@ export async function POST(request: NextRequest) {
 
       if (pin !== undefined) {
         const cleanPin = String(pin).trim().slice(0, 4);
-        const { data: cur } = await adminClient
+        const { data: cur } = await getAdminClient()
           .from("trabajadores_v2")
           .select("horario_trabajo")
           .eq("id_trabajador", Number(id_trabajador))
@@ -251,7 +258,7 @@ export async function POST(request: NextRequest) {
         updateData.horario_trabajo = { ...currentHorario, pin: cleanPin };
       }
 
-      const { data: updated, error } = await adminClient
+      const { data: updated, error } = await getAdminClient()
         .from("trabajadores_v2")
         .update(updateData)
         .eq("id_trabajador", Number(id_trabajador))
@@ -270,7 +277,7 @@ export async function POST(request: NextRequest) {
       });
 
     } else if (action === "toggle_active" && id_trabajador) {
-      const { data: current } = await adminClient
+      const { data: current } = await getAdminClient()
         .from("trabajadores_v2")
         .select("activo")
         .eq("id_trabajador", Number(id_trabajador))
@@ -278,7 +285,7 @@ export async function POST(request: NextRequest) {
 
       const newStatus = !current?.activo;
 
-      const { data: updated, error } = await adminClient
+      const { data: updated, error } = await getAdminClient()
         .from("trabajadores_v2")
         .update({ activo: newStatus, updated_at: new Date().toISOString() })
         .eq("id_trabajador", Number(id_trabajador))
@@ -297,7 +304,7 @@ export async function POST(request: NextRequest) {
 
     } else if (action === "delete" && id_trabajador) {
       // Marcamos como inactivo por integridad referencial histórica con citas
-      const { data: updated, error } = await adminClient
+      const { data: updated, error } = await getAdminClient()
         .from("trabajadores_v2")
         .update({ activo: false, updated_at: new Date().toISOString() })
         .eq("id_trabajador", Number(id_trabajador))
@@ -327,7 +334,7 @@ export async function POST(request: NextRequest) {
       let inviteLink: string | null = null;
 
       try {
-        const { data: inviteRes, error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(cleanEmail, {
+        const { data: inviteRes, error: inviteErr } = await getAdminClient().auth.admin.inviteUserByEmail(cleanEmail, {
           redirectTo: redirectUrl,
           data: {
             role: rol || "doctor",
@@ -339,7 +346,7 @@ export async function POST(request: NextRequest) {
           emailSent = true;
         } else {
           // Si el usuario ya existe o dio aviso, enviar correo de reseteo para establecer contraseña
-          const { error: resetErr } = await adminClient.auth.resetPasswordForEmail(cleanEmail, {
+          const { error: resetErr } = await getAdminClient().auth.resetPasswordForEmail(cleanEmail, {
             redirectTo: redirectUrl,
           });
           if (!resetErr) {
@@ -351,7 +358,7 @@ export async function POST(request: NextRequest) {
 
         // Generar enlace directo
         try {
-          const { data: linkData } = await adminClient.auth.admin.generateLink({
+          const { data: linkData } = await getAdminClient().auth.admin.generateLink({
             type: "recovery",
             email: cleanEmail,
             options: { redirectTo: redirectUrl },
@@ -405,7 +412,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const { data: worker, error } = await adminClient
+      const { data: worker, error } = await getAdminClient()
         .from("trabajadores_v2")
         .select("*")
         .eq("id_trabajador", Number(id_trabajador))
@@ -453,14 +460,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: "El PIN debe tener exactamente 4 dígitos" }, { status: 400 });
       }
 
-      const { data: current } = await adminClient
+      const { data: current } = await getAdminClient()
         .from("trabajadores_v2")
         .select("horario_trabajo")
         .eq("id_trabajador", Number(id_trabajador))
         .single();
 
       const currentHorario = current?.horario_trabajo || {};
-      const { error: updErr } = await adminClient
+      const { error: updErr } = await getAdminClient()
         .from("trabajadores_v2")
         .update({
           horario_trabajo: { ...currentHorario, pin: cleanPin },

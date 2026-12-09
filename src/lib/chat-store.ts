@@ -466,7 +466,8 @@ export async function getConversationsList(): Promise<ChatConversation[]> {
 export async function toggleChatTakeover(
   phone: string,
   active: boolean,
-  pauseMinutes: number = 60
+  pauseMinutes: number = 60,
+  clientId: number = 1
 ): Promise<{ success: boolean; human_takeover: boolean; takeover_until: string | null }> {
   const cleanPhone = normalizeChatPhone(phone);
   const takeoverUntil = active
@@ -477,7 +478,7 @@ export async function toggleChatTakeover(
     try {
       await supabase.from("whatsapp_conversations").upsert(
         {
-          client_id: 1,
+          client_id: clientId,
           phone_number_id: process.env.META_WA_PHONE_NUMBER_ID || "922866517583306",
           customer_phone: cleanPhone,
           human_takeover: active,

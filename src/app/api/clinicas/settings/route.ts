@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -9,9 +9,16 @@ const serviceKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   "";
 
-const adminClient = createClient(supabaseUrl, serviceKey, {
-  auth: { persistSession: false },
-});
+// El cliente se crea al primer uso (no al compilar): así el build no falla
+// en entornos de Vercel donde aún no están configuradas las claves de Supabase.
+let adminClientInstance: SupabaseClient | null = null;
+function getAdminClient() {
+  if (!adminClientInstance) {
+    if (!serviceKey) throw new Error("Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno.");
+    adminClientInstance = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  }
+  return adminClientInstance;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,7 +26,7 @@ export async function GET(request: NextRequest) {
     const clinicIdParam = searchParams.get("clinicId") || searchParams.get("id_clinica") || "1";
     const clinicId = Number(clinicIdParam);
 
-    const { data: clinica, error } = await adminClient
+    const { data: clinica, error } = await getAdminClient()
       .from("clinicas")
       .select("*")
       .eq("id_clinica", clinicId)
@@ -90,7 +97,7 @@ export async function POST(request: NextRequest) {
     if (body.horas_recordatorio !== undefined) updatePayload.horas_recordatorio = Number(body.horas_recordatorio) || 24;
     if (body.timezone !== undefined) updatePayload.timezone = body.timezone.trim() || "Europe/Madrid";
 
-    const { data: updated, error } = await adminClient
+    const { data: updated, error } = await getAdminClient()
       .from("clinicas")
       .update(updatePayload)
       .eq("id_clinica", clinicId)

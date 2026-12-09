@@ -24,7 +24,7 @@ const faqs = [
   {
     question: '¿Cumple con el RGPD y normativas sanitarias?',
     answer:
-      'Totalmente. Utilizamos infraestructura oficial certificada de Meta Cloud API con cifrado de extremo a extremo y cumplimos con el estándar RGPD europeo para datos de salud y privacidad de pacientes.',
+      'Totalmente. Utilizamos infraestructura oficial certificada de Meta Cloud API con conexiones cifradas, verificación en dos pasos y registro de accesos, y cumplimos con el estándar RGPD europeo para datos de salud y privacidad de pacientes.',
   },
   {
     question: '¿Existe algún tipo de permanencia obligatoria?',

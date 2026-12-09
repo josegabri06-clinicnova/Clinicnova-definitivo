@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useNoIndex } from '../../../hooks/useNoIndex';
 import ClinicNovaLogo from '../../../components/ClinicNovaLogo';
+import MfaChallenge from '../../../components/security/MfaChallenge';
+import { getPendingMfaFactorId } from '@/utils/mfa';
 
 export default function AdminLogin() {
   useNoIndex();
@@ -19,11 +21,17 @@ export default function AdminLogin() {
   const [forgotSuccess, setForgotSuccess] = useState(false);
   const [forgotError, setForgotError] = useState('');
 
+  // Verificación en dos pasos pendiente (factor TOTP a verificar)
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+
   // Si ya existe sesión clínica en el navegador, saltar directo al teclado de PIN
+  // (salvo que falte superar la verificación en dos pasos)
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session) {
-        navigate('/admin/perfiles', { replace: true });
+        const pending = await getPendingMfaFactorId();
+        if (pending) setMfaFactorId(pending);
+        else navigate('/admin/perfiles', { replace: true });
       }
     });
   }, [navigate]);
@@ -59,6 +67,11 @@ export default function AdminLogin() {
           localStorage.removeItem('clinicnova_active_profile');
           localStorage.removeItem('clinicnova_doctor_session');
         } catch {}
+        const pending = await getPendingMfaFactorId();
+        if (pending) {
+          setMfaFactorId(pending);
+          return;
+        }
         navigate('/admin/perfiles');
       }
     } catch (err: any) {
@@ -112,7 +125,16 @@ export default function AdminLogin() {
       {/* Contenedor Central: Tarjeta Ejecutiva de Acceso Clínico */}
       <main className="w-full max-w-[420px] my-auto">
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xl shadow-slate-900/[0.04] p-7 sm:p-9 space-y-6">
-          {forgotMode ? (
+          {mfaFactorId ? (
+            <MfaChallenge
+              factorId={mfaFactorId}
+              onVerified={() => navigate('/admin/perfiles', { replace: true })}
+              onCancel={async () => {
+                await supabase.auth.signOut();
+                setMfaFactorId(null);
+              }}
+            />
+          ) : forgotMode ? (
             /* ── MODO RECUPERAR CONTRASEÑA ── */
             <div className="space-y-5">
               <button
@@ -315,7 +337,7 @@ export default function AdminLogin() {
           {/* Línea divisoria de seguridad */}
           <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-2 text-[11px] text-slate-400 text-center">
             <i className="ri-shield-keyhole-line text-slate-400"></i>
-            <span>Acceso cifrado de extremo a extremo · RGPD Sanitario</span>
+            <span>Conexión cifrada · Verificación en dos pasos · RGPD</span>
           </div>
         </div>
       </main>

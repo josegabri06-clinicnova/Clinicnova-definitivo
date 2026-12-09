@@ -14,6 +14,7 @@ export default function robots(): MetadataRoute.Robots {
           '/_next/',
           '/cal/',
           '/citas/calendario',
+          '/presupuesto/',
         ],
       },
       // Permiso explícito para los rastreadores e índices de Inteligencia Artificial (AEO / GEO)
@@ -33,6 +34,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           '/admin/',
           '/api/',
+          '/presupuesto/',
         ],
       },
     ],

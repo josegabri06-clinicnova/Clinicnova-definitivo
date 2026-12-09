@@ -64,6 +64,12 @@ const menuItems = [
     icon: 'ri-sparkling-line',
   },
   {
+    name: 'Presupuestos',
+    path: '/admin/presupuestos',
+    icon: 'ri-file-list-2-line',
+    badge: 'Nuevo',
+  },
+  {
     name: 'Facturas',
     path: '/admin/facturas',
     icon: 'ri-file-text-line',
@@ -72,6 +78,11 @@ const menuItems = [
     name: 'Informes Fiscales',
     path: '/admin/informes-fiscales',
     icon: 'ri-bar-chart-box-line',
+  },
+  {
+    name: 'Registro de accesos',
+    path: '/admin/auditoria',
+    icon: 'ri-shield-keyhole-line',
   },
   {
     name: 'Configuración',
@@ -143,7 +154,7 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
               {menuItems.map((item) => {
                 // Si estamos en Modo Doctor con PIN, aislar estrictamente a tareas clínicas (solo su agenda y pacientes)
                 if (isDoctorMode) {
-                  const doctorAllowedPaths = ['/admin/citas', '/admin/pacientes', '/admin/historial-medico'];
+                  const doctorAllowedPaths = ['/admin/citas', '/admin/pacientes', '/admin/historial-medico', '/admin/presupuestos'];
                   if (!doctorAllowedPaths.includes(item.path)) {
                     return null;
                   }

@@ -110,7 +110,7 @@ const workflows: WorkflowItem[] = [
     bulletPoints: [
       'Agendas independientes para cada especialista con sus propios horarios.',
       'Control de festivos, bloqueos médicos y descansos entre citas.',
-      'Visibilidad unificada en un panel limpio y encriptado de extremo a extremo.'
+      'Visibilidad unificada en un panel limpio, con conexión cifrada y registro de accesos.'
     ],
     techSpec: 'Integración Bidireccional OAuth2 + Webhooks Realtime Supabase',
     mockUI: {
@@ -238,7 +238,7 @@ export default function ClinicalWorkflows() {
                 </div>
 
                 <div className="mt-5 pt-3.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                  <span>Audit Trail: Log de eventos cifrado</span>
+                  <span>Registro de accesos a datos de pacientes</span>
                   <span className="text-emerald-400">Verificado</span>
                 </div>
               </div>

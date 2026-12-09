@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import MfaSettings from '@/components/security/MfaSettings';
+import AiAssistantSettings from '@/components/security/AiAssistantSettings';
 import { supabase } from '../../../lib/supabase';
 import { useMetaWhatsAppSignup } from '../../../hooks/useMetaWhatsAppSignup';
 import { launchWhatsAppSignup, WHATSAPP_DIRECT_ONBOARD_URL } from '../../../utils/whatsappEmbeddedSignup';
@@ -826,6 +828,7 @@ export default function Configuracion() {
                   </div>
                 </>
               )}
+              <AiAssistantSettings />
             </div>
           )}
 
@@ -1337,6 +1340,8 @@ export default function Configuracion() {
                   </div>
                 </div>
               </div>
+
+              <MfaSettings />
 
               <div className="flex justify-end pt-4 border-t border-gray-200">
                 <button
