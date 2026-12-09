@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient, getRequestIp } from "@/lib/server-auth";
 import { writeAudit } from "@/lib/audit";
 import { getClinicByPhoneOrId } from "@/lib/supabase";
-import { sendPatientPortalInvitation } from "@/lib/whatsapp";
+import { enviarAceptacionWhatsApp, urlReservaTrasAceptar, type Presupuesto } from "@/lib/presupuestos";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +57,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         created_at: p.created_at,
         respondido_at: p.respondido_at,
       },
+      reservar_url: estado === "aceptado" ? urlReservaTrasAceptar(p) : null,
       clinica: {
         nombre: clinic.nombre_clinica,
         direccion: clinic.direccion || null,
@@ -133,22 +134,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     detalle: { numero: p.numero, total: p.total, nombre_firmante: update.aceptacion_nombre ?? null },
   });
 
-  // Tras aceptar, se invita al paciente a reservar su primera sesión (si la ventana de WhatsApp lo permite).
+  // Tras aceptar: WhatsApp de agradecimiento con lo aceptado y el botón para reservar la primera sesión
   if (accion === "aceptar") {
     try {
-      const clinic = await getClinicByPhoneOrId(p.id_clinica);
-      await sendPatientPortalInvitation({
-        to: String(p.paciente_telefono).replace(/\D/g, "").replace(/^(\d{9})$/, "34$1"),
-        clinic,
-        patientName: p.paciente_nombre,
-        phoneNumberId: clinic.phone_number_id,
-        mode: "booking",
-        customCtaTitle: "Reservar 1ª sesión",
-      });
+      await enviarAceptacionWhatsApp(updated as Presupuesto);
     } catch (e) {
-      console.warn("[Presupuesto público] No se pudo enviar la invitación de reserva:", e);
+      console.warn("[Presupuesto público] No se pudo enviar el WhatsApp de aceptación:", e);
     }
   }
 
-  return NextResponse.json({ success: true, estado: update.estado });
+  return NextResponse.json({
+    success: true,
+    estado: update.estado,
+    reservar_url: accion === "aceptar" ? urlReservaTrasAceptar(p) : null,
+  });
 }

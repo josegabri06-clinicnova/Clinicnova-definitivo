@@ -33,6 +33,7 @@ export default function PresupuestoPublicoPage() {
   const vistaPrevia = searchParams.get('vista_previa') === '1';
   const [p, setP] = useState<PresupuestoPublico | null>(null);
   const [clinica, setClinica] = useState<Clinica | null>(null);
+  const [reservarUrl, setReservarUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modo, setModo] = useState<'ver' | 'aceptar' | 'rechazar'>('ver');
   const [nombre, setNombre] = useState('');
@@ -48,6 +49,7 @@ export default function PresupuestoPublicoPage() {
         const json = await res.json();
         if (!json.success) throw new Error(json.error || 'Presupuesto no disponible');
         setP(json.presupuesto);
+        setReservarUrl(json.reservar_url || null);
         setClinica(json.clinica);
       } catch (e) {
         setError(errorMessage(e));
@@ -68,6 +70,7 @@ export default function PresupuestoPublicoPage() {
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
       setP((prev) => (prev ? { ...prev, estado: json.estado, respondido_at: new Date().toISOString() } : prev));
+      setReservarUrl(json.reservar_url || null);
       setModo('ver');
     } catch (e) {
       setFormError(errorMessage(e, 'No se pudo enviar tu respuesta.'));
@@ -123,7 +126,12 @@ export default function PresupuestoPublicoPage() {
         {p.estado === 'aceptado' && (
           <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5">
             <div className="flex items-center gap-2 font-bold text-emerald-800"><i className="ri-checkbox-circle-fill text-xl"></i> Presupuesto aceptado</div>
-            <p className="text-sm text-emerald-800 mt-1">¡Gracias! La clínica ya lo sabe. Te escribiremos por WhatsApp para reservar tu primera sesión.</p>
+            <p className="text-sm text-emerald-800 mt-1">¡Gracias! La clínica ya lo sabe. Ahora solo falta elegir el día de tu primera sesión (también te lo hemos enviado por WhatsApp).</p>
+            {reservarUrl && (
+              <a href={reservarUrl} className="mt-4 flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">
+                <i className="ri-calendar-check-line text-lg"></i> Reservar mi primera sesión
+              </a>
+            )}
           </div>
         )}
         {p.estado === 'rechazado' && (

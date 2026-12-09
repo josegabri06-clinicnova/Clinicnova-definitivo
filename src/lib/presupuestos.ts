@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { getClinicByPhoneOrId } from "./supabase";
-import { isCustomer24hWindowOpen, sendCtaUrlMessage, sendTemplateMessage } from "./whatsapp";
+import { isCustomer24hWindowOpen, sendCtaUrlMessage, sendTemplateMessage, sendOfficialWelcomePortalTemplate, sendTextMessage } from "./whatsapp";
 
 export type EstadoPresupuesto = "borrador" | "enviado" | "visto" | "aceptado" | "rechazado" | "caducado";
 
@@ -160,4 +160,65 @@ export async function enviarPresupuestoWhatsApp(p: Presupuesto, modo: "envio" | 
     canal: "plantilla",
     error: `No se pudo entregar por WhatsApp (${detalle}). Comprueba que la plantilla "presupuesto_pendiente" esté aprobada o copia el enlace y envíalo manualmente.`,
   };
+}
+
+/** Teléfono del paciente en formato internacional sin "+" (9 dígitos españoles → 34XXXXXXXXX). */
+export function telefonoInternacional(telefono: string): string {
+  return String(telefono || "").replace(/\D/g, "").replace(/^(\d{9})$/, "34$1");
+}
+
+/** Enlace al Portal del Paciente para reservar la primera sesión tras aceptar. */
+export function urlReservaTrasAceptar(p: Pick<Presupuesto, "id_clinica" | "paciente_telefono" | "paciente_nombre">): string {
+  const nombre = (p.paciente_nombre || "").trim();
+  const params = new URLSearchParams({ clinic: String(p.id_clinica), phone: telefonoInternacional(p.paciente_telefono) });
+  if (nombre) params.set("name", nombre);
+  return `${SITE_URL}/citas/portal?${params.toString()}`;
+}
+
+/**
+ * WhatsApp que recibe el paciente justo después de aceptar un presupuesto:
+ * le da las gracias, le recuerda qué ha aceptado y le lleva a reservar la primera sesión.
+ * Con la ventana de 24 h cerrada se usa la plantilla aprobada `bienvenida_portal_paciente`.
+ */
+export async function enviarAceptacionWhatsApp(p: Presupuesto): Promise<{ ok: boolean; canal: string }> {
+  const clinic = await getClinicByPhoneOrId(p.id_clinica);
+  const to = telefonoInternacional(p.paciente_telefono);
+  const url = urlReservaTrasAceptar(p);
+  const clinicName = clinic.nombre_clinica || "la clínica";
+  const nombre = (p.paciente_nombre || "").trim().split(/\s+/)[0] || "";
+
+  const body =
+    `¡Gracias${nombre ? `, *${nombre}*` : ""}! Hemos recibido tu aceptación:\n\n` +
+    `📄 *${p.titulo}*${p.numero ? ` (${p.numero})` : ""}\n` +
+    `💶 Total: *${formatEuros(p.total)}*` +
+    (p.financiacion_texto ? `\n💳 ${p.financiacion_texto}` : "") +
+    `\n\nEl siguiente paso es reservar la primera sesión. Elige el día y la hora que mejor te vengan:`;
+
+  if (await isCustomer24hWindowOpen(to)) {
+    const res = await sendCtaUrlMessage({
+      to,
+      header: "✅ Presupuesto aceptado",
+      body,
+      footer: clinicName,
+      buttonText: "Reservar 1ª sesión",
+      url,
+      phoneNumberId: clinic.phone_number_id,
+    });
+    if (res.ok) return { ok: true, canal: "cta_url" };
+  }
+
+  try {
+    const res = await sendOfficialWelcomePortalTemplate({
+      to,
+      phoneNumberId: clinic.phone_number_id,
+      clinicName,
+      clinicId: p.id_clinica,
+    });
+    if (res && !res.error) return { ok: true, canal: "plantilla" };
+  } catch (err) {
+    console.warn("[Presupuestos] Plantilla bienvenida_portal_paciente no disponible:", err);
+  }
+
+  const res = await sendTextMessage(to, `${body}\n\n👉 ${url}`, clinic.phone_number_id);
+  return { ok: Boolean(res && !res.error), canal: "texto" };
 }
