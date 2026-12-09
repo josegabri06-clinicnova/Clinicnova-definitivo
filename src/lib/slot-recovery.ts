@@ -1,5 +1,5 @@
 import { supabase, mapWorkerIdToDoctorName, getWorkerNameById, getClinicByPhoneOrId } from "./supabase";
-import { sendInteractiveButtons, sendTextMessage, sendOfficialSlotRecoveryTemplate } from "./whatsapp";
+import { sendInteractiveButtons, sendTextMessage, sendOfficialSlotRecoveryTemplate, isCustomer24hWindowOpen } from "./whatsapp";
 import { updateCalendarAppointment } from "./google-calendar";
 import { getCalendarIntegrationLinks } from "./calendar-links";
 import { DateTime } from "luxon";
@@ -251,21 +251,26 @@ export async function triggerSlotRecovery({
         { id: `rec_no_${candidate.id_cita}`, title: "Mantener mi cita" },
       ];
 
-      try {
-        const btnRes = await sendInteractiveButtons(
-          candidatePhone,
-          bodyText,
-          buttons,
-          "⚡ Oportunidad de cita",
-          `${resolvedClinicName} · Citas Prioritarias`,
-          resolvedPhoneId
-        );
-        if (btnRes && (btnRes.messages || btnRes.id) && !btnRes.error) {
-          interactiveSent = true;
-          console.log(`[Slot Recovery] 📤 Botones interactivos de adelanto enviados a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
+      // Los botones interactivos solo llegan si el paciente nos ha escrito en las últimas 24 h.
+      // Fuera de esa ventana Meta acepta el envío pero no lo entrega, así que vamos directos a la plantilla.
+      const windowOpen = await isCustomer24hWindowOpen(candidatePhone);
+      if (windowOpen) {
+  try {
+          const btnRes = await sendInteractiveButtons(
+            candidatePhone,
+            bodyText,
+            buttons,
+            "⚡ Oportunidad de cita",
+            `${resolvedClinicName} · Citas Prioritarias`,
+            resolvedPhoneId
+          );
+          if (btnRes && (btnRes.messages || btnRes.id) && !btnRes.error) {
+            interactiveSent = true;
+            console.log(`[Slot Recovery] 📤 Botones interactivos de adelanto enviados a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
+          }
+        } catch (btnErr) {
+          console.warn("[Slot Recovery] Error enviando botones interactivos:", btnErr);
         }
-      } catch (btnErr) {
-        console.warn("[Slot Recovery] Error enviando botones interactivos:", btnErr);
       }
 
       // 2. Si falló interactivo (por ejemplo, ventana de 24h cerrada en Meta o error de entrega), recurrir a Plantilla Oficial o Texto Directo
