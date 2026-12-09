@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { getClinicByPhoneOrId } from "./supabase";
+import { BASE_ENLACES_PACIENTE } from "./enlaces-paciente";
 import { isCustomer24hWindowOpen, sendCtaUrlMessage, sendTemplateMessage, sendOfficialWelcomePortalTemplate, sendTextMessage } from "./whatsapp";
 
 export type EstadoPresupuesto = "borrador" | "enviado" | "visto" | "aceptado" | "rechazado" | "caducado";
@@ -46,7 +47,7 @@ export interface Presupuesto {
 /** Días tras el envío en los que se manda cada recordatorio automático (3, 7 y 15). */
 export const RECORDATORIO_DIAS = [3, 7, 15];
 
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com").replace(/\/$/, "");
+export const SITE_URL = BASE_ENLACES_PACIENTE;
 
 export function generarToken(): string {
   return randomBytes(18).toString("base64url");

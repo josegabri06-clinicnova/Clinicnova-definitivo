@@ -53,6 +53,7 @@ import {
 import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
 import { toggleChatTakeover } from "./chat-store";
 import { fechaCitaLegible } from "./recordatorios-cita";
+import { BASE_ENLACES_PACIENTE } from "./enlaces-paciente";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
@@ -396,7 +397,7 @@ export async function processIncomingMessage({
       (appt?.doctor_name && appt.doctor_name !== "Especialista" ? `\n👨‍⚕️ ${appt.doctor_name}` : "") +
       `\n\nDesde tu portal puedes ver tus citas, cambiar la fecha o anularla.`;
     const telefonoPortal = from.replace(/\D/g, "");
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com").replace(/\/$/, "");
+    const siteUrl = BASE_ENLACES_PACIENTE;
     const parametrosPortal = new URLSearchParams({ clinic: String(clinic.id_clinica), phone: telefonoPortal, tab: "citas" });
     if (nombreConfirmado && nombreConfirmado !== "Paciente") parametrosPortal.set("name", nombreConfirmado);
     const urlPortal = `${siteUrl}/citas/portal?${parametrosPortal.toString()}`;
@@ -675,7 +676,7 @@ export async function sendAppointmentConfirmationRequest(
 
   // 4. Último recurso: texto con el enlace al portal, donde también puede confirmar
   const cleanPhone = (to || "").replace(/\D/g, "");
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com").replace(/\/$/, "");
+  const siteUrl = BASE_ENLACES_PACIENTE;
   return sendTextMessage(
     to,
     `${bodyText}\n\nResponde *SÍ* para confirmar o entra en tu portal: ${siteUrl}/citas/portal?clinic=${clinic.id_clinica}&phone=${cleanPhone}&tab=citas`,
