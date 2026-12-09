@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -643,7 +644,7 @@ export async function launchWhatsAppSignup(
           : 'https://clinic-nova.com/api/whatsapp/onboard';
 
       console.log('[Meta Signup] Notificando backend ClinicNova:', { code: capturedCode ? 'presente' : 'no', wabaId, clinicId });
-      const resp = await fetch(onboardEndpoint, {
+      const resp = await apiFetch(onboardEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

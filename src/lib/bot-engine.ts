@@ -53,7 +53,7 @@ import {
 import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
 import { toggleChatTakeover } from "./chat-store";
 import { fechaCitaLegible } from "./recordatorios-cita";
-import { BASE_ENLACES_PACIENTE } from "./enlaces-paciente";
+import { urlPortal } from "./enlaces-firmados";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
@@ -396,11 +396,7 @@ export async function processIncomingMessage({
       `📅 *${fechaLabel || "Día programado"}*` +
       (appt?.doctor_name && appt.doctor_name !== "Especialista" ? `\n👨‍⚕️ ${appt.doctor_name}` : "") +
       `\n\nDesde tu portal puedes ver tus citas, cambiar la fecha o anularla.`;
-    const telefonoPortal = from.replace(/\D/g, "");
-    const siteUrl = BASE_ENLACES_PACIENTE;
-    const parametrosPortal = new URLSearchParams({ clinic: String(clinic.id_clinica), phone: telefonoPortal, tab: "citas" });
-    if (nombreConfirmado && nombreConfirmado !== "Paciente") parametrosPortal.set("name", nombreConfirmado);
-    const urlPortal = `${siteUrl}/citas/portal?${parametrosPortal.toString()}`;
+    const urlPortalCitas = urlPortal(clinic.id_clinica, from, { tab: "citas", nombre: nombreConfirmado });
 
     const conBoton = await sendCtaUrlMessage({
       to: from,
@@ -408,12 +404,12 @@ export async function processIncomingMessage({
       body: textoConfirmado,
       footer: clinic.nombre_clinica,
       buttonText: "Ver mis citas",
-      url: urlPortal,
+      url: urlPortalCitas,
       phoneNumberId: targetPhoneId,
     });
     if (conBoton.ok) return conBoton.data;
 
-    return sendTextMessage(from, `✅ *¡Cita confirmada!*\n\n${textoConfirmado}\n\n👉 ${urlPortal}`, targetPhoneId);
+    return sendTextMessage(from, `✅ *¡Cita confirmada!*\n\n${textoConfirmado}\n\n👉 ${urlPortalCitas}`, targetPhoneId);
   }
 
   // 4. FLUJO DE CANCELACIÓN DIRECTA ("No asistiré", "Cancelar cita")
@@ -675,11 +671,9 @@ export async function sendAppointmentConfirmationRequest(
   }
 
   // 4. Último recurso: texto con el enlace al portal, donde también puede confirmar
-  const cleanPhone = (to || "").replace(/\D/g, "");
-  const siteUrl = BASE_ENLACES_PACIENTE;
   return sendTextMessage(
     to,
-    `${bodyText}\n\nResponde *SÍ* para confirmar o entra en tu portal: ${siteUrl}/citas/portal?clinic=${clinic.id_clinica}&phone=${cleanPhone}&tab=citas`,
+    `${bodyText}\n\nResponde *SÍ* para confirmar o entra en tu portal: ${urlPortal(clinic.id_clinica, to, { tab: "citas" })}`,
     clinic.phone_number_id
   );
 }

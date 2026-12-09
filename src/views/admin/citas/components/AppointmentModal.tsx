@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { estadosCita } from '../../../../mocks/citas';
@@ -260,7 +261,7 @@ export default function AppointmentModal({
     setSendingReminder(true);
     setReminderFeedback(null);
     try {
-      const res = await fetch('/api/citas/notify', {
+      const res = await apiFetch('/api/citas/notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -385,7 +386,9 @@ export default function AppointmentModal({
     `Tratamiento: ${formData.tipo}\nPaciente: ${formData.pacienteNombre}\nTeléfono: ${formData.telefono}`
   )}&location=${encodeURIComponent('ClinicNova')}`;
 
-  const icsDownloadLink = appointment?.id ? `/api/citas/ics?id=${appointment.id}` : '#';
+  const icsDownloadLink = formData.fecha && formData.hora
+    ? `/api/citas/ics?title=${encodeURIComponent(`Cita: ${formData.pacienteNombre} · ${formData.tipo}`)}&start=${encodeURIComponent(`${formData.fecha}T${formData.hora}:00`)}`
+    : '#';
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4 animate-fade-in">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireClinicUser, exigirDireccion, clinicaPermitida, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { supabase } from "@/lib/supabase";
 
 const corsHeaders = {
@@ -16,9 +17,11 @@ export async function OPTIONS() {
  */
 export async function POST(request: NextRequest) {
   try {
+    const user = await requireClinicUser(request);
+    exigirDireccion(user, "Solo la dirección de la clínica puede conectar WhatsApp.");
     const body = await request.json();
     const code = body.code;
-    const clinicId = body.clinicId || body.clinic_id || body.id_clinica;
+    const clinicId = clinicaPermitida(user, body.clinicId || body.clinic_id || body.id_clinica);
     let resolvedPhoneNumberId = body.phoneNumberId || body.phone_number_id || body.phoneNumber || body.phone_id;
     let resolvedWabaId = body.wabaId || body.waba_id;
     const displayPhoneNumber = body.displayPhoneNumber || body.display_phone_number || body.telefono || body.phone;
@@ -261,6 +264,7 @@ export async function POST(request: NextRequest) {
       { headers: corsHeaders }
     );
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Embedded Signup] Error procesando onboarding:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Error interno del servidor" },

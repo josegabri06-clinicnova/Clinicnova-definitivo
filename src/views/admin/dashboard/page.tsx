@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useState, useEffect, lazy, Suspense } from 'react';
 import MetricCard from './components/MetricCard';
 import UpcomingAppointments from './components/UpcomingAppointments';
@@ -125,7 +126,7 @@ export default function DashboardPage() {
         }
       }
 
-      const res = await fetch(`/api/dashboard/stats?clinicId=${clinicId}`);
+      const res = await apiFetch(`/api/dashboard/stats?clinicId=${clinicId}`);
       const data = await res.json();
 
       if (data.success && data.metrics) {

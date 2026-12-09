@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireClinicUser, exigirDireccion, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl =
@@ -22,9 +23,8 @@ function getAdminClient() {
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const clinicIdParam = searchParams.get("clinicId") || searchParams.get("id_clinica") || "1";
-    const clinicId = Number(clinicIdParam);
+    const user = await requireClinicUser(request);
+    const clinicId = user.clinicId;
 
     const { data: clinica, error } = await getAdminClient()
       .from("clinicas")
@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (err: any) {
+    if (err instanceof AuthError) return authErrorResponse(err);
     console.error("[API Clinicas Settings GET] Unexpected error:", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
@@ -73,8 +74,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const user = await requireClinicUser(request);
+    exigirDireccion(user, "Solo la dirección de la clínica puede cambiar sus datos.");
     const body = await request.json();
-    const clinicId = Number(body.id_clinica || body.clinicId || 1);
+    const clinicId = user.clinicId;
 
     if (!clinicId) {
       return NextResponse.json({ success: false, error: "ID de clínica no válido" }, { status: 400 });
@@ -115,6 +118,7 @@ export async function POST(request: NextRequest) {
       message: "Datos de la clínica guardados correctamente",
     });
   } catch (err: any) {
+    if (err instanceof AuthError) return authErrorResponse(err);
     console.error("[API Clinicas Settings POST] Unexpected error:", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireClinicUser, exigirDireccion, clinicaPermitida, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { provisionWhatsAppClient, syncTemplateStatuses } from "@/lib/whatsapp-service";
 
 const corsHeaders = {
@@ -17,12 +18,14 @@ export async function OPTIONS() {
  */
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const clientId = Number(searchParams.get("clientId") || "1");
 
   try {
+    const user = await requireClinicUser(request);
+    const clientId = clinicaPermitida(user, searchParams.get("clientId"));
     const statuses = await syncTemplateStatuses(clientId);
     return NextResponse.json({ success: true, clientId, statuses }, { headers: corsHeaders });
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     return NextResponse.json(
       { success: false, error: error.message },
       { status: 500, headers: corsHeaders }
@@ -36,8 +39,10 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
+    const user = await requireClinicUser(request);
+    exigirDireccion(user, "Solo la dirección de la clínica puede activar WhatsApp.");
     const body = await request.json();
-    const clientId = Number(body.clientId || body.client_id || body.id_clinica || "1");
+    const clientId = clinicaPermitida(user, body.clientId || body.client_id || body.id_clinica);
 
     const result = await provisionWhatsAppClient(clientId);
 
@@ -49,6 +54,7 @@ export async function POST(request: NextRequest) {
       { headers: corsHeaders, status: result.success ? 200 : 400 }
     );
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     return NextResponse.json(
       { success: false, error: error.message },
       { status: 500, headers: corsHeaders }

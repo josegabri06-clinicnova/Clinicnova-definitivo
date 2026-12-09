@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { supabase } from "@/lib/supabase";
 import { DateTime } from "luxon";
 
@@ -6,9 +7,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const clinicIdParam = searchParams.get("clinicId") || searchParams.get("id_clinica") || "1";
-    const clinicId = Number(clinicIdParam);
+    const user = await requireClinicUser(request);
+    const clinicId = user.clinicId;
 
     const nowMadrid = DateTime.now().setZone("Europe/Madrid");
     const todayStr = nowMadrid.toFormat("yyyy-MM-dd");
@@ -150,6 +150,7 @@ export async function GET(request: NextRequest) {
       chartData,
     });
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Dashboard API] Error fatal:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

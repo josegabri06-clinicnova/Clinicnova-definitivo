@@ -142,7 +142,7 @@ export default function Configuracion() {
         const clinicId = activeClinicId;
 
         // Consultar el endpoint de configuración de la clínica
-        const res = await fetch(`/api/clinicas/settings?clinicId=${clinicId}`);
+        const res = await apiFetch(`/api/clinicas/settings?clinicId=${clinicId}`);
         const data = await res.json();
 
         if (data.success && data.clinica) {
@@ -262,7 +262,7 @@ export default function Configuracion() {
     setShowSuccessMessage(false);
 
     try {
-      const res = await fetch('/api/clinicas/settings', {
+      const res = await apiFetch('/api/clinicas/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

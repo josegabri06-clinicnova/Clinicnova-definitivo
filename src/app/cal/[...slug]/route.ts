@@ -6,6 +6,7 @@ import {
   CalendarEventPayload,
 } from "@/lib/calendar-links";
 import { DateTime } from "luxon";
+import { citaFirmaValida } from "@/lib/enlaces-firmados";
 
 /**
  * Endpoint de redirección inteligente y acortador de URLs de calendario:
@@ -68,7 +69,7 @@ export async function GET(
     // Si es desktop o se pidió landing explícita
     if (type === "landing" || (!isGoogle && !isApple)) {
       const destination = appointmentId
-        ? `/citas/calendario?id=${appointmentId}`
+        ? `/citas/calendario?id=${appointmentId}${searchParams.get("k") ? `&k=${encodeURIComponent(searchParams.get("k") as string)}` : ""}`
         : `/citas/calendario`;
       return NextResponse.redirect(new URL(destination, req.url), 302);
     }
@@ -82,7 +83,9 @@ export async function GET(
     let doctorName = searchParams.get("doctor") || "Dr. Jose";
     let patientName = searchParams.get("patient") || "Paciente";
 
-    if (appointmentId && supabase) {
+    // Solo se leen los datos de la cita si el enlace lleva su firma (k)
+    const firmaK = searchParams.get("k");
+    if (appointmentId && supabase && citaFirmaValida(appointmentId, firmaK)) {
       const isNumeric = /^\d+$/.test(appointmentId);
       const query = supabase.from("citas_generadas_v2").select("*");
       const { data: appt } = isNumeric
@@ -145,7 +148,7 @@ export async function GET(
     }
 
     // Fallback de seguridad
-    return NextResponse.redirect(new URL(`/citas/calendario?id=${appointmentId}`, req.url), 302);
+    return NextResponse.redirect(new URL(`/citas/calendario?id=${appointmentId}${searchParams.get("k") ? `&k=${encodeURIComponent(searchParams.get("k") as string)}` : ""}`, req.url), 302);
   } catch (error) {
     console.error("[Cal Shortener API] Error procesando enlace de calendario:", error);
     return NextResponse.redirect(new URL("/citas/calendario", req.url), 302);

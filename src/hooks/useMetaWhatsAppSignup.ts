@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useEffect } from 'react';
 
 /**
@@ -93,7 +94,7 @@ export function useMetaWhatsAppSignup({
         // Notificar al backend de ClinicNova.
         if (wabaId || phoneId) {
           try {
-            const response = await fetch(getOnboardEndpoint(), {
+            const response = await apiFetch(getOnboardEndpoint(), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -127,7 +128,7 @@ export function useMetaWhatsAppSignup({
 
       console.log('🔐 [useMetaWhatsAppSignup] meta-auth-success recibido, resolviendo WABA y Phone ID en backend...');
       try {
-        const response = await fetch(getOnboardEndpoint(), {
+        const response = await apiFetch(getOnboardEndpoint(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

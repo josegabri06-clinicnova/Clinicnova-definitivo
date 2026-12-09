@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { getClinicByPhoneOrId } from "./supabase";
 import { BASE_ENLACES_PACIENTE } from "./enlaces-paciente";
+import { urlPortal } from "./enlaces-firmados";
 import { isCustomer24hWindowOpen, sendCtaUrlMessage, sendTemplateMessage, sendOfficialWelcomePortalTemplate, sendTextMessage } from "./whatsapp";
 
 export type EstadoPresupuesto = "borrador" | "enviado" | "visto" | "aceptado" | "rechazado" | "caducado";
@@ -170,10 +171,7 @@ export function telefonoInternacional(telefono: string): string {
 
 /** Enlace al Portal del Paciente para reservar la primera sesión tras aceptar. */
 export function urlReservaTrasAceptar(p: Pick<Presupuesto, "id_clinica" | "paciente_telefono" | "paciente_nombre">): string {
-  const nombre = (p.paciente_nombre || "").trim();
-  const params = new URLSearchParams({ clinic: String(p.id_clinica), phone: telefonoInternacional(p.paciente_telefono) });
-  if (nombre) params.set("name", nombre);
-  return `${SITE_URL}/citas/portal?${params.toString()}`;
+  return urlPortal(p.id_clinica, telefonoInternacional(p.paciente_telefono), { nombre: p.paciente_nombre });
 }
 
 /**

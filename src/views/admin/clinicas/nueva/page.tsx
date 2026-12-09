@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -290,7 +291,7 @@ export default function NuevaClinicaPage() {
         }
         success = true;
         if (newClinic?.id_clinica && (payload.clinica.waba_id || payload.clinica.phone_number_id)) {
-          fetch('/api/whatsapp/provision', {
+          apiFetch('/api/whatsapp/provision', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ clientId: newClinic.id_clinica }),

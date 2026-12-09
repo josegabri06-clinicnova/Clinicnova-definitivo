@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabase, getWorkerNameById, mapWorkerIdToDoctorName } from "@/lib/supabase";
 import { generateIcsContent } from "@/lib/calendar-links";
 import { DateTime } from "luxon";
+import { citaFirmaValida } from "@/lib/enlaces-firmados";
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest) {
     let endIso = "";
     let appointmentId = id || "";
 
-    if (id && supabase) {
+    // Solo se leen los datos de la cita si el enlace lleva su firma (k)
+    if (id && supabase && citaFirmaValida(id, searchParams.get("k"))) {
       const isNumeric = /^\d+$/.test(id);
       const query = supabase.from("citas_generadas_v2").select("*");
       const { data: appt } = isNumeric

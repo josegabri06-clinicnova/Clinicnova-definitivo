@@ -1,6 +1,8 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useSyncExternalStore } from "react";
+
+const sinSuscripcion = () => () => {};
 import { useSearchParams } from "next/navigation";
 
 interface AppointmentData {
@@ -18,71 +20,33 @@ interface AppointmentData {
 function CalendarContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
+  const firmaK = searchParams.get("k");
   const paramDoctor = searchParams.get("doctor");
   const paramDate = searchParams.get("date");
   const paramTime = searchParams.get("time");
   const paramClinic = searchParams.get("clinic");
 
-  const [loading, setLoading] = useState(true);
-  const [isApple, setIsApple] = useState(false);
-  const [data, setData] = useState<AppointmentData>({
+  // La página no lee datos de la agenda: usa los del enlace y los ficheros de calendario firmados (k),
+  // que solo devuelven la cita si la firma es válida.
+  const firmaQs = firmaK ? `k=${encodeURIComponent(firmaK)}` : "";
+  // iOS/macOS: se prioriza Apple Calendar (false en el servidor para evitar desajustes al hidratar)
+  const isApple = useSyncExternalStore(
+    sinSuscripcion,
+    () => /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent || ""),
+    () => false,
+  );
+  const loading = false;
+  const data: AppointmentData = {
+    id: id || undefined,
     patientName: "Paciente",
-    doctorName: paramDoctor || "Dr. Jose Gabriel",
-    clinicName: paramClinic || "ClinicNova",
+    doctorName: paramDoctor || "Tu especialista",
+    clinicName: paramClinic || "Tu clínica",
     dateStr: paramDate || "Próxima consulta",
-    timeStr: paramTime || "11:30 h",
-    service: "Revisión / Consulta Dental",
-    googleUrl: "",
-    icsUrl: `/api/citas/ics${id ? `?id=${id}` : ""}`,
-  });
-
-  useEffect(() => {
-    // Detectar si el usuario está en iOS/macOS para priorizar Apple Calendar
-    const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
-    const isIosOrMac = /iPad|iPhone|iPod|Macintosh/i.test(userAgent);
-    setIsApple(isIosOrMac);
-
-    async function loadAppointment() {
-      try {
-        if (id) {
-          const res = await fetch(`/api/citas/manage?id=${id}`);
-          if (res.ok) {
-            const json = await res.json();
-            const appt = json.appointment || json.data;
-            if (appt) {
-              const dtParts = (appt.fecha || "").split("T");
-              const dStr = dtParts[0] || paramDate || "Fecha confirmada";
-              const tStr = dtParts[1] ? dtParts[1].slice(0, 5) : paramTime || "11:30";
-
-              const gUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
-                `Cita Dental en ${appt.clinica || "ClinicNova"} - ${appt.doctor || "Dr. Jose Gabriel"}`
-              )}&dates=${dStr.replace(/-/g, "")}T${tStr.replace(/:/g, "")}00Z/${dStr.replace(/-/g, "")}T${tStr.replace(/:/g, "")}00Z&details=${encodeURIComponent(
-                `Cita dental confirmada para ${appt.nombre_cliente || "Paciente"}.`
-              )}&location=${encodeURIComponent(appt.clinica || "ClinicNova")}`;
-
-              setData({
-                id: String(appt.id_cita || id),
-                patientName: appt.nombre_cliente || "Paciente",
-                doctorName: appt.doctor || paramDoctor || "Dr. Jose Gabriel",
-                clinicName: appt.clinica || paramClinic || "ClinicNova",
-                dateStr: dStr,
-                timeStr: `${tStr} h`,
-                service: appt.motivo || "Consulta / Revisión",
-                googleUrl: gUrl,
-                icsUrl: `/api/citas/ics?id=${id}`,
-              });
-            }
-          }
-        }
-      } catch (e) {
-        console.error("Error cargando cita:", e);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadAppointment();
-  }, [id, paramDate, paramTime, paramDoctor, paramClinic]);
+    timeStr: paramTime ? `${paramTime} h` : "",
+    service: "Consulta",
+    googleUrl: id ? `/cal/g/${id}${firmaQs ? `?${firmaQs}` : ""}` : "",
+    icsUrl: id ? `/api/citas/ics?id=${id}${firmaQs ? `&${firmaQs}` : ""}` : "/api/citas/ics",
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col justify-between p-4 sm:p-8 font-sans selection:bg-emerald-500 selection:text-white">

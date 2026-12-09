@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-auth";
 import {
   sendTextMessage,
   sendSmartAppointmentConfirmation,
@@ -10,7 +11,7 @@ import {
 import { createCalendarAppointment, deleteCalendarAppointment } from "@/lib/google-calendar";
 import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { sendAppointmentConfirmation48h } from "@/lib/bot-engine";
-import { getAppointmentById, mark48hReminderSent, getClinicByPhoneOrId } from "@/lib/supabase";
+import { getAppointmentById, mark48hReminderSent, getClinicByPhoneOrId, supabase } from "@/lib/supabase";
 import { DateTime } from "luxon";
 
 function normalizePhoneNumber(rawPhone: string): string | null {
@@ -52,7 +53,17 @@ function formatSpanishDate(isoDateOrString: string): string {
 
 export async function POST(request: NextRequest) {
   try {
+    // Solo el personal de la clínica con sesión iniciada puede mandar avisos a pacientes
+    const user = await requireClinicUser(request);
     const body = await request.json();
+    body.clinicId = user.clinicId;
+    const idCitaAviso = body.id || body.id_cita;
+    if (idCitaAviso && supabase) {
+      const { data: citaAviso } = await supabase.from("citas_generadas_v2").select("id_clinica").eq("id_cita", Number(idCitaAviso)).maybeSingle();
+      if (!citaAviso || Number(citaAviso.id_clinica) !== Number(user.clinicId)) {
+        return NextResponse.json({ success: false, error: "Cita no encontrada en esta clínica." }, { status: 404 });
+      }
+    }
     const {
       action, // 'create' | 'update' | 'cancel' | 'status_change'
       patientName,
@@ -253,6 +264,7 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
       metaResponse: whatsappResponse
     });
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Citas Notify API] ❌ Error en el endpoint:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Error interno al notificar cita" },

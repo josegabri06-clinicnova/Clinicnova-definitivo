@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../../../lib/supabase';
 
@@ -88,7 +89,7 @@ export default function CreateClinicModal({ isOpen, onClose, onSuccess }: Create
 
       // Disparar aprovisionamiento automático de plantillas en segundo plano
       if (newClinic?.id_clinica && (formData.waba_id || formData.phone_number_id)) {
-        fetch('/api/whatsapp/provision', {
+        apiFetch('/api/whatsapp/provision', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ clientId: newClinic.id_clinica }),

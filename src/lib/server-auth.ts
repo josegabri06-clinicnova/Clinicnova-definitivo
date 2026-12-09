@@ -117,3 +117,22 @@ export function authErrorResponse(err: unknown) {
   const message = err instanceof Error ? err.message : "Error interno";
   return Response.json({ success: false, error: message }, { status: 500 });
 }
+
+/**
+ * Clínica sobre la que puede actuar el usuario. El superadmin puede indicar cualquier clínica
+ * (p. ej. al dar de alta una nueva); el resto solo la suya.
+ */
+export function clinicaPermitida(user: ClinicUser, pedida?: unknown): number {
+  const n = Number(pedida);
+  if (!pedida || !Number.isInteger(n) || n <= 0) return user.clinicId;
+  if (user.isSuperAdmin || n === Number(user.clinicId)) return n;
+  throw new AuthError("No tienes acceso a esa clínica.", 403);
+}
+
+/** Solo la dirección de la clínica (o el superadmin) puede cambiar su configuración. */
+export function exigirDireccion(user: ClinicUser, mensaje = "Solo la dirección de la clínica puede hacer este cambio."): void {
+  const rol = (user.role || "").toLowerCase();
+  if (!user.isSuperAdmin && (rol.includes("doctor") || rol.includes("dentista") || rol.includes("especialista"))) {
+    throw new AuthError(mensaje, 403);
+  }
+}

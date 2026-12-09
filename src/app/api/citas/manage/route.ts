@@ -31,6 +31,8 @@ import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { DateTime } from "luxon";
 import { getDoctorPalette } from "@/lib/doctor-palette";
 import { sendAppointmentConfirmationRequest } from "@/lib/bot-engine";
+import { urlPortal, accesoPortalDesdePeticion, mismoTelefono } from "@/lib/enlaces-firmados";
+import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { reservaHaceDeRecordatorio, notasConRecordatorioEnviado } from "@/lib/recordatorios-cita";
 
 function normalizePhoneNumber(rawPhone: string): string | null {
@@ -129,10 +131,11 @@ function parseSafeDateTime(rawDate?: string, rawTime?: string, rawDuration: numb
 // GET: Cargar citas y doctores para el panel de administración
 export async function GET(request: NextRequest) {
   try {
+    // La agenda completa solo la ve el personal de la clínica con sesión iniciada
+    const user = await requireClinicUser(request);
     const { searchParams } = new URL(request.url);
     const workerIdParam = searchParams.get("workerId") || searchParams.get("id_trabajador");
-    const clinicIdParam = searchParams.get("clinicId") || searchParams.get("id_clinica") || "1";
-    const clinicId = Number(clinicIdParam);
+    const clinicId = Number(user.clinicId);
     const targetWorkerId = workerIdParam && workerIdParam !== "all" ? Number(workerIdParam) : null;
 
     // 1. Obtener doctores de la clínica
@@ -245,15 +248,99 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, citas, doctores });
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Citas API] Excepción en GET:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
 
 // POST: Crear, modificar o cambiar estado de citas con notificación WhatsApp y Google Calendar
+/** Campos que puede mandar el paciente al reservar (desde el portal o la web pública). */
+function camposReserva(raw: Record<string, any>) {
+  return {
+    pacienteNombre: typeof raw.pacienteNombre === "string" ? raw.pacienteNombre.slice(0, 120) : undefined,
+    fecha: raw.fecha,
+    hora: raw.hora,
+    tipo: typeof raw.tipo === "string" ? raw.tipo.slice(0, 120) : undefined,
+    duracion: raw.duracion,
+    doctor: raw.doctor,
+    id_trabajador: raw.id_trabajador,
+    clinicName: raw.clinicName,
+  };
+}
+
+function minutosEntre(inicio?: string | null, fin?: string | null): number | undefined {
+  if (!inicio || !fin) return undefined;
+  const m = Math.round((new Date(fin).getTime() - new Date(inicio).getTime()) / 60000);
+  return m > 0 && m <= 480 ? m : undefined;
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const rawBody = (await request.json().catch(() => ({}))) as Record<string, any>;
+    const accionPedida = String(rawBody.action || "create");
+
+    // ------------------------------------------------------------------------
+    // Quién hace la petición:
+    //  · Panel de la clínica (sesión iniciada): cualquier acción, solo en su clínica.
+    //  · Portal del paciente (enlace secreto x-portal-token): reservar, cambiar fecha o
+    //    anular SUS citas en esa clínica.
+    //  · Web pública sin enlace: solo reservar, y la cita queda «Pendiente» hasta que el
+    //    paciente la confirme por WhatsApp (así nadie puede reservar a nombre de otro).
+    // ------------------------------------------------------------------------
+    let body: Record<string, any>;
+    const portal = accesoPortalDesdePeticion(request);
+
+    if (request.headers.get("authorization")) {
+      const user = await requireClinicUser(request);
+      body = { ...rawBody, clinicId: user.clinicId };
+      if (rawBody.id_cita) {
+        const { data: cita } = await supabase.from("citas_generadas_v2").select("id_clinica").eq("id_cita", Number(rawBody.id_cita)).maybeSingle();
+        if (!cita || Number(cita.id_clinica) !== Number(user.clinicId)) {
+          return NextResponse.json({ success: false, error: "Cita no encontrada en esta clínica." }, { status: 404 });
+        }
+      }
+    } else if (portal) {
+      if (accionPedida === "create") {
+        body = { ...camposReserva(rawBody), action: "create", clinicId: portal.clinicId, telefono: portal.telefono, estado: "Confirmada", notas: "" };
+      } else if (accionPedida === "update" || accionPedida === "cancel") {
+        const idCita = Number(rawBody.id_cita);
+        const { data: cita } = await supabase.from("citas_generadas_v2").select("*").eq("id_cita", idCita).maybeSingle();
+        if (!cita || Number(cita.id_clinica) !== portal.clinicId || !mismoTelefono(cita.telefono, portal.telefono)) {
+          return NextResponse.json({ success: false, error: "No hemos encontrado esta cita." }, { status: 404 });
+        }
+        const inicio = cita.fecha ? DateTime.fromISO(cita.fecha) : null;
+        if (accionPedida === "cancel" && inicio?.isValid && inicio < DateTime.now().plus({ hours: 4 })) {
+          return NextResponse.json({ success: false, error: "No se puede anular con menos de 4 horas de antelación. Llama a la clínica." }, { status: 409 });
+        }
+        body = accionPedida === "cancel"
+          ? { action: "cancel", id_cita: idCita, clinicId: portal.clinicId }
+          : {
+              action: "update",
+              id_cita: idCita,
+              clinicId: portal.clinicId,
+              fecha: rawBody.fecha,
+              hora: rawBody.hora,
+              // Se conservan los datos de la cita: el paciente solo cambia el día y la hora
+              tipo: cita.motivo || undefined,
+              notas: cita.notas || "",
+              estado: cita.estado || undefined,
+              id_trabajador: cita.id_trabajador || undefined,
+              duracion: minutosEntre(cita.fecha, cita.fecha_fin),
+            };
+      } else {
+        return NextResponse.json({ success: false, error: "Acción no permitida desde el portal." }, { status: 403 });
+      }
+    } else {
+      if (accionPedida !== "create") {
+        return NextResponse.json({ success: false, error: "Inicia sesión para gestionar citas." }, { status: 401 });
+      }
+      const telefonoPublico = String(rawBody.telefono || "").replace(/\D/g, "");
+      if (telefonoPublico.length < 9) {
+        return NextResponse.json({ success: false, error: "Escribe un teléfono válido." }, { status: 400 });
+      }
+      body = { ...camposReserva(rawBody), action: "create", clinicId: Number(rawBody.clinicId) || 1, telefono: rawBody.telefono, estado: "Pendiente", notas: "" };
+    }
     const {
       action = "create", // 'create' | 'update' | 'status_change' | 'cancel'
       id_cita,
@@ -587,7 +674,7 @@ export async function POST(request: NextRequest) {
             `• 👤 *Paciente:* ${targetName}\n` +
             `• 📅 *Fecha:* ${dtInfo.displayDateLong || dtInfo.displayDate}\n` +
             `• ⏰ *Hora:* ${dtInfo.displayTime} h\n\n` +
-            `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, abre nuestro portal oficial: https://clinic-nova.com/citas/portal?clinic=${resolvedClinicId}&phone=${cleanPhone}`;
+            `Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con nuestros doctores, abre nuestro portal oficial: ${urlPortal(resolvedClinicId, cleanPhone)}`;
 
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
@@ -638,7 +725,7 @@ export async function POST(request: NextRequest) {
             `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
             `• 📝 *Motivo:* ${targetType}\n\n` +
             `📍 *Ubicación:* ${resolvedClinicName}\n\n` +
-            `Accede a tu portal oficial para gestionar tus consultas: https://clinic-nova.com/citas/portal?clinic=${resolvedClinicId}&phone=${cleanPhone}&tab=citas`;
+            `Accede a tu portal oficial para gestionar tus consultas: ${urlPortal(resolvedClinicId, cleanPhone, { tab: "citas" })}`;
 
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
@@ -700,7 +787,7 @@ export async function POST(request: NextRequest) {
             `• 👨‍⚕️ *Doctor:* ${resolvedDoctorName}\n` +
             `• 📝 *Motivo:* ${targetType}\n\n` +
             `📍 *Ubicación:* ${resolvedClinicName}\n\n` +
-            `Accede a tu portal oficial para gestionar tus consultas: https://clinic-nova.com/citas/portal?clinic=${resolvedClinicId}&phone=${cleanPhone}&tab=citas`;
+            `Accede a tu portal oficial para gestionar tus consultas: ${urlPortal(resolvedClinicId, cleanPhone, { tab: "citas" })}`;
 
           whatsappResponse = await sendTextMessage(normalizedPhone, messageText, clinic.phone_number_id);
         }
@@ -731,6 +818,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Al paciente (portal o web) solo se le devuelve lo imprescindible
+    if (!request.headers.get("authorization")) {
+      return NextResponse.json({
+        success: true,
+        id_cita: savedRecord?.id_cita ?? null,
+        estado: savedRecord?.estado ?? finalStatus,
+        whatsappSent,
+      });
+    }
+
     return NextResponse.json({
       success: true,
       cita: savedRecord,
@@ -740,6 +837,7 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Citas API] ❌ Error procesando cita:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Error al procesar la cita" },

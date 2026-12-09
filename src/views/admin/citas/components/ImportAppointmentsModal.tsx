@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useState, useRef } from 'react';
 
 interface ImportAppointmentsModalProps {
@@ -348,7 +349,7 @@ export default function ImportAppointmentsModal({
     for (let i = 0; i < validRows.length; i++) {
       const item = validRows[i];
       try {
-        const res = await fetch('/api/citas/manage', {
+        const res = await apiFetch('/api/citas/manage', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

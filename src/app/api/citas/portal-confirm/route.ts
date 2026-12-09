@@ -1,21 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DateTime } from "luxon";
 import { supabase, normalizeAppointmentStatus } from "@/lib/supabase";
+import { accesoPortalDesdePeticion } from "@/lib/enlaces-firmados";
 
 /**
  * POST /api/citas/portal-confirm
  * El paciente confirma su asistencia desde el Portal del Paciente.
- * Body: { id: number, clinic: number, phone: string }
+ * Body: { id: number }  ·  Cabecera x-portal-token: enlace secreto del paciente
  *
  * Solo confirma si la cita es de esa clínica, el teléfono coincide con el de la cita,
  * está «Pendiente» o «Confirmada» y todavía no ha pasado.
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json().catch(() => ({}))) as { id?: unknown; clinic?: unknown; phone?: unknown };
+    const body = (await request.json().catch(() => ({}))) as { id?: unknown };
     const id = Number(body.id);
-    const clinicId = Number(body.clinic);
-    const phoneDigits = String(body.phone || "").replace(/\D/g, "");
+    // Solo con el enlace secreto del paciente (clínica + teléfono firmados)
+    const acceso = accesoPortalDesdePeticion(request);
+    if (!acceso) {
+      return NextResponse.json({ success: false, error: "Abre el portal desde el enlace que te enviamos por WhatsApp." }, { status: 401 });
+    }
+    const clinicId = acceso.clinicId;
+    const phoneDigits = acceso.telefono;
 
     if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(clinicId) || clinicId <= 0 || phoneDigits.length < 9) {
       return NextResponse.json({ success: false, error: "Datos de la cita incompletos." }, { status: 400 });

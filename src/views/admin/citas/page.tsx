@@ -1,3 +1,4 @@
+import { apiFetch } from '@/utils/api-client';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
@@ -202,7 +203,7 @@ export default function CitasPage() {
       }
       const clinicId = currentUser.id_clinica;
       if (!clinicId) return;
-      const res = await fetch(`/api/citas/manage?clinicId=${clinicId}`);
+      const res = await apiFetch(`/api/citas/manage?clinicId=${clinicId}`);
       const data = await res.json();
       if (clinicId !== activeClinicRef.current) return;
 
@@ -343,7 +344,7 @@ export default function CitasPage() {
   const handleSaveAppointment = async (appointmentData: any) => {
     try {
       const action = selectedAppointment ? 'update' : 'create';
-      const res = await fetch('/api/citas/manage', {
+      const res = await apiFetch('/api/citas/manage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -403,7 +404,7 @@ export default function CitasPage() {
       );
 
       // 2. Llamada directa con ruta relativa sin problemas de CORS ni hostnames
-      const res = await fetch('/api/citas/manage', {
+      const res = await apiFetch('/api/citas/manage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

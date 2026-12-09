@@ -2,13 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabase, getClinicByPhoneOrId, getCalendarForWorker, normalizeAppointmentStatus } from "@/lib/supabase";
 import { FLOW_REPLICA_TREATMENTS } from "@/lib/bot-engine";
 import { DateTime } from "luxon";
+import { accesoPortalDesdePeticion } from "@/lib/enlaces-firmados";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const clinicIdParam = searchParams.get("clinic") || searchParams.get("clinicId") || "1";
-    const phoneParam = searchParams.get("phone") || searchParams.get("patientPhone") || "";
-    const clinicId = Number(clinicIdParam);
+    // Con enlace secreto (t) se ven las citas de ese paciente. Sin él, solo los datos públicos
+    // de la clínica (doctores, tratamientos, horario) para poder reservar.
+    const acceso = accesoPortalDesdePeticion(request);
+    const clinicId = acceso ? acceso.clinicId : Number(searchParams.get("clinic") || searchParams.get("clinicId") || "1");
+    const phoneParam = acceso ? acceso.telefono : "";
 
     // 1. Obtener datos de la clínica
     const clinic = await getClinicByPhoneOrId(clinicId);
@@ -105,6 +108,8 @@ export async function GET(request: NextRequest) {
       doctors,
       treatments: FLOW_REPLICA_TREATMENTS,
       activeAppointments,
+      // Teléfono del paciente del enlace secreto (null si se entra sin enlace)
+      paciente: acceso ? { telefono: acceso.telefono } : null,
     });
   } catch (error: any) {
     console.error("[Portal Data API] Error:", error);

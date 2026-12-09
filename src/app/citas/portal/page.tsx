@@ -161,6 +161,8 @@ function PatientPortalContent() {
   const searchParams = useSearchParams();
   const clinicParam = searchParams.get("clinic") || searchParams.get("c") || searchParams.get("clinicId") || "1";
   const phoneParam = searchParams.get("phone") || searchParams.get("p") || "";
+  // Enlace secreto del paciente (firma clínica + teléfono). Sin él no se ven ni gestionan citas.
+  const tokenParam = searchParams.get("t") || "";
   const nameParam = searchParams.get("name") || searchParams.get("n") || "";
   const defaultTabParam = searchParams.get("tab") || (searchParams.get("manage") ? "citas" : "reservar");
 
@@ -183,6 +185,10 @@ function PatientPortalContent() {
   // Booking Form State (Single Unified Screen)
   const [patientName, setPatientName] = useState(nameParam);
   const [patientPhone, setPatientPhone] = useState(phoneParam);
+  const [portalToken, setPortalToken] = useState(tokenParam);
+  const [enlaceCaducado, setEnlaceCaducado] = useState(false);
+  const cabecerasPortal = (extra: Record<string, string> = {}): Record<string, string> =>
+    portalToken ? { ...extra, "x-portal-token": portalToken } : extra;
   const [selectedTreatment, setSelectedTreatment] = useState<string>("revision");
   const [customTreatmentText, setCustomTreatmentText] = useState<string>("");
   // Si llega desde un mensaje de su cita (tab=citas), va directo a «Mis citas» sin la bienvenida
@@ -211,11 +217,11 @@ function PatientPortalContent() {
   };
 
   // 1. Cargar datos iniciales del portal
-  const loadPortalData = async () => {
+  const loadPortalData = async (tokenActual: string = portalToken) => {
     try {
       setLoadingInitial(true);
-      const url = `/api/citas/portal-data?clinic=${clinicParam}&phone=${encodeURIComponent(phoneParam)}`;
-      const res = await fetch(url);
+      const url = `/api/citas/portal-data?clinic=${clinicParam}`;
+      const res = await fetch(url, { headers: tokenActual ? { "x-portal-token": tokenActual } : {} });
       const data = await res.json();
 
       if (data.success) {
@@ -239,6 +245,9 @@ function PatientPortalContent() {
             setSelectedTreatment(data.treatments[0].id);
           }
         }
+        if (data.paciente?.telefono) {
+          setPatientPhone(String(data.paciente.telefono));
+        }
         if (Array.isArray(data.activeAppointments)) {
           setActiveAppointments(data.activeAppointments);
           if (data.activeAppointments.length > 0 && defaultTabParam === "citas") {
@@ -253,9 +262,46 @@ function PatientPortalContent() {
     }
   };
 
+  // Arranque: con enlace secreto se carga directamente. Con un enlace antiguo (?clinic=&phone=)
+  // se cambia por uno secreto mientras dure el periodo de gracia.
   useEffect(() => {
-    loadPortalData();
-  }, [clinicParam, phoneParam]);
+    let cancelado = false;
+    const arrancar = async () => {
+      let token = tokenParam;
+      if (!token && phoneParam) {
+        try {
+          const res = await fetch("/api/citas/portal-token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ clinic: clinicParam, phone: phoneParam }),
+          });
+          const data = await res.json();
+          if (data.success && data.token) {
+            token = data.token;
+            const nuevos = new URLSearchParams(window.location.search);
+            nuevos.delete("clinic");
+            nuevos.delete("phone");
+            nuevos.delete("c");
+            nuevos.delete("p");
+            nuevos.set("t", token);
+            window.history.replaceState(null, "", `${window.location.pathname}?${nuevos.toString()}`);
+          } else if (data.caducado) {
+            setEnlaceCaducado(true);
+          }
+        } catch {
+          // sin conexión: se carga en modo reserva
+        }
+      }
+      if (cancelado) return;
+      setPortalToken(token);
+      loadPortalData(token);
+    };
+    arrancar();
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicParam, phoneParam, tokenParam]);
 
   // Generar los próximos días laborables (incluyendo HOY si la jornada aún no ha finalizado)
   const workingDays = useMemo(() => {
@@ -391,7 +437,7 @@ function PatientPortalContent() {
 
       const res = await fetch("/api/citas/manage", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: cabecerasPortal({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload),
       });
 
@@ -407,13 +453,13 @@ function PatientPortalContent() {
         time: selectedSlot,
         doctor: docObj ? docObj.name : "Especialista asignado",
         treatment: resolvedTreatmentTitle,
-        status: "Confirmada",
+        status: data.estado || data.cita?.estado || (portalToken ? "Confirmada" : "Pendiente"),
         patientName: patientName.trim(),
       };
 
       setBookingSuccess(confirmedAppt);
-      setActiveAppointments((prev) => [confirmedAppt, ...prev]);
-      showToast("Cita registrada y confirmada correctamente.");
+      if (portalToken) setActiveAppointments((prev) => [confirmedAppt, ...prev]);
+      showToast(confirmedAppt.status === "Pendiente" ? "Cita reservada. Confírmala en el WhatsApp que te acabamos de enviar." : "Cita registrada y confirmada correctamente.");
     } catch (err: any) {
       setBookingError(err.message || "Error al procesar la reserva.");
     } finally {
@@ -428,8 +474,8 @@ function PatientPortalContent() {
       setConfirmingId(appt.id);
       const res = await fetch("/api/citas/portal-confirm", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: appt.id, clinic: clinic.id, phone: phoneParam || patientPhone.trim() }),
+        headers: cabecerasPortal({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ id: appt.id }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -465,7 +511,7 @@ function PatientPortalContent() {
       setActionLoading(true);
       const res = await fetch("/api/citas/manage", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: cabecerasPortal({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           action: "cancel",
           id_cita: appt.id,
@@ -529,7 +575,7 @@ function PatientPortalContent() {
       setActionLoading(true);
       const res = await fetch("/api/citas/manage", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: cabecerasPortal({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           action: "update",
           id_cita: modifyModalAppt.id,
@@ -748,6 +794,11 @@ function PatientPortalContent() {
 
       {/* Contenido Principal */}
       <main className="max-w-2xl mx-auto px-4 py-6 pb-20">
+        {enlaceCaducado && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+            <strong>Este enlace ya no es válido.</strong> Por seguridad, ahora cada paciente tiene un enlace personal. Escríbenos por WhatsApp y te enviamos el tuyo; mientras tanto puedes reservar una cita nueva.
+          </div>
+        )}
         {/* PESTAÑA 1: RESERVAR CITA (PROCESO UNIFICADO EN 1 SOLA PANTALLA) */}
         {activeTab === "reservar" && (
           <div>
@@ -757,9 +808,15 @@ function PatientPortalContent() {
                 <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 text-xl font-bold flex items-center justify-center mx-auto mb-3 border border-emerald-200">
                   ✓
                 </div>
-                <h2 className="text-base font-bold text-slate-900 mb-1">Cita confirmada correctamente</h2>
+                <h2 className="text-base font-bold text-slate-900 mb-1">
+                  {bookingSuccess.status === "Pendiente" ? "Cita reservada: falta confirmarla" : "Cita confirmada correctamente"}
+                </h2>
                 <p className="text-xs text-slate-600 mb-5">
-                  El turno ha quedado registrado en la agenda de <strong className="text-slate-900 font-semibold">{clinic.name}</strong>.
+                  {bookingSuccess.status === "Pendiente" ? (
+                    <>Te hemos enviado un WhatsApp: pulsa <strong className="text-slate-900">Confirmar</strong> para asegurar tu cita en <strong className="text-slate-900 font-semibold">{clinic.name}</strong>.</>
+                  ) : (
+                    <>El turno ha quedado registrado en la agenda de <strong className="text-slate-900 font-semibold">{clinic.name}</strong>.</>
+                  )}
                 </p>
 
                 <div className="bg-slate-50 rounded-xl p-4 text-left border border-slate-200/90 space-y-2 text-xs mb-5">
@@ -1107,9 +1164,11 @@ function PatientPortalContent() {
                 <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 text-lg flex items-center justify-center mx-auto">
                   📅
                 </div>
-                <h3 className="text-xs font-bold text-slate-900">No tienes citas activas</h3>
+                <h3 className="text-xs font-bold text-slate-900">{portalToken ? "No tienes citas activas" : "Abre tus citas desde WhatsApp"}</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  No hemos localizado ninguna consulta activa asociada a tu número en {clinic.name}.
+                  {portalToken
+                    ? `No hemos localizado ninguna consulta activa asociada a tu número en ${clinic.name}.`
+                    : "Por tu privacidad, tus citas solo se muestran desde el enlace personal que te enviamos por WhatsApp. Escríbenos y te lo mandamos."}
                 </p>
                 <div className="pt-1">
                   <button

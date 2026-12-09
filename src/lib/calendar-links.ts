@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { firmarCita } from "./enlaces-firmados";
 
 export interface CalendarEventPayload {
   id?: string | number;
@@ -113,28 +114,31 @@ export function generateGoogleCalendarUrl(event: CalendarEventPayload): string {
 export function getCalendarIntegrationLinks(event: CalendarEventPayload) {
   const appointmentId = event.id ? String(event.id) : "";
   const googleUrl = generateGoogleCalendarUrl(event);
+  // Firma del ID: sin ella, los enlaces de calendario no muestran los datos de la cita
+  const k = appointmentId ? `?k=${firmarCita(appointmentId)}` : "";
+  const kAmp = appointmentId ? `&k=${firmarCita(appointmentId)}` : "";
 
   // Enlaces cortos ultra-limpios en el dominio oficial de la clínica (1 sola línea cada uno)
   const shortGoogleUrl = appointmentId
-    ? `${BASE_URL}/cal/g/${appointmentId}`
+    ? `${BASE_URL}/cal/g/${appointmentId}${k}`
     : googleUrl;
 
   const shortAppleUrl = appointmentId
-    ? `${BASE_URL}/cal/i/${appointmentId}`
+    ? `${BASE_URL}/cal/i/${appointmentId}${k}`
     : `${BASE_URL}/api/citas/ics?title=${encodeURIComponent(event.title)}&start=${encodeURIComponent(event.startIso)}`;
 
   const smartUrl = appointmentId
-    ? `${BASE_URL}/cal/${appointmentId}`
+    ? `${BASE_URL}/cal/${appointmentId}${k}`
     : `${BASE_URL}/citas/calendario`;
 
   // Enlace directo al endpoint .ics (optimizado para Apple Calendar / iOS)
   const icsUrl = appointmentId
-    ? `${BASE_URL}/api/citas/ics?id=${appointmentId}`
+    ? `${BASE_URL}/api/citas/ics?id=${appointmentId}${kAmp}`
     : `${BASE_URL}/api/citas/ics?title=${encodeURIComponent(event.title)}&start=${encodeURIComponent(event.startIso)}`;
 
   // Enlace a la página web inteligente responsive (Apple + Android)
   const landingUrl = appointmentId
-    ? `${BASE_URL}/citas/calendario?id=${appointmentId}`
+    ? `${BASE_URL}/citas/calendario?id=${appointmentId}${kAmp}`
     : `${BASE_URL}/citas/calendario`;
 
   const whatsAppSnippet =
