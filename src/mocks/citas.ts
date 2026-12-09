@@ -1,3 +1,5 @@
+import { ESTADOS_CITA } from '@/lib/estados-cita';
+
 export const citasMock = [
   {
     id: '1',
@@ -190,10 +192,5 @@ export const tiposCita = [
   'Seguimiento'
 ];
 
-export const estadosCita = [
-  { value: 'Confirmada', label: 'Confirmada', color: 'bg-emerald-50 text-emerald-700 border border-emerald-200 ring-1 ring-emerald-600/10', dotColor: 'bg-emerald-500' },
-  { value: 'Pendiente', label: 'Pendiente', color: 'bg-amber-50 text-amber-700 border border-amber-200 ring-1 ring-amber-600/10', dotColor: 'bg-amber-500' },
-  { value: 'Completada', label: 'Completada', color: 'bg-blue-50 text-blue-700 border border-blue-200 ring-1 ring-blue-600/10', dotColor: 'bg-blue-500' },
-  { value: 'Cancelada', label: 'Cancelada', color: 'bg-rose-50 text-rose-700 border border-rose-200 ring-1 ring-rose-600/10', dotColor: 'bg-rose-500' },
-  { value: 'No Show', label: 'No Show', color: 'bg-slate-100 text-slate-700 border border-slate-200 ring-1 ring-slate-600/10', dotColor: 'bg-slate-500' }
-];
+// Definición única de estados (con su explicación) en src/lib/estados-cita.ts
+export const estadosCita = ESTADOS_CITA;

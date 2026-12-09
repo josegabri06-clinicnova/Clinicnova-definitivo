@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { estadosCita } from '../../../../mocks/citas';
+import { getEstadoCita, iniciales } from '@/lib/estados-cita';
 import { useDoctorSession } from '../../../../context/DoctorSessionContext';
 import Patient360Drawer from '../../pacientes/components/Patient360Drawer';
 
@@ -353,7 +354,6 @@ export default function AppointmentModal({
   const isConfirmed = formData.estado === 'Confirmada';
   const isCancelled = formData.estado === 'Cancelada';
   const isCompleted = formData.estado === 'Completada';
-  const isPending = formData.estado === 'Pendiente';
   const isNoShow = formData.estado === 'No Show';
 
   // Parsear notas actuales para la vista Ficha
@@ -398,17 +398,12 @@ export default function AppointmentModal({
           <div className="flex items-center gap-3 min-w-0">
             {appointment ? (
               <div className="relative flex-shrink-0">
-                <img
-                  src={
-                    appointment.pacienteFoto ||
-                    `https://ui-avatars.com/api/?name=${encodeURIComponent(formData.pacienteNombre || 'P')}&background=0EA5E9&color=fff`
-                  }
-                  alt={formData.pacienteNombre}
-                  className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm"
-                />
+                <span className="w-12 h-12 rounded-full bg-sky-100 text-sky-700 font-bold flex items-center justify-center border-2 border-white shadow-sm" aria-hidden="true">
+                  {iniciales(formData.pacienteNombre)}
+                </span>
                 <span
                   className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                    isConfirmed ? 'bg-emerald-500' : isCancelled ? 'bg-rose-500' : 'bg-amber-500'
+                    getEstadoCita(formData.estado).dotColor
                   }`}
                 ></span>
               </div>
@@ -437,7 +432,7 @@ export default function AppointmentModal({
 
           <div className="flex items-center gap-2 flex-shrink-0">
             {appointment && (
-              <div className="flex bg-gray-200/80 p-1 rounded-xl text-xs font-medium">
+              <div className="hidden sm:flex bg-gray-200/80 p-1 rounded-xl text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setActiveTab('details')}
@@ -472,6 +467,36 @@ export default function AppointmentModal({
             </button>
           </div>
         </div>
+
+        {/* Pestañas en móvil: debajo de la cabecera para que el nombre del paciente se lea entero */}
+        {appointment && (
+          <div className="sm:hidden px-4 pt-3 flex-shrink-0">
+              <div className="flex bg-gray-200/80 p-1 rounded-xl text-sm font-medium">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('details')}
+                  className={`flex-1 justify-center px-3 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                    activeTab === 'details'
+                      ? 'bg-white text-gray-900 shadow-sm font-semibold'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <i className="ri-file-user-line text-sm text-sky-600"></i> Ficha Médica
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('edit')}
+                  className={`flex-1 justify-center px-3 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                    activeTab === 'edit'
+                      ? 'bg-white text-gray-900 shadow-sm font-semibold'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <i className="ri-edit-line text-sm"></i> Editar
+                </button>
+              </div>
+          </div>
+        )}
 
         {/* CONTENIDO PRINCIPAL */}
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
@@ -514,14 +539,14 @@ export default function AppointmentModal({
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider text-rose-950">
-                            🚨 Riesgo No-Show Detectado
+                            Asistencia sin confirmar
                           </span>
                           <span className="text-[10px] bg-rose-600 text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">
                             Próximas 48h
                           </span>
                         </div>
                         <p className="text-xs text-rose-900 mt-1 font-medium leading-relaxed">
-                          Esta cita es en menos de 48 horas y el paciente <strong>aún no ha pulsado confirmar en WhatsApp</strong>. Para blindar la agenda y no perder el hueco, ejecuta una acción directa:
+                          La cita es en menos de 48 horas y el paciente <strong>aún no ha pulsado «Confirmar» en el recordatorio de WhatsApp</strong>, así que hay más riesgo de que no venga. Puedes reenviarle el recordatorio o, si te lo ha confirmado por teléfono, marcarlo a mano:
                         </p>
                       </div>
                     </div>
@@ -579,10 +604,10 @@ export default function AppointmentModal({
                     </div>
                     <div>
                       <span className="text-xs font-bold text-emerald-950 uppercase tracking-wide block">
-                        ✅ Asistencia Verificada
+                        ✅ Asistencia confirmada
                       </span>
                       <span className="text-xs text-emerald-800 font-medium">
-                        El paciente ha confirmado su asistencia. La cita está protegida contra no-shows.
+                        El paciente ha dicho que vendrá (pulsó «Confirmar» o se marcó a mano).
                       </span>
                     </div>
                   </div>
@@ -600,18 +625,15 @@ export default function AppointmentModal({
                       className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-sm ${currentStatusObj.color}`}
                     >
                       <span className={`w-2 h-2 rounded-full ${currentStatusObj.dotColor}`}></span>
-                      {formData.estado}
+                      {getEstadoCita(formData.estado).label}
                     </span>
                     <span className="text-xs text-gray-500 font-medium">
-                      {isConfirmed && 'Asistencia confirmada'}
-                      {isPending && 'Pendiente de confirmación'}
-                      {isCancelled && 'Cita cancelada'}
-                      {isCompleted && 'Consulta finalizada'}
+                      {getEstadoCita(formData.estado).resumen}
                     </span>
                   </div>
 
                   <span className="text-[11px] text-gray-400 font-medium hidden sm:inline">
-                    Cambio rápido en 1 clic:
+                    Cambiar estado:
                   </span>
                 </div>
 
@@ -621,6 +643,7 @@ export default function AppointmentModal({
                     type="button"
                     disabled={isChangingStatus !== null}
                     onClick={() => handleQuickStatusChange('Confirmada')}
+                    title={getEstadoCita('Confirmada').descripcion}
                     className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       isConfirmed
                         ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/20'
@@ -639,6 +662,7 @@ export default function AppointmentModal({
                     type="button"
                     disabled={isChangingStatus !== null}
                     onClick={() => handleQuickStatusChange('Completada')}
+                    title={getEstadoCita('Completada').descripcion}
                     className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       isCompleted
                         ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20'
@@ -657,6 +681,7 @@ export default function AppointmentModal({
                     type="button"
                     disabled={isChangingStatus !== null}
                     onClick={() => handleQuickStatusChange('Cancelada')}
+                    title={getEstadoCita('Cancelada').descripcion}
                     className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       isCancelled
                         ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-500/20'
@@ -675,6 +700,7 @@ export default function AppointmentModal({
                     type="button"
                     disabled={isChangingStatus !== null}
                     onClick={() => handleQuickStatusChange('No Show')}
+                    title={getEstadoCita('No Show').descripcion}
                     className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       isNoShow
                         ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-500/20'
@@ -686,7 +712,7 @@ export default function AppointmentModal({
                     ) : (
                       <i className="ri-user-unfollow-line"></i>
                     )}
-                    <span>No Show</span>
+                    <span>No vino</span>
                   </button>
                 </div>
               </div>
