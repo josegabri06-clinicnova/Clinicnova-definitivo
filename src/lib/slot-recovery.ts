@@ -41,7 +41,7 @@ setInterval(() => {
 }, 60 * 60 * 1000);
 
 function formatSpanishDate(isoDateOrString: string): string {
-  try {
+        try {
     const clean = isoDateOrString.includes("T") ? isoDateOrString.split("T")[0] : isoDateOrString;
     const dt = DateTime.fromISO(clean, { zone: "Europe/Madrid" });
     if (dt.isValid) {
@@ -81,7 +81,7 @@ export async function triggerSlotRecovery({
   targetPhoneId?: string;
   cancelledPatientPhone?: string;
 }): Promise<{ triggered: boolean; candidatesCount: number }> {
-  try {
+        try {
     // 0. Resolver clínica de forma aislada y estricta para garantizar que el emisor de WhatsApp
     // corresponde al 100% al número de teléfono oficial de esta clínica
     const clinic = await getClinicByPhoneOrId(clinicId);
@@ -255,7 +255,7 @@ export async function triggerSlotRecovery({
       // Fuera de esa ventana Meta acepta el envío pero no lo entrega, así que vamos directos a la plantilla.
       const windowOpen = await isCustomer24hWindowOpen(candidatePhone);
       if (windowOpen) {
-  try {
+        try {
           const btnRes = await sendInteractiveButtons(
             candidatePhone,
             bodyText,
@@ -559,7 +559,7 @@ export async function handleClaimRecoveredSlot({
   }
 
   // 8. INVALIDAR OFERTAS PENDIENTES DE LOS OTROS CANDIDATOS EN SUPABASE
-  try {
+        try {
     const { data: otherPending } = await supabase
       .from("citas_generadas_v2")
       .select("id_cita, notas")
@@ -621,7 +621,7 @@ export async function handleClaimRecoveredSlot({
   );
 
   // 11. Notificar al Director / Recepción de la clínica sobre la recuperación exitosa del hueco
-  try {
+        try {
     const directorPhone = process.env.DIRECTOR_PHONE || process.env.ADMIN_WHATSAPP || "";
     if (directorPhone) {
       await sendTextMessage(
