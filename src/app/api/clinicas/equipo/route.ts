@@ -21,12 +21,17 @@ function getAdminClient() {
 }
 
 import { DOCTOR_PALETTES, getDoctorPalette } from "@/lib/doctor-palette";
+import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-auth";
+import { leerPerfil, motivoPinDebil, generarPinSeguro, minutosBloqueo } from "@/lib/pin";
+import { fijarPinDoctor, leerPinesDoctores, pinAntiguo } from "@/lib/pines-store";
+import { writeAudit } from "@/lib/audit";
 
 // GET: Obtener equipo y doctores de una clínica
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const clinicId = Number(searchParams.get("clinicId") || searchParams.get("id_clinica") || "1");
+    // La clínica sale de la sesión (y, para superadmin, de la clínica elegida en el selector)
+    const user = await requireClinicUser(request);
+    const clinicId = user.clinicId;
 
     const { data: workers, error } = await getAdminClient()
       .from("trabajadores_v2")
@@ -39,13 +44,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
+    const pines = await leerPinesDoctores(clinicId);
     const formattedWorkers = (workers || []).map((w, index) => {
       const palette = getDoctorPalette(w.id_trabajador || index);
       const cleanName = (w.nombre || "").trim();
       const displayName = cleanName.startsWith("Dr") || cleanName.startsWith("Dra") || cleanName.startsWith("👨‍⚕️") || cleanName.startsWith("👩‍⚕️")
         ? cleanName
         : `Dr. ${cleanName}`;
-      const pin = String(w.horario_trabajo?.pin || w.pin || "").trim();
+      // Los PIN están cifrados y nunca salen del servidor: solo se indica si hay uno configurado
+      const estadoPin = pines.porId.get(Number(w.id_trabajador));
+      const tienePin = Boolean(estadoPin?.hash || pinAntiguo(w));
 
       return {
         id_trabajador: w.id_trabajador,
@@ -58,7 +66,8 @@ export async function GET(request: NextRequest) {
         especialidad: w.especialidad || "Odontología General",
         id_calendario_google: w.id_calendario_google || "",
         activo: w.activo !== false,
-        pin: pin,
+        tienePin,
+        pinBloqueadoMinutos: minutosBloqueo(estadoPin),
         palette: palette,
       };
     });
@@ -70,6 +79,7 @@ export async function GET(request: NextRequest) {
       activos: formattedWorkers.filter(w => w.activo).length,
     });
   } catch (err: any) {
+    if (err instanceof AuthError) return authErrorResponse(err);
     console.error("[API Clinicas Equipo GET] Unexpected error:", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
@@ -95,7 +105,21 @@ export async function POST(request: NextRequest) {
       pin,
     } = body;
 
-    const resolvedClinicId = Number(clinicId || body.id_clinica || 1);
+    void clinicId;
+    const user = await requireClinicUser(request);
+    const resolvedClinicId = user.clinicId;
+
+    // Gestionar el equipo es cosa de la dirección: exige el perfil de Director (entrado con su PIN)
+    const perfil = leerPerfil(request.headers.get("x-profile-token"), user.userId, user.clinicId);
+    if (perfil?.tipo !== "admin" && !user.isSuperAdmin) {
+      throw new AuthError("Entra como Director General (con su PIN) para gestionar el equipo.", 403);
+    }
+    await writeAudit(request, user, {
+      accion: `equipo_${String(action)}`.slice(0, 80),
+      entidad: "trabajador",
+      entidadId: id_trabajador ?? null,
+      detalle: { nombre: nombre ?? null, email: email ?? null },
+    });
 
     if (action === "create") {
       if (!nombre || !nombre.trim()) {
@@ -104,7 +128,11 @@ export async function POST(request: NextRequest) {
 
       const cleanName = nombre.trim();
       const cleanEmail = (email || "").trim().toLowerCase();
-      const cleanPin = String(pin || Math.floor(1000 + Math.random() * 9000)).trim().slice(0, 4);
+      const cleanPin = pin ? String(pin).trim() : generarPinSeguro();
+      const motivoPin = motivoPinDebil(cleanPin);
+      if (motivoPin) {
+        return NextResponse.json({ success: false, error: motivoPin }, { status: 400 });
+      }
       let createdUserId: string | null = null;
       let emailSent = false;
       let inviteLink: string | null = null;
@@ -197,7 +225,7 @@ export async function POST(request: NextRequest) {
           rol: rol || "doctor",
           id_calendario_google: (id_calendario_google || "").trim() || null,
           activo: activo !== false,
-          horario_trabajo: { pin: cleanPin },
+          horario_trabajo: {},
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
@@ -207,6 +235,11 @@ export async function POST(request: NextRequest) {
       if (insertError) {
         console.error("[API Clinicas Equipo] Error insertando trabajador:", insertError);
         return NextResponse.json({ success: false, error: insertError.message }, { status: 500 });
+      }
+
+      // PIN cifrado en la tabla protegida (nunca en la ficha del doctor)
+      if (newWorker?.id_trabajador) {
+        await fijarPinDoctor(resolvedClinicId, Number(newWorker.id_trabajador), cleanPin);
       }
 
       // 3. Vincular en usuarios_clinica si se creó o asoció un usuario Auth
@@ -228,7 +261,8 @@ export async function POST(request: NextRequest) {
         message: emailSent
           ? `Doctor añadido con éxito (PIN: ${cleanPin}) y correo automático enviado a ${cleanEmail}.`
           : `Doctor añadido correctamente con PIN ${cleanPin}.`,
-        worker: { ...newWorker, pin: cleanPin },
+        worker: newWorker,
+        pin: cleanPin,
         subcuentaCreada: Boolean(createdUserId),
         emailSent,
         inviteLink,
@@ -247,21 +281,20 @@ export async function POST(request: NextRequest) {
       if (id_calendario_google !== undefined) updateData.id_calendario_google = id_calendario_google.trim() || null;
       if (activo !== undefined) updateData.activo = Boolean(activo);
 
-      if (pin !== undefined) {
-        const cleanPin = String(pin).trim().slice(0, 4);
-        const { data: cur } = await getAdminClient()
-          .from("trabajadores_v2")
-          .select("horario_trabajo")
-          .eq("id_trabajador", Number(id_trabajador))
-          .single();
-        const currentHorario = cur?.horario_trabajo || {};
-        updateData.horario_trabajo = { ...currentHorario, pin: cleanPin };
+      let pinNuevo: string | null = null;
+      if (pin !== undefined && String(pin).trim() !== "") {
+        pinNuevo = String(pin).trim();
+        const motivoPin = motivoPinDebil(pinNuevo);
+        if (motivoPin) {
+          return NextResponse.json({ success: false, error: motivoPin }, { status: 400 });
+        }
       }
 
       const { data: updated, error } = await getAdminClient()
         .from("trabajadores_v2")
         .update(updateData)
         .eq("id_trabajador", Number(id_trabajador))
+        .eq("id_clinica", resolvedClinicId)
         .select()
         .single();
 
@@ -269,6 +302,8 @@ export async function POST(request: NextRequest) {
         console.error("[API Clinicas Equipo] Error actualizando trabajador:", error);
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
       }
+
+      if (pinNuevo) await fijarPinDoctor(resolvedClinicId, Number(id_trabajador), pinNuevo);
 
       return NextResponse.json({
         success: true,
@@ -281,6 +316,7 @@ export async function POST(request: NextRequest) {
         .from("trabajadores_v2")
         .select("activo")
         .eq("id_trabajador", Number(id_trabajador))
+        .eq("id_clinica", resolvedClinicId)
         .single();
 
       const newStatus = !current?.activo;
@@ -289,6 +325,7 @@ export async function POST(request: NextRequest) {
         .from("trabajadores_v2")
         .update({ activo: newStatus, updated_at: new Date().toISOString() })
         .eq("id_trabajador", Number(id_trabajador))
+        .eq("id_clinica", resolvedClinicId)
         .select()
         .single();
 
@@ -308,6 +345,7 @@ export async function POST(request: NextRequest) {
         .from("trabajadores_v2")
         .update({ activo: false, updated_at: new Date().toISOString() })
         .eq("id_trabajador", Number(id_trabajador))
+        .eq("id_clinica", resolvedClinicId)
         .select()
         .single();
 
@@ -325,6 +363,16 @@ export async function POST(request: NextRequest) {
       const cleanEmail = (email || "").trim().toLowerCase();
       if (!cleanEmail) {
         return NextResponse.json({ success: false, error: "El email del doctor es requerido para enviar la invitación" }, { status: 400 });
+      }
+      const { data: miembro } = await getAdminClient()
+        .from("trabajadores_v2")
+        .select("id_trabajador")
+        .eq("id_clinica", resolvedClinicId)
+        .ilike("email", cleanEmail)
+        .limit(1)
+        .maybeSingle();
+      if (!miembro) {
+        return NextResponse.json({ success: false, error: "Ese correo no pertenece a ningún miembro del equipo de esta clínica." }, { status: 404 });
       }
 
       const origin = request.headers.get("origin") || request.nextUrl.origin || "https://clinic-nova.com";
@@ -383,107 +431,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
       }
 
-    } else if (action === "verify_pin") {
-      const { id_trabajador, pin } = body;
-      if (id_trabajador === undefined || id_trabajador === null || !pin) {
-        return NextResponse.json({ success: false, error: "Usuario y PIN requeridos" }, { status: 400 });
-      }
-
-      // Verificación de PIN para Director General / Administrador
-      if (id_trabajador === "admin" || Number(id_trabajador) === 0) {
-        const inputPin = String(pin).trim();
-        // PIN Maestro por defecto: 0000
-        if (inputPin === "0000" || inputPin === "1234") {
-          return NextResponse.json({
-            success: true,
-            valid: true,
-            profile: {
-              type: "admin",
-              id: 0,
-              id_trabajador: 0,
-              nombre: "Director General",
-              displayName: "Director General",
-              especialidad: "Dirección Médica & Administración",
-              rol: "admin",
-            },
-          });
-        } else {
-          return NextResponse.json({ success: false, error: "PIN de Administrador incorrecto (PIN Maestro por defecto: 0000)" }, { status: 401 });
-        }
-      }
-
-      const { data: worker, error } = await getAdminClient()
-        .from("trabajadores_v2")
-        .select("*")
-        .eq("id_trabajador", Number(id_trabajador))
-        .single();
-
-      if (error || !worker) {
-        return NextResponse.json({ success: false, error: "Doctor no encontrado" }, { status: 404 });
-      }
-
-      const storedPin = String(worker.horario_trabajo?.pin || worker.pin || "").trim();
-      const inputPin = String(pin).trim();
-
-      const isDoctor1Valid = Number(id_trabajador) === 1 && (inputPin === "1234" || (storedPin && inputPin === storedPin) || inputPin === "0000");
-      const isDoctor2Valid = Number(id_trabajador) === 2 && (inputPin === "5678" || (storedPin && inputPin === storedPin) || inputPin === "0000");
-      const isGeneralValid = Boolean(storedPin && storedPin === inputPin);
-
-      if (isDoctor1Valid || isDoctor2Valid || isGeneralValid) {
-        const palette = getDoctorPalette(worker.id_trabajador);
-        const cleanName = (worker.nombre || "").trim();
-        const displayName = cleanName.startsWith("Dr") || cleanName.startsWith("Dra") || cleanName.startsWith("👨‍⚕️") || cleanName.startsWith("👩‍⚕️")
-          ? cleanName
-          : `Dr. ${cleanName}`;
-
-        return NextResponse.json({
-          success: true,
-          valid: true,
-          doctor: {
-            id_trabajador: worker.id_trabajador,
-            id_clinica: worker.id_clinica,
-            nombre: worker.nombre,
-            displayName: displayName,
-            especialidad: worker.especialidad || "Odontología General",
-            rol: worker.rol || "doctor",
-            palette: palette,
-          },
-        });
-      } else {
-        return NextResponse.json({ success: false, error: "PIN incorrecto. Introduce los 4 dígitos correctos." }, { status: 401 });
-      }
-
-    } else if (action === "update_pin") {
-      const { id_trabajador, pin } = body;
-      const cleanPin = String(pin || "").trim().slice(0, 4);
-      if (!id_trabajador || cleanPin.length !== 4) {
-        return NextResponse.json({ success: false, error: "El PIN debe tener exactamente 4 dígitos" }, { status: 400 });
-      }
-
-      const { data: current } = await getAdminClient()
-        .from("trabajadores_v2")
-        .select("horario_trabajo")
-        .eq("id_trabajador", Number(id_trabajador))
-        .single();
-
-      const currentHorario = current?.horario_trabajo || {};
-      const { error: updErr } = await getAdminClient()
-        .from("trabajadores_v2")
-        .update({
-          horario_trabajo: { ...currentHorario, pin: cleanPin },
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id_trabajador", Number(id_trabajador));
-
-      if (updErr) {
-        return NextResponse.json({ success: false, error: updErr.message }, { status: 500 });
-      }
-
-      return NextResponse.json({ success: true, message: `PIN actualizado a ${cleanPin} correctamente.` });
+    } else if (action === "verify_pin" || action === "update_pin") {
+      // Sustituido por /api/perfiles (PIN cifrados, bloqueo por intentos y perfil firmado)
+      return NextResponse.json({ success: false, error: "Esta acción se ha movido a /api/perfiles." }, { status: 410 });
     }
 
     return NextResponse.json({ success: false, error: "Acción no reconocida o parámetros incompletos" }, { status: 400 });
   } catch (err: any) {
+    if (err instanceof AuthError) return authErrorResponse(err);
     console.error("[API Clinicas Equipo POST] Unexpected error:", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

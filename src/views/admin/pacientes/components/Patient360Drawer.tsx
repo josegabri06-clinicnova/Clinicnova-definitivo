@@ -335,17 +335,16 @@ export default function Patient360Drawer({
 
             {/* Acciones Rápidas del Paciente */}
             <div className="flex items-center gap-2 flex-shrink-0">
-              <button
-                onClick={() => {
-                  onClose();
-                  navigate(`/admin/chat?phone=${patient.telefono}`);
-                }}
+              <a
+                href={`https://wa.me/${(() => { const d = String(patient.telefono || '').replace(/\D/g, ''); return d.length === 9 ? `34${d}` : d; })()}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="p-2 sm:px-3 sm:py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                title="Abrir chat oficial de WhatsApp con el paciente"
+                title="Abrir WhatsApp con el paciente"
               >
                 <i className="ri-whatsapp-fill text-base text-emerald-600"></i>
                 <span className="hidden sm:inline">WhatsApp</span>
-              </button>
+              </a>
 
               <button
                 onClick={() => {

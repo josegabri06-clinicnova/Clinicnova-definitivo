@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
-import { useDoctorSession, DoctorProfile } from '../../context/DoctorSessionContext';
+import { useDoctorSession } from '../../context/DoctorSessionContext';
 import { useIsSuperAdmin } from '../../hooks/useIsSuperAdmin';
 import { useCurrentUser, SUPERADMIN_CLINIC_KEY } from '../../hooks/useCurrentUser';
 import { playChime, showDesktopNotification, requestDesktopNotificationPermission } from '../../utils/audioAlert';
@@ -63,13 +63,7 @@ export default function TopBar({
   userInicial,
 }: TopBarProps) {
   const navigate = useNavigate();
-  const { activeProfile, activeDoctor, isDoctorMode, lockProfile, logoutClinic, enterDoctorWithPin } = useDoctorSession();
-  const [showDoctorPinModal, setShowDoctorPinModal] = useState(false);
-  const [doctorsList, setDoctorsList] = useState<DoctorProfile[]>([]);
-  const [selectedDoctorForPin, setSelectedDoctorForPin] = useState<DoctorProfile | null>(null);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [pinVerifying, setPinVerifying] = useState(false);
+  const { activeProfile, activeDoctor, isDoctorMode, lockProfile, logoutClinic } = useDoctorSession();
 
   // Clínica activa (la misma que usan todas las pantallas)
   const { user: currentUser } = useCurrentUser();
@@ -110,76 +104,6 @@ export default function TopBar({
     setCurrentSuperClinicId(id);
     // Recargar la pantalla actual para que TODO (listas, avisos, chat, ajustes) pase a la nueva clínica
     window.location.reload();
-  };
-
-  const fetchDoctorsForPin = async () => {
-    try {
-      const res = await fetch(`/api/clinicas/equipo?clinicId=${activeClinicId || 1}`);
-      const data = await res.json();
-      const lista = Array.isArray(data.doctores) ? data.doctores : data.doctors;
-        if (data.success && Array.isArray(lista)) {
-        setDoctorsList(lista);
-        if (lista.length > 0 && !selectedDoctorForPin) {
-          setSelectedDoctorForPin(lista[0]);
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching doctors for PIN modal:', err);
-    }
-  };
-
-  const handleOpenDoctorPinModal = () => {
-    setPinInput('');
-    setPinError('');
-    setShowDoctorPinModal(true);
-    fetchDoctorsForPin();
-  };
-
-  const handleVerifyDoctorPin = async (pinToTest?: string) => {
-    const candidatePin = pinToTest || pinInput;
-    if (!selectedDoctorForPin) {
-      setPinError('Selecciona un especialista');
-      return;
-    }
-    if (candidatePin.length < 4) {
-      setPinError('Introduce los 4 dígitos del PIN');
-      return;
-    }
-
-    setPinVerifying(true);
-    setPinError('');
-    try {
-      const res = await enterDoctorWithPin(selectedDoctorForPin.id_trabajador, candidatePin);
-      if (res.success) {
-        setShowDoctorPinModal(false);
-        setPinInput('');
-        navigate('/admin/citas');
-      } else {
-        setPinError(res.error || 'PIN incorrecto');
-        setPinInput('');
-      }
-    } catch (e: any) {
-      setPinError(e.message || 'Error al validar PIN');
-      setPinInput('');
-    } finally {
-      setPinVerifying(false);
-    }
-  };
-
-  const handlePinDigit = (digit: string) => {
-    if (pinInput.length < 4) {
-      const newPin = pinInput + digit;
-      setPinInput(newPin);
-      setPinError('');
-      if (newPin.length === 4) {
-        handleVerifyDoctorPin(newPin);
-      }
-    }
-  };
-
-  const handlePinBackspace = () => {
-    setPinInput((prev) => prev.slice(0, -1));
-    setPinError('');
   };
 
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -689,17 +613,7 @@ export default function TopBar({
               <span className="sm:hidden">Salir</span>
             </button>
           </div>
-        ) : (
-          <button
-            onClick={() => navigate('/doctor')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300/80 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-            title="Dejar este ordenador bloqueado en Modo Box para los doctores con PIN"
-          >
-            <i className="ri-tablet-line text-teal-600 text-sm"></i>
-            <span className="hidden sm:inline">Modo Box (PIN)</span>
-            <span className="sm:hidden">Box</span>
-          </button>
-        )}
+        ) : null}
 
         {/* Botón rápido Instalar App para Tablet y Escritorio */}
         {onOpenInstall && (
@@ -938,155 +852,6 @@ export default function TopBar({
       </div>
 
       {/* Modal Acceso Rápido por PIN de Doctor */}
-      {showDoctorPinModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600">
-                  <i className="ri-key-2-fill text-base"></i>
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900">Acceso Rápido Doctor</h3>
-                  <p className="text-[11px] text-gray-500">Introduce el PIN de 4 dígitos</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowDoctorPinModal(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 cursor-pointer"
-              >
-                <i className="ri-close-line text-lg"></i>
-              </button>
-            </div>
-
-            {/* Selector de Doctor */}
-            <div className="mb-4">
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                Selecciona Doctor / Especialista:
-              </label>
-              <div className="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto p-1">
-                {doctorsList.map((doc) => {
-                  const isSelected = selectedDoctorForPin?.id_trabajador === doc.id_trabajador;
-                  return (
-                    <button
-                      key={doc.id_trabajador}
-                      type="button"
-                      onClick={() => {
-                        setSelectedDoctorForPin(doc);
-                        setPinInput('');
-                        setPinError('');
-                      }}
-                      className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-teal-500 bg-teal-50 text-teal-900 ring-2 ring-teal-200'
-                          : 'border-gray-200 hover:border-gray-300 bg-white text-gray-700'
-                      }`}
-                    >
-                      <div className="w-7 h-7 rounded-full bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center flex-shrink-0">
-                        {doc.nombre.charAt(0)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold truncate">{doc.displayName}</p>
-                        <p className="text-[10px] text-gray-400 truncate">{doc.especialidad}</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Visualizador de PIN (4 dígitos) */}
-            <div className="my-5 flex flex-col items-center">
-              <div className="flex items-center gap-3 mb-2">
-                {[0, 1, 2, 3].map((idx) => {
-                  const hasDigit = pinInput.length > idx;
-                  return (
-                    <div
-                      key={idx}
-                      className={`w-11 h-12 rounded-xl flex items-center justify-center text-xl font-mono font-bold transition-all border ${
-                        hasDigit
-                          ? 'bg-teal-50 border-teal-500 text-teal-700 shadow-xs scale-105'
-                          : 'bg-gray-50 border-gray-200 text-gray-300'
-                      }`}
-                    >
-                      {hasDigit ? '•' : ''}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {pinError && (
-                <p className="text-xs text-rose-600 font-medium mt-1 flex items-center gap-1">
-                  <i className="ri-error-warning-fill"></i> {pinError}
-                </p>
-              )}
-              {pinVerifying && (
-                <p className="text-xs text-teal-600 font-medium mt-1 flex items-center gap-1">
-                  <i className="ri-loader-4-line animate-spin"></i> Verificando PIN...
-                </p>
-              )}
-            </div>
-
-            {/* Teclado numérico táctil */}
-            <div className="grid grid-cols-3 gap-2 mb-4">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                <button
-                  key={digit}
-                  type="button"
-                  onClick={() => handlePinDigit(digit)}
-                  disabled={pinVerifying}
-                  className="h-12 rounded-xl bg-gray-50 hover:bg-gray-100 active:bg-gray-200 text-gray-900 font-semibold text-lg flex items-center justify-center transition-colors cursor-pointer border border-gray-100"
-                >
-                  {digit}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => { setPinInput(''); setPinError(''); }}
-                disabled={pinVerifying}
-                className="h-12 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-500 text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer border border-gray-100"
-              >
-                Limpiar
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePinDigit('0')}
-                disabled={pinVerifying}
-                className="h-12 rounded-xl bg-gray-50 hover:bg-gray-100 active:bg-gray-200 text-gray-900 font-semibold text-lg flex items-center justify-center transition-colors cursor-pointer border border-gray-100"
-              >
-                0
-              </button>
-              <button
-                type="button"
-                onClick={handlePinBackspace}
-                disabled={pinVerifying}
-                className="h-12 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 text-lg flex items-center justify-center transition-colors cursor-pointer border border-gray-100"
-              >
-                <i className="ri-delete-back-2-line"></i>
-              </button>
-            </div>
-
-            {/* Footer con links para el Director */}
-            <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-              <Link
-                to="/doctor"
-                onClick={() => setShowDoctorPinModal(false)}
-                className="text-sky-600 hover:text-sky-800 font-medium inline-flex items-center gap-1 cursor-pointer"
-              >
-                <i className="ri-tablet-line"></i> Pantalla Kiosco
-              </Link>
-              <Link
-                to="/admin/equipo"
-                onClick={() => setShowDoctorPinModal(false)}
-                className="text-teal-600 hover:text-teal-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <i className="ri-settings-3-line"></i> Gestionar PINs
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Toast Flotante de Alerta en Tiempo Real para Recepción */}
       {activeToast && (
         <div className="fixed top-4 right-4 z-50 max-w-sm sm:max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex items-start gap-3.5 animate-in slide-in-from-top-3 fade-in duration-300">

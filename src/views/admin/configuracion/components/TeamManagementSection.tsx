@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { apiFetch } from '@/utils/api-client';
 
 interface Doctor {
   id_trabajador: number;
@@ -52,7 +53,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
   const fetchTeam = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/clinicas/equipo?clinicId=${clinicId || 1}`);
+      const res = await apiFetch('/api/clinicas/equipo');
       const data = await res.json();
       if (data.success && Array.isArray(data.doctores)) {
         setDoctors(data.doctores);
@@ -102,7 +103,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
     }
     try {
       setResendingId(doc.id_trabajador);
-      const res = await fetch('/api/clinicas/equipo', {
+      const res = await apiFetch('/api/clinicas/equipo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -135,7 +136,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
 
   const handleToggleActive = async (doc: Doctor) => {
     try {
-      const res = await fetch('/api/clinicas/equipo', {
+      const res = await apiFetch('/api/clinicas/equipo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -166,7 +167,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
     }
 
     try {
-      const res = await fetch('/api/clinicas/equipo', {
+      const res = await apiFetch('/api/clinicas/equipo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -218,7 +219,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
         payload.crearSubcuenta = formData.crearSubcuenta;
       }
 
-      const res = await fetch('/api/clinicas/equipo', {
+      const res = await apiFetch('/api/clinicas/equipo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

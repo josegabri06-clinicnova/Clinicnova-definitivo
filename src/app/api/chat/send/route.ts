@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordChatMessage, toggleChatTakeover, normalizeChatPhone } from "@/lib/chat-store";
 import { sendTextMessage } from "@/lib/whatsapp";
+import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-auth";
 
 export async function POST(request: NextRequest) {
   try {
+    // Solo usuarios de la clínica con sesión iniciada (antes cualquiera podía enviar WhatsApp desde vuestro número)
+    await requireClinicUser(request);
     const body = await request.json();
     const { phone, text, pauseBotMinutes = 60 } = body;
 
@@ -43,6 +46,7 @@ export async function POST(request: NextRequest) {
       takeover_until: takeoverStatus.takeover_until,
     });
   } catch (error: any) {
+    if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Chat Send API] Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

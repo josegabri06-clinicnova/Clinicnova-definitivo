@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { apiFetch } from '@/utils/api-client';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import MfaSettings from '@/components/security/MfaSettings';
 import AiAssistantSettings from '@/components/security/AiAssistantSettings';
@@ -1177,7 +1178,7 @@ export default function Configuracion() {
                       }
                       setTestReviewSending(true);
                       try {
-                        const res = await fetch('/api/chat/send', {
+                        const res = await apiFetch('/api/chat/send', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({

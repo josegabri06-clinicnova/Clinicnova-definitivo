@@ -44,7 +44,6 @@ const menuGroups: MenuGroup[] = [
       { name: 'Citas', path: '/admin/citas', icon: 'ri-calendar-check-line' },
       { name: 'Pacientes', path: '/admin/pacientes', icon: 'ri-user-heart-line' },
       { name: 'Historial Médico', path: '/admin/historial-medico', icon: 'ri-file-list-3-line' },
-      { name: 'Chat WhatsApp', path: '/admin/chat', icon: 'ri-whatsapp-line', badge: 'En vivo' },
     ],
   },
   {

@@ -19,6 +19,8 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
         const profile = JSON.parse(rawProfile);
         const name = profile?.displayName || profile?.nombre;
         if (name) headers.set('x-profile-name', encodeURIComponent(String(name)).slice(0, 120));
+        // Perfil firmado por el servidor al entrar con PIN (lo exigen las acciones de dirección)
+        if (profile?.token) headers.set('x-profile-token', String(profile.token));
       }
     } catch {
       // almacenamiento no disponible: se continúa sin cabeceras opcionales

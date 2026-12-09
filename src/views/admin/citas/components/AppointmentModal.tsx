@@ -741,18 +741,16 @@ export default function AppointmentModal({
 
                 {formData.telefono && (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        navigate(`/admin/chat?phone=${cleanPhoneDigits}`);
-                      }}
+                    <a
+                      href={`https://wa.me/${cleanPhoneDigits.length === 9 ? `34${cleanPhoneDigits}` : cleanPhoneDigits}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 font-semibold text-xs transition-all shadow-xs cursor-pointer"
-                      title="Abrir chat en vivo en la bandeja de entrada de ClinicNova"
+                      title="Abrir WhatsApp con el paciente"
                     >
-                      <i className="ri-chat-voice-fill text-sm"></i>
+                      <i className="ri-whatsapp-line text-sm"></i>
                       <span>WhatsApp</span>
-                    </button>
+                    </a>
 
                     <a
                       href={`tel:${cleanPhoneDigits}`}

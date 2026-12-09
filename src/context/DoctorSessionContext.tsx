@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { apiFetch } from '@/utils/api-client';
 
 export interface ActiveProfile {
   type: 'admin' | 'doctor';
@@ -9,6 +10,8 @@ export interface ActiveProfile {
   especialidad?: string;
   rol?: string;
   email?: string;
+  /** Perfil firmado por el servidor al entrar con PIN (12 h). */
+  token?: string;
   palette?: {
     dot: string;
     bg: string;
@@ -35,13 +38,26 @@ export interface DoctorProfile {
   };
 }
 
+export interface ResultadoPin {
+  success: boolean;
+  error?: string;
+  /** El perfil todavía no tiene PIN creado. */
+  sinPin?: boolean;
+  /** Minutos de bloqueo por demasiados intentos. */
+  bloqueadoMinutos?: number;
+  /** Intentos que quedan antes del bloqueo. */
+  quedan?: number;
+  migracionPendiente?: boolean;
+}
+
 interface DoctorSessionContextType {
   activeProfile: ActiveProfile | null;
   activeDoctor: DoctorProfile | null;
   isAdminMode: boolean;
   isDoctorMode: boolean;
-  enterDoctorWithPin: (id_trabajador: number, pin: string) => Promise<{ success: boolean; error?: string }>;
-  enterAdminWithPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
+  enterDoctorWithPin: (id_trabajador: number, pin: string) => Promise<ResultadoPin>;
+  enterAdminWithPin: (pin: string) => Promise<ResultadoPin>;
+  enterAdminWithPassword: (password: string) => Promise<ResultadoPin>;
   impersonateDoctor: (doctor: DoctorProfile) => void;
   lockProfile: () => void;
   exitDoctorMode: () => void;
@@ -55,6 +71,7 @@ const DoctorSessionContext = createContext<DoctorSessionContextType>({
   isDoctorMode: false,
   enterDoctorWithPin: async () => ({ success: false }),
   enterAdminWithPin: async () => ({ success: false }),
+  enterAdminWithPassword: async () => ({ success: false }),
   impersonateDoctor: () => {},
   lockProfile: () => {},
   exitDoctorMode: () => {},
@@ -115,118 +132,58 @@ export const DoctorSessionProvider: React.FC<{ children: React.ReactNode }> = ({
   const isAdminMode = activeProfile?.type === 'admin';
   const isDoctorMode = activeProfile?.type === 'doctor' || Boolean(activeDoctor);
 
-  const enterAdminWithPin = async (pin: string): Promise<{ success: boolean; error?: string }> => {
+  /** Guarda el perfil devuelto por el servidor (con su token firmado). */
+  const aplicarPerfil = (perfil: ActiveProfile) => {
+    setActiveProfile(perfil);
+    const doc: DoctorProfile | null = perfil.type === 'doctor' && perfil.id
+      ? {
+          id_trabajador: perfil.id,
+          nombre: perfil.nombre,
+          displayName: perfil.displayName,
+          especialidad: perfil.especialidad || 'Odontología general',
+          palette: perfil.palette,
+        }
+      : null;
+    setActiveDoctor(doc);
     try {
-      const cleanPin = String(pin || '').trim();
-      const res = await fetch('/api/clinicas/equipo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'verify_pin',
-          id_trabajador: 'admin',
-          pin: cleanPin,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success && data.profile) {
-        const prof: ActiveProfile = {
-          type: 'admin',
-          id: 0,
-          nombre: data.profile.nombre || 'Director General',
-          displayName: data.profile.displayName || 'Director General',
-          especialidad: data.profile.especialidad || 'Dirección Médica & Administración',
-          rol: 'admin',
-        };
-
-        setActiveProfile(prof);
-        setActiveDoctor(null);
-
-        try {
-          sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
-          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
-          sessionStorage.removeItem(DOCTOR_LEGACY_KEY);
-          localStorage.removeItem(DOCTOR_LEGACY_KEY);
-        } catch {}
-
-        return { success: true };
+      sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(perfil));
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(perfil));
+      if (doc) {
+        sessionStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(doc));
+        localStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(doc));
       } else {
-        return { success: false, error: data.error || 'PIN incorrecto. El PIN maestro por defecto es 0000.' };
+        sessionStorage.removeItem(DOCTOR_LEGACY_KEY);
+        localStorage.removeItem(DOCTOR_LEGACY_KEY);
       }
-    } catch (err: any) {
-      // Fail-safe de contingencia
-      if (pin === '0000' || pin === '1234') {
-        const prof: ActiveProfile = {
-          type: 'admin',
-          id: 0,
-          nombre: 'Director General',
-          displayName: 'Director General',
-          especialidad: 'Dirección Médica & Administración',
-          rol: 'admin',
-        };
-        setActiveProfile(prof);
-        setActiveDoctor(null);
-        try {
-          sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
-          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
-        } catch {}
-        return { success: true };
-      }
-      return { success: false, error: err.message || 'Error al verificar PIN de administrador' };
+    } catch {
+      // almacenamiento no disponible
     }
   };
 
-  const enterDoctorWithPin = async (id_trabajador: number, pin: string): Promise<{ success: boolean; error?: string }> => {
+  const llamarPerfiles = async (cuerpo: Record<string, unknown>): Promise<ResultadoPin> => {
     try {
-      const cleanPin = String(pin || '').trim();
-      const res = await fetch('/api/clinicas/equipo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'verify_pin',
-          id_trabajador,
-          pin: cleanPin,
-        }),
-      });
-
+      const res = await apiFetch('/api/perfiles', { method: 'POST', body: JSON.stringify(cuerpo) });
       const data = await res.json();
-      if (data.success && (data.doctor || data.profile)) {
-        const doc = data.doctor || data.profile;
-        const prof: ActiveProfile = {
-          type: 'doctor',
-          id: doc.id_trabajador || doc.id,
-          nombre: doc.nombre,
-          displayName: doc.displayName || (doc.nombre.startsWith('Dr') ? doc.nombre : `Dr. ${doc.nombre}`),
-          especialidad: doc.especialidad || 'Odontología General',
-          palette: doc.palette,
-          rol: 'doctor',
-        };
-
-        const docProfile: DoctorProfile = {
-          id_trabajador: doc.id_trabajador || doc.id,
-          nombre: doc.nombre,
-          displayName: prof.displayName,
-          especialidad: prof.especialidad || 'Odontología General',
-          palette: doc.palette,
-        };
-
-        setActiveProfile(prof);
-        setActiveDoctor(docProfile);
-
-        try {
-          sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
-          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(prof));
-          sessionStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(docProfile));
-          localStorage.setItem(DOCTOR_LEGACY_KEY, JSON.stringify(docProfile));
-        } catch {}
-        return { success: true };
-      } else {
-        return { success: false, error: data.error || 'PIN incorrecto. Introduce los 4 dígitos asignados.' };
+      if (data.success && data.perfil) {
+        aplicarPerfil(data.perfil as ActiveProfile);
+        return { success: true, migracionPendiente: Boolean(data.migracionPendiente) };
       }
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Error al verificar PIN de doctor' };
+      return {
+        success: false,
+        error: data.error || 'No se pudo comprobar el PIN.',
+        sinPin: Boolean(data.sinPin),
+        bloqueadoMinutos: data.bloqueadoMinutos,
+        quedan: data.quedan,
+      };
+    } catch {
+      return { success: false, error: 'Sin conexión. Comprueba internet e inténtalo de nuevo.' };
     }
   };
+
+  const enterAdminWithPin = (pin: string) => llamarPerfiles({ accion: 'entrar_director', pin: String(pin || '').trim() });
+  const enterAdminWithPassword = (password: string) => llamarPerfiles({ accion: 'entrar_director_password', password });
+  const enterDoctorWithPin = (id_trabajador: number, pin: string) =>
+    llamarPerfiles({ accion: 'entrar_doctor', id_trabajador, pin: String(pin || '').trim() });
 
   const impersonateDoctor = (doctor: DoctorProfile) => {
     const prof: ActiveProfile = {
@@ -277,6 +234,7 @@ export const DoctorSessionProvider: React.FC<{ children: React.ReactNode }> = ({
         isDoctorMode,
         enterDoctorWithPin,
         enterAdminWithPin,
+        enterAdminWithPassword,
         impersonateDoctor,
         lockProfile,
         exitDoctorMode: lockProfile,
