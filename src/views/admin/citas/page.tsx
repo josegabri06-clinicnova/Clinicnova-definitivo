@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
-import { estadosCita } from '../../../mocks/citas';
+import { ESTADOS_CITA, getEstadoCita, isAsistenciaSinConfirmar, AVISOS_ASISTENCIA } from '@/lib/estados-cita';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import { useDoctorSession } from '../../../context/DoctorSessionContext';
 import AppointmentModal from './components/AppointmentModal';
 import ImportAppointmentsModal from './components/ImportAppointmentsModal';
 import CalendarView from './components/CalendarView';
 import ListView from './components/ListView';
+import EstadosGuide from './components/EstadosGuide';
 
 type ViewType = 'calendar' | 'list';
 
@@ -35,18 +36,27 @@ export default function CitasPage() {
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [currentView, setCurrentView] = useState<ViewType>(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      return 'list';
+  // Vista elegida (Agenda o Calendario): se recuerda en este dispositivo.
+  // Si aún no se ha elegido: Agenda en el móvil y Calendario en pantallas grandes.
+  const [currentView, setCurrentViewState] = useState<ViewType>(() => {
+    try {
+      const saved = localStorage.getItem('clinicnova_citas_vista');
+      if (saved === 'list' || saved === 'calendar') return saved;
+    } catch {
+      // sin almacenamiento disponible
     }
-    return 'calendar';
+    return typeof window !== 'undefined' && window.innerWidth < 768 ? 'list' : 'calendar';
   });
+  const setCurrentView = (v: ViewType) => {
+    setCurrentViewState(v);
+    try { localStorage.setItem('clinicnova_citas_vista', v); } catch { /* sin almacenamiento */ }
+  };
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   // Sincronizar filtro según si estamos en modo Doctor (PIN) o en subcuenta asignada
   useEffect(() => {
@@ -95,7 +105,7 @@ export default function CitasPage() {
             id: directCita.id_cita.toString(),
             pacienteId: directCita.id_cliente?.toString() || '1',
             pacienteNombre: directCita.nombre_cliente || 'Sin nombre',
-            pacienteFoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(directCita.nombre_cliente || 'Usuario')}&background=0EA5E9&color=fff`,
+            pacienteFoto: '',
             fecha: fechaStr,
             hora: hora,
             tipo: directCita.motivo || 'Consulta General',
@@ -258,7 +268,8 @@ export default function CitasPage() {
           doctor_palette: cita.doctor_palette,
           pacienteId: cita.id_cliente?.toString() || '1',
           pacienteNombre: cita.nombre_cliente || 'Sin nombre',
-          pacienteFoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(cita.nombre_cliente || 'Usuario')}&background=0EA5E9&color=fff`,
+          // Sin servicios externos de avatares: no se envían nombres de pacientes a terceros
+          pacienteFoto: '',
           fecha: fechaStr,
           hora: hora,
           tipo: cita.motivo || 'Consulta General',
@@ -425,57 +436,33 @@ export default function CitasPage() {
     }
   };
 
-  // Helper para detectar citas con riesgo de No-Show (próximas 48h sin confirmación)
-  const isNoShowRisk = (apt: any) => {
-    if (!apt.fecha) return false;
-    const norm = (apt.estado || '').toLowerCase();
-    if (norm === 'cancelada' || norm === 'completada' || norm === 'no show') return false;
+  // Citas que cumplen el filtro de especialista y la búsqueda (sobre ellas se cuentan los estados)
+  const term = searchTerm.trim().toLowerCase();
+  const baseAppointments = appointments.filter((apt) => {
+    if (selectedDoctorFilter !== 'all' && String(apt.id_trabajador) !== String(selectedDoctorFilter)) return false;
+    if (!term) return true;
+    return (
+      (apt.pacienteNombre || '').toLowerCase().includes(term) ||
+      (apt.tipo || '').toLowerCase().includes(term) ||
+      (apt.doctor_name || '').toLowerCase().includes(term) ||
+      (apt.telefono || '').includes(term)
+    );
+  });
 
-    // Si ya confirmó asistencia por WhatsApp o notas
-    const notasStr = (apt.notas || '').toLowerCase();
-    if (notasStr.includes('asistencia confirmada') || notasStr.includes('[confirmed_attendance]')) {
-      return false;
-    }
+  const noShowRiskCount = baseAppointments.filter((a) => isAsistenciaSinConfirmar(a)).length;
 
-    // Comprobar ventana de tiempo: desde ahora hasta dentro de 48 horas
-    try {
-      const timePart = apt.hora ? `${apt.hora}:00` : '10:00:00';
-      const apptTime = new Date(`${apt.fecha}T${timePart}`).getTime();
-      const now = Date.now();
-      const in48h = now + 48 * 60 * 60 * 1000;
-      return apptTime >= now && apptTime <= in48h;
-    } catch (e) {
-      return false;
-    }
-  };
-
-  const noShowRiskCount = appointments.filter(isNoShowRisk).length;
-
-  const filteredAppointments = appointments.filter(apt => {
-    // 1. Filtro por doctor / especialista
-    if (selectedDoctorFilter !== 'all') {
-      if (String(apt.id_trabajador) !== String(selectedDoctorFilter)) {
-        return false;
-      }
-    }
-
-    const matchesSearch =
-      (apt.pacienteNombre || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (apt.tipo || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (apt.doctor_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (apt.telefono || '').includes(searchTerm);
-
-    if (!matchesSearch) return false;
-
+  const filteredAppointments = baseAppointments.filter((apt) => {
     if (filterStatus === 'all') return true;
-    if (filterStatus === 'noshow_risk') return isNoShowRisk(apt);
-
+    if (filterStatus === 'noshow_risk') return isAsistenciaSinConfirmar(apt);
     return (apt.estado || '').toLowerCase() === filterStatus.toLowerCase();
   });
 
-  const getStatusCount = (status: string) => {
-    return appointments.filter(apt => (apt.estado || '').toLowerCase() === status.toLowerCase()).length;
-  };
+  const getStatusCount = (status: string) =>
+    baseAppointments.filter((apt) => (apt.estado || '').toLowerCase() === status.toLowerCase()).length;
+
+  const clinicName = currentUser?.clinicaNombre || 'la clínica';
+  const selectedEstado = filterStatus !== 'all' && filterStatus !== 'noshow_risk' ? getEstadoCita(filterStatus) : null;
+  const showDoctorChips = !(isDoctorMode && activeDoctor) && !(currentUser.isDoctor && !currentUser.isAdmin) && doctores.length > 1;
 
   if (loading) {
     return (
@@ -489,443 +476,236 @@ export default function CitasPage() {
   }
 
   return (
-    <div className="p-4 md:p-6 space-y-4 md:space-y-6 relative">
-      {/* WhatsApp Notification Toast */}
+    <div className="p-3 sm:p-4 md:p-6 space-y-4 relative max-w-[1600px] mx-auto">
+      {/* Aviso flotante (por encima de la barra inferior en móvil) */}
       {notificationToast && (
-        <div className={`fixed bottom-6 right-6 z-50 p-4 rounded-xl shadow-2xl flex items-center gap-3 border transition-all animate-fade-in ${
-          notificationToast.type === 'success'
-            ? 'bg-[#0B132B] text-white border-emerald-500/40 shadow-emerald-500/10'
-            : 'bg-white text-gray-900 border-gray-200'
-        }`}>
-          <div className="w-9 h-9 rounded-full bg-[#25D366]/20 text-[#25D366] flex items-center justify-center text-xl flex-shrink-0">
-            <i className="ri-whatsapp-fill"></i>
-          </div>
-          <div>
-            <p className="text-sm font-semibold">{notificationToast.message}</p>
-            <span className="text-xs text-slate-400">Notificación oficial enviada por WhatsApp Cloud API</span>
-          </div>
-          <button
-            onClick={() => setNotificationToast(null)}
-            className="ml-2 text-slate-400 hover:text-white p-1"
-          >
+        <div
+          role="status"
+          className={`fixed z-50 left-4 right-4 bottom-24 lg:bottom-6 sm:left-auto sm:right-6 sm:max-w-md p-4 rounded-xl shadow-2xl flex items-start gap-3 border ${
+            notificationToast.type === 'success' ? 'bg-gray-900 text-white border-gray-800' : 'bg-white text-gray-900 border-gray-200'
+          }`}
+        >
+          <i className={`text-xl flex-shrink-0 ${notificationToast.type === 'success' ? 'ri-checkbox-circle-fill text-emerald-400' : 'ri-information-line text-sky-500'}`}></i>
+          <p className="text-sm font-medium flex-1">{notificationToast.message}</p>
+          <button onClick={() => setNotificationToast(null)} className="opacity-60 hover:opacity-100 cursor-pointer" aria-label="Cerrar aviso">
             <i className="ri-close-line text-lg"></i>
           </button>
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl md:text-2xl font-bold text-gray-900 truncate">Gestión de Citas</h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-xs">
+      {/* Cabecera */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-gray-900">Citas</h1>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
               En vivo
             </span>
           </div>
-          <p className="text-xs md:text-sm text-gray-500 mt-1 hidden sm:block">
-            Administra y organiza todas las citas de tus pacientes con sincronización en tiempo real
-          </p>
+          <p className="text-sm text-gray-500 mt-0.5 hidden sm:block">La agenda de la clínica, sincronizada al momento con las reservas por WhatsApp.</p>
         </div>
-        <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="h-11 px-3 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium flex items-center gap-1.5 cursor-pointer"
+            title="¿Qué significa cada estado?"
+          >
+            <i className="ri-question-line text-lg text-sky-600"></i>
+            <span className="hidden sm:inline">Estados</span>
+          </button>
           <button
             onClick={handleManualRefresh}
             disabled={isRefreshing}
-            className="min-h-[44px] px-3 md:px-4 py-2 md:py-2.5 bg-white text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-all font-medium text-sm flex items-center justify-center gap-2 shadow-sm disabled:opacity-60 cursor-pointer"
-            title="Recargar citas y sincronizar datos al instante"
+            className="h-11 w-11 rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 flex items-center justify-center cursor-pointer disabled:opacity-60"
+            title="Recargar citas"
+            aria-label="Recargar citas"
           >
-            <i className={`ri-refresh-line text-lg ${isRefreshing ? 'animate-spin text-sky-500' : 'text-gray-600'}`}></i>
-            <span className="hidden sm:inline">{isRefreshing ? 'Actualizando...' : 'Recargar'}</span>
+            <i className={`ri-refresh-line text-lg ${isRefreshing ? 'animate-spin text-sky-500' : ''}`}></i>
           </button>
           <button
             onClick={() => setIsImportModalOpen(true)}
-            className="min-h-[44px] px-3 md:px-4 py-2 md:py-2.5 bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50 hover:border-emerald-300 rounded-lg transition-all font-medium text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            className="h-11 px-3 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium flex items-center gap-1.5 cursor-pointer"
             title="Importar agenda desde Excel, Gesden, Odontonet o iCal"
+            aria-label="Importar agenda"
           >
             <i className="ri-file-upload-line text-lg text-emerald-600"></i>
-            <span className="hidden sm:inline">Importar Agenda</span>
+            <span className="hidden lg:inline">Importar</span>
           </button>
           <button
             onClick={() => handleCreateAppointment()}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto md:h-auto md:px-4 md:py-2.5 bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition-colors font-medium flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+            className="h-11 px-3 sm:px-4 rounded-lg bg-sky-500 text-white hover:bg-sky-600 font-semibold text-sm flex items-center gap-1.5 cursor-pointer"
+            aria-label="Nueva cita"
           >
-            <i className="ri-add-line text-xl md:text-lg"></i>
-            <span className="hidden md:inline">Nueva Cita</span>
+            <i className="ri-add-line text-lg"></i>
+            <span className="hidden sm:inline">Nueva cita</span>
           </button>
         </div>
       </div>
 
-      {/* Banner de Modo Doctor Activo (Sesión con PIN) */}
+      {/* Modo Doctor (sesión con PIN) */}
       {isDoctorMode && activeDoctor && (
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-100/60 border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-              <i className="ri-stethoscope-fill"></i>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-purple-950">
-                  Agenda del Especialista: {activeDoctor.displayName}
-                </h2>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-200/80 text-purple-900 border border-purple-300">
-                  <i className="ri-key-2-line mr-1"></i>Sesión PIN
-                </span>
-              </div>
-              <p className="text-xs text-purple-700">
-                Mostrando únicamente tus citas y pacientes programados · {filteredAppointments.length} citas activas
-              </p>
-            </div>
+        <div className="px-4 py-3 rounded-xl bg-purple-50 border border-purple-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <i className="ri-stethoscope-line text-purple-600 text-lg"></i>
+            <p className="text-sm text-purple-900 truncate"><b>Mi agenda:</b> {activeDoctor.displayName} · solo tus citas</p>
           </div>
           <button
             onClick={() => exitDoctorMode()}
-            className="px-4 py-2 rounded-xl bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-xs font-bold transition-all shadow-2xs cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-auto"
-            title="Volver a la vista del Director de la Clínica"
+            className="px-3 py-1.5 rounded-lg bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-xs font-bold cursor-pointer"
           >
-            <i className="ri-logout-box-r-line"></i> Salir a Vista Director
+            Salir a vista de dirección
           </button>
         </div>
       )}
 
-      {/* Stats Grid - Tarjetas de Estado Interactivas con Semáforo de No-Show */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 md:gap-4">
-        {estadosCita.map((estado) => {
-          const isSelected = filterStatus.toLowerCase() === estado.value.toLowerCase();
-          const count = getStatusCount(estado.value);
-
-          const getStatusIcon = (val: string) => {
-            switch (val.toLowerCase()) {
-              case 'confirmada':
-                return 'ri-checkbox-circle-line';
-              case 'pendiente':
-                return 'ri-time-line';
-              case 'completada':
-                return 'ri-check-double-line';
-              case 'cancelada':
-                return 'ri-close-circle-line';
-              case 'no show':
-                return 'ri-user-unfollow-line';
-              default:
-                return 'ri-calendar-check-line';
-            }
-          };
-
-          return (
-            <button
-              key={estado.value}
-              type="button"
-              onClick={() => {
-                setFilterStatus(isSelected ? 'all' : estado.value);
-              }}
-              className={`text-left rounded-xl border p-2.5 sm:p-3 md:p-4 transition-all duration-200 cursor-pointer relative group ${
-                isSelected
-                  ? 'bg-sky-50/70 border-sky-500 ring-2 ring-sky-500 shadow-md transform -translate-y-0.5'
-                  : 'bg-white border-gray-200 hover:border-sky-300 hover:shadow-sm hover:bg-gray-50/60'
-              }`}
-              title={isSelected ? `Quitar filtro de ${estado.label}` : `Filtrar agenda por ${estado.label}`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <p
-                      className={`text-xs md:text-sm font-medium truncate ${
-                        isSelected ? 'text-sky-900 font-semibold' : 'text-gray-500'
-                      }`}
-                    >
-                      {estado.label}
-                    </p>
-                    {isSelected && (
-                      <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-500 text-white text-[10px]">
-                        <i className="ri-check-line"></i>
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className={`text-xl md:text-2xl font-bold mt-1 ${
-                      isSelected ? 'text-sky-600' : 'text-gray-900'
-                    }`}
-                  >
-                    {count}
-                  </p>
-                </div>
-                <div
-                  className={`w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-full flex-shrink-0 transition-transform group-hover:scale-105 ${
-                    estado.color
-                  } ${isSelected ? 'ring-2 ring-sky-400 ring-offset-1' : ''}`}
-                >
-                  <i className={`${getStatusIcon(estado.value)} text-lg md:text-xl`}></i>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center justify-between text-[11px] pt-2 border-t border-gray-100">
-                <span
-                  className={`${
-                    isSelected ? 'text-sky-700 font-semibold' : 'text-gray-400 group-hover:text-gray-600'
-                  } transition-colors`}
-                >
-                  {isSelected ? 'Filtro activo' : 'Filtrar estado'}
-                </span>
-                <i
-                  className={`ri-arrow-right-s-line text-xs ${
-                    isSelected ? 'text-sky-500 font-bold' : 'text-gray-300 group-hover:text-gray-500'
-                  } transition-colors`}
-                ></i>
-              </div>
-            </button>
-          );
-        })}
-
-        {/* Tarjeta 6: Semáforo / Riesgo No-Show (Próximas 48h sin confirmación) */}
-        <button
-          type="button"
-          onClick={() => {
-            setFilterStatus(filterStatus === 'noshow_risk' ? 'all' : 'noshow_risk');
-          }}
-          className={`text-left rounded-xl border p-3 md:p-4 transition-all duration-200 cursor-pointer relative group ${
-            filterStatus === 'noshow_risk'
-              ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-500 shadow-md transform -translate-y-0.5'
-              : 'bg-white border-rose-200 hover:border-rose-400 hover:shadow-sm hover:bg-rose-50/30'
-          }`}
-          title={filterStatus === 'noshow_risk' ? 'Quitar filtro de Riesgo No-Show' : 'Filtrar citas con Riesgo de No-Show en próximas 48h'}
-        >
-          <div className="flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <p
-                  className={`text-xs md:text-sm font-medium truncate ${
-                    filterStatus === 'noshow_risk' ? 'text-rose-900 font-semibold' : 'text-rose-700'
-                  }`}
-                >
-                  Riesgo No-Show
-                </p>
-                {filterStatus === 'noshow_risk' ? (
-                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-rose-500 text-white text-[10px]">
-                    <i className="ri-check-line"></i>
-                  </span>
-                ) : noShowRiskCount > 0 ? (
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                  </span>
-                ) : null}
-              </div>
-              <p className="text-xl md:text-2xl font-bold mt-1 text-rose-600">
-                {noShowRiskCount}
-              </p>
-            </div>
-            <div
-              className={`w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-full flex-shrink-0 transition-transform group-hover:scale-105 bg-rose-100 text-rose-700 border border-rose-200 ${
-                filterStatus === 'noshow_risk' ? 'ring-2 ring-rose-400 ring-offset-1' : ''
-              }`}
-            >
-              <i className="ri-alarm-warning-line text-lg md:text-xl"></i>
-            </div>
+      {/* Filtros: vista, búsqueda, estados y especialistas */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-3 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex p-1 bg-gray-100 rounded-xl" role="tablist" aria-label="Tipo de vista">
+            {([['list', 'Agenda', 'ri-list-check'], ['calendar', 'Calendario', 'ri-calendar-line']] as const).map(([v, label, icon]) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={currentView === v}
+                onClick={() => setCurrentView(v)}
+                className={`flex-1 sm:flex-none px-4 h-10 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  currentView === v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <i className={`${icon} ${currentView === v ? 'text-sky-600' : ''}`}></i>
+                {label}
+              </button>
+            ))}
           </div>
-          <div className="mt-2.5 flex items-center justify-between text-[11px] pt-2 border-t border-rose-100">
-            <span
-              className={`${
-                filterStatus === 'noshow_risk' ? 'text-rose-700 font-semibold' : 'text-rose-500 group-hover:text-rose-700'
-              } transition-colors`}
-            >
-              {filterStatus === 'noshow_risk' ? 'Filtro activo' : 'Próx. 48h sin confirmar'}
-            </span>
-            <i
-              className={`ri-arrow-right-s-line text-xs ${
-                filterStatus === 'noshow_risk' ? 'text-rose-500 font-bold' : 'text-rose-300 group-hover:text-rose-500'
-              } transition-colors`}
-            ></i>
+          <div className="relative flex-1">
+            <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            <input
+              type="search"
+              placeholder="Buscar paciente, doctor o teléfono…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full h-12 sm:h-full min-h-[48px] pl-10 pr-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm"
+            />
           </div>
-        </button>
-      </div>
+        </div>
 
-      {/* Banner Informativo de Filtro Activo con botón de reseteo */}
-      {filterStatus !== 'all' && (
-        <div className={`flex items-center justify-between px-4 py-2.5 rounded-xl text-sm animate-fade-in shadow-xs ${
-          filterStatus === 'noshow_risk'
-            ? 'bg-rose-50 border border-rose-300 text-rose-900'
-            : 'bg-sky-50/80 border border-sky-200 text-sky-900'
-        }`}>
-          <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full animate-pulse ${
-              filterStatus === 'noshow_risk' ? 'bg-rose-500' : 'bg-sky-500'
-            }`}></span>
-            <span>
-              {filterStatus === 'noshow_risk' ? (
-                <>
-                  Filtrando agenda por: <strong>🚨 Riesgo de No-Show (Próximas 48h sin confirmar asistencia)</strong> ({filteredAppointments.length} citas detectadas)
-                </>
-              ) : (
-                <>
-                  Filtrando agenda por estado:{' '}
-                  <strong>
-                    {estadosCita.find((e) => e.value.toLowerCase() === filterStatus.toLowerCase())?.label ||
-                      filterStatus}
-                  </strong>{' '}
-                  ({filteredAppointments.length} citas encontradas)
-                </>
-              )}
-            </span>
-          </div>
+        {/* Estados: se desplazan en horizontal en el móvil */}
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none]" role="group" aria-label="Filtrar por estado">
           <button
+            type="button"
             onClick={() => setFilterStatus('all')}
-            className={`text-xs font-semibold px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 shadow-xs cursor-pointer ${
-              filterStatus === 'noshow_risk'
-                ? 'text-rose-700 hover:text-rose-900 bg-white border border-rose-300 hover:bg-rose-100'
-                : 'text-sky-700 hover:text-sky-900 bg-white border border-sky-300 hover:bg-sky-100'
+            aria-pressed={filterStatus === 'all'}
+            className={`h-9 px-3 rounded-full text-sm font-semibold whitespace-nowrap border cursor-pointer transition-colors ${
+              filterStatus === 'all' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
             }`}
           >
-            <i className="ri-close-line"></i>
-            Mostrar todas las citas
+            Todas <span className="opacity-60 font-medium">{baseAppointments.length}</span>
+          </button>
+          {ESTADOS_CITA.map((estado) => {
+            const active = filterStatus.toLowerCase() === estado.value.toLowerCase();
+            return (
+              <button
+                key={estado.value}
+                type="button"
+                onClick={() => setFilterStatus(active ? 'all' : estado.value)}
+                aria-pressed={active}
+                title={`${estado.label}: ${estado.resumen}`}
+                className={`h-9 px-3 rounded-full text-sm font-semibold whitespace-nowrap border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                  active ? `${estado.solid} border-transparent` : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${active ? 'bg-white' : estado.dotColor}`}></span>
+                {estado.label} <span className="opacity-60 font-medium">{getStatusCount(estado.value)}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setFilterStatus(filterStatus === 'noshow_risk' ? 'all' : 'noshow_risk')}
+            aria-pressed={filterStatus === 'noshow_risk'}
+            title={AVISOS_ASISTENCIA.sinConfirmar.descripcion}
+            className={`h-9 px-3 rounded-full text-sm font-semibold whitespace-nowrap border cursor-pointer transition-colors flex items-center gap-1.5 ${
+              filterStatus === 'noshow_risk'
+                ? 'bg-rose-600 text-white border-rose-600'
+                : noShowRiskCount > 0
+                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
+            }`}
+          >
+            <i className="ri-alarm-warning-line"></i>
+            {AVISOS_ASISTENCIA.sinConfirmar.corto} <span className="opacity-70 font-medium">{noShowRiskCount}</span>
           </button>
         </div>
-      )}
 
-      {/* Main Content Card */}
-      <div className="bg-white rounded-xl border border-gray-200 p-4 md:p-6">
-        {/* Barra de Filtro Rápido por Doctor para el Director General */}
-        {(!isDoctorMode || !activeDoctor) && doctores.length > 0 && (
-          <div className="mb-4 p-3 bg-slate-50/80 rounded-xl border border-gray-200/80 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider mr-1 flex items-center gap-1.5">
-              <i className="ri-shield-user-line text-sky-600"></i> Vista Director:
-            </span>
+        {/* Explicación del filtro activo */}
+        {(selectedEstado || filterStatus === 'noshow_risk') && (
+          <div className="flex items-start gap-2 text-sm text-gray-600 bg-gray-50 rounded-xl px-3 py-2.5">
+            <i className="ri-information-line text-sky-600 mt-0.5"></i>
+            <p className="flex-1">
+              {selectedEstado ? (
+                <><b className="text-gray-900">{selectedEstado.label}:</b> {selectedEstado.descripcion}</>
+              ) : (
+                <><b className="text-gray-900">{AVISOS_ASISTENCIA.sinConfirmar.label}:</b> {AVISOS_ASISTENCIA.sinConfirmar.descripcion}</>
+              )}
+            </p>
+            <button type="button" onClick={() => setFilterStatus('all')} className="text-xs font-semibold text-sky-700 hover:text-sky-900 whitespace-nowrap cursor-pointer">
+              Quitar filtro
+            </button>
+          </div>
+        )}
+
+        {/* Especialistas (vista de dirección) */}
+        {showDoctorChips && (
+          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] border-t border-gray-100 pt-3" role="group" aria-label="Filtrar por especialista">
             <button
               type="button"
               onClick={() => setSelectedDoctorFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
-                selectedDoctorFilter === 'all'
-                  ? 'bg-gray-900 text-white border-gray-900 shadow-xs'
-                  : 'bg-white hover:bg-gray-100 text-gray-700 border-gray-200'
+              aria-pressed={selectedDoctorFilter === 'all'}
+              className={`h-9 px-3 rounded-lg text-sm font-semibold whitespace-nowrap border cursor-pointer ${
+                selectedDoctorFilter === 'all' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
               }`}
             >
-              🏥 Todos los Doctores ({appointments.length})
+              Todos los especialistas
             </button>
             {doctores.map((doc) => {
-              const count = appointments.filter(a => Number(a.id_trabajador) === Number(doc.id_trabajador)).length;
               const isSelected = selectedDoctorFilter === String(doc.id_trabajador);
               return (
                 <button
                   key={doc.id_trabajador}
                   type="button"
-                  onClick={() => setSelectedDoctorFilter(String(doc.id_trabajador))}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
-                      : 'bg-white hover:bg-teal-50 text-gray-700 border-gray-200 hover:border-teal-300'
+                  onClick={() => setSelectedDoctorFilter(isSelected ? 'all' : String(doc.id_trabajador))}
+                  aria-pressed={isSelected}
+                  className={`h-9 px-3 rounded-lg text-sm font-semibold whitespace-nowrap border cursor-pointer flex items-center gap-2 ${
+                    isSelected ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
                   }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-white' : (doc.palette?.dot || 'bg-teal-500')}`}></span>
-                  <span>{doc.displayName}</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${isSelected ? 'bg-teal-700 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                    {count}
-                  </span>
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: doc.palette?.hex || '#0ea5e9' }}></span>
+                  {doc.displayName}
                 </button>
               );
             })}
           </div>
         )}
+      </div>
 
-        {/* Controls - Stacked on mobile */}
-        <div className="flex flex-col gap-3 md:gap-4 mb-4 md:mb-6">
-          {/* View Toggle Buttons */}
-          <div className="flex bg-gray-100/90 p-1 rounded-xl w-full sm:w-auto shadow-inner border border-gray-200/60">
-            <button
-              type="button"
-              onClick={() => setCurrentView('list')}
-              className={`flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                currentView === 'list'
-                  ? 'bg-white text-gray-900 shadow-sm border border-gray-200/70 font-extrabold'
-                  : 'text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
-            >
-              <i className={`ri-list-check text-base ${currentView === 'list' ? 'text-sky-600' : 'text-gray-400'}`}></i>
-              <span>Agenda de Citas</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrentView('calendar')}
-              className={`flex-1 sm:flex-none min-h-[44px] px-4 py-2.5 rounded-lg font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                currentView === 'calendar'
-                  ? 'bg-white text-gray-900 shadow-sm border border-gray-200/70 font-extrabold'
-                  : 'text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
-            >
-              <i className={`ri-calendar-line text-base ${currentView === 'calendar' ? 'text-sky-600' : 'text-gray-400'}`}></i>
-              <span>Calendario Mensual</span>
-            </button>
-          </div>
-
-          {/* Search and Filters */}
-          <div className="flex flex-col md:flex-row gap-3 md:ml-auto md:w-auto items-stretch md:items-center">
-            {/* Search Input */}
-            <div className="relative flex-1 md:w-64">
-              <input
-                type="text"
-                placeholder="Buscar citas o doctor..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full min-h-[44px] pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm"
-              />
-              <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
-            </div>
-
-            {/* Selector de Especialista / Subcuenta */}
-            {isDoctorMode && activeDoctor ? (
-              <div className="min-h-[44px] px-3.5 py-2 bg-purple-50 border border-purple-200 rounded-lg flex items-center gap-2 text-purple-900 text-sm font-semibold">
-                <i className="ri-stethoscope-line text-purple-600"></i>
-                <span className="truncate">Mi Agenda: {activeDoctor.displayName}</span>
-              </div>
-            ) : currentUser.isDoctor && !currentUser.isAdmin ? (
-              <div className="min-h-[44px] px-3.5 py-2 bg-sky-50 border border-sky-200 rounded-lg flex items-center gap-2 text-sky-800 text-sm font-semibold">
-                <i className="ri-stethoscope-line text-sky-600"></i>
-                <span className="truncate">Mi Agenda: {currentUser.nombre}</span>
-              </div>
-            ) : (
-              <select
-                value={selectedDoctorFilter}
-                onChange={(e) => setSelectedDoctorFilter(e.target.value)}
-                className="w-full md:w-auto min-h-[44px] px-3.5 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm font-medium bg-white text-gray-800 cursor-pointer"
-              >
-                <option value="all">👨‍⚕️ Todos los especialistas ({appointments.length})</option>
-                {doctores.map((doc) => {
-                  const docCount = appointments.filter(a => Number(a.id_trabajador) === Number(doc.id_trabajador)).length;
-                  return (
-                    <option key={doc.id_trabajador} value={String(doc.id_trabajador)}>
-                      {doc.displayName} ({docCount} citas)
-                    </option>
-                  );
-                })}
-              </select>
-            )}
-
-            {/* Filter Dropdown - Full width on mobile */}
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full md:w-auto min-h-[44px] px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm cursor-pointer"
-            >
-              <option value="all">Todos los estados</option>
-              <option value="noshow_risk">🚨 Riesgo No-Show (Próx. 48h sin confirmar)</option>
-              {estadosCita.map((estado) => (
-                <option key={estado.value} value={estado.value}>{estado.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Views */}
-        {currentView === 'calendar' && (
+      {/* Vistas */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-3 sm:p-4 md:p-5">
+        {currentView === 'calendar' ? (
           <CalendarView
             appointments={filteredAppointments}
             onEditAppointment={handleEditAppointment}
             onCreateAppointment={handleCreateAppointment}
+            clinicName={clinicName}
           />
-        )}
-
-        {currentView === 'list' && (
-          <ListView
-            appointments={filteredAppointments}
-            onEditAppointment={handleEditAppointment}
-          />
+        ) : (
+          <ListView appointments={filteredAppointments} onEditAppointment={handleEditAppointment} clinicName={clinicName} />
         )}
       </div>
+
+      {showGuide && <EstadosGuide onClose={() => setShowGuide(false)} />}
 
       <AppointmentModal
         isOpen={isModalOpen}
