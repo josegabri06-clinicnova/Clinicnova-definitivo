@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isSuperAdminEmail } from '@/utils/superadmin';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
@@ -13,83 +14,80 @@ interface SidebarProps {
   userInicial: string;
 }
 
-const menuItems = [
+interface MenuItem {
+  name: string;
+  path: string;
+  icon: string;
+  badge?: string;
+  superAdminOnly?: boolean;
+}
+
+interface MenuGroup {
+  id: string;
+  label: string;
+  icon: string;
+  items: MenuItem[];
+}
+
+/** Accesos directos siempre visibles, fuera de los grupos */
+const topItems: MenuItem[] = [
+  { name: 'Dashboard', path: '/admin/dashboard', icon: 'ri-dashboard-line' },
+];
+
+/** Secciones agrupadas y plegables */
+const menuGroups: MenuGroup[] = [
   {
-    name: 'Dashboard',
-    path: '/admin/dashboard',
-    icon: 'ri-dashboard-line',
+    id: 'pacientes',
+    label: 'Agenda y pacientes',
+    icon: 'ri-calendar-2-line',
+    items: [
+      { name: 'Citas', path: '/admin/citas', icon: 'ri-calendar-check-line' },
+      { name: 'Pacientes', path: '/admin/pacientes', icon: 'ri-user-heart-line' },
+      { name: 'Historial Médico', path: '/admin/historial-medico', icon: 'ri-file-list-3-line' },
+      { name: 'Chat WhatsApp', path: '/admin/chat', icon: 'ri-whatsapp-line', badge: 'En vivo' },
+    ],
   },
   {
-    name: 'Equipo & Doctores',
-    path: '/admin/equipo',
-    icon: 'ri-team-line',
-    badge: 'PIN',
+    id: 'facturacion',
+    label: 'Ventas y facturación',
+    icon: 'ri-money-euro-circle-line',
+    items: [
+      { name: 'Presupuestos', path: '/admin/presupuestos', icon: 'ri-file-list-2-line', badge: 'Nuevo' },
+      { name: 'Facturas', path: '/admin/facturas', icon: 'ri-file-text-line' },
+      { name: 'Procesar Factura IA', path: '/admin/procesar-factura', icon: 'ri-sparkling-line' },
+      { name: 'Informes Fiscales', path: '/admin/informes-fiscales', icon: 'ri-bar-chart-box-line' },
+    ],
   },
   {
-    name: 'Clínicas',
-    path: '/admin/clinicas',
+    id: 'clinica',
+    label: 'Clínica y ajustes',
     icon: 'ri-hospital-line',
-    superAdminOnly: true,
-    badge: 'SuperAdmin',
-  },
-  {
-    name: 'Pacientes',
-    path: '/admin/pacientes',
-    icon: 'ri-user-heart-line',
-  },
-  {
-    name: 'Citas',
-    path: '/admin/citas',
-    icon: 'ri-calendar-check-line',
-  },
-  {
-    name: 'Equipo & PINs',
-    path: '/admin/equipo',
-    icon: 'ri-team-line',
-  },
-  {
-    name: 'Chat WhatsApp',
-    path: '/admin/chat',
-    icon: 'ri-whatsapp-line',
-    badge: 'En vivo',
-  },
-  {
-    name: 'Historial Médico',
-    path: '/admin/historial-medico',
-    icon: 'ri-file-list-3-line',
-  },
-  {
-    name: 'Procesar Factura IA',
-    path: '/admin/procesar-factura',
-    icon: 'ri-sparkling-line',
-  },
-  {
-    name: 'Presupuestos',
-    path: '/admin/presupuestos',
-    icon: 'ri-file-list-2-line',
-    badge: 'Nuevo',
-  },
-  {
-    name: 'Facturas',
-    path: '/admin/facturas',
-    icon: 'ri-file-text-line',
-  },
-  {
-    name: 'Informes Fiscales',
-    path: '/admin/informes-fiscales',
-    icon: 'ri-bar-chart-box-line',
-  },
-  {
-    name: 'Registro de accesos',
-    path: '/admin/auditoria',
-    icon: 'ri-shield-keyhole-line',
-  },
-  {
-    name: 'Configuración',
-    path: '/admin/configuracion',
-    icon: 'ri-settings-3-line',
+    items: [
+      { name: 'Equipo & PINs', path: '/admin/equipo', icon: 'ri-team-line', badge: 'PIN' },
+      { name: 'Clínicas', path: '/admin/clinicas', icon: 'ri-hospital-line', superAdminOnly: true, badge: 'SuperAdmin' },
+      { name: 'Registro de accesos', path: '/admin/auditoria', icon: 'ri-shield-keyhole-line' },
+      { name: 'Configuración', path: '/admin/configuracion', icon: 'ri-settings-3-line' },
+    ],
   },
 ];
+
+const DOCTOR_ALLOWED_PATHS = ['/admin/citas', '/admin/pacientes', '/admin/historial-medico', '/admin/presupuestos'];
+const GROUPS_STORAGE_KEY = 'clinicnova_sidebar_groups';
+const DEFAULT_OPEN_GROUPS: Record<string, boolean> = { pacientes: true, facturacion: false, clinica: false };
+
+function readOpenGroups(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(GROUPS_STORAGE_KEY);
+    if (raw) return { ...DEFAULT_OPEN_GROUPS, ...JSON.parse(raw) };
+  } catch {
+    // almacenamiento no disponible: se usan los valores por defecto
+  }
+  return DEFAULT_OPEN_GROUPS;
+}
+
+function isPathActive(pathname: string, path: string) {
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
 
 export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, userName, userEmail, userInicial }: SidebarProps) {
   const location = useLocation();
@@ -98,6 +96,71 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
 
   // Check if user is superadmin
   const isSuperAdmin = isSuperAdminEmail(userEmail);
+
+  // Grupos abiertos/cerrados (se recuerda en este navegador)
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readOpenGroups);
+  const toggleGroup = (id: string) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try { localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next)); } catch { /* sin almacenamiento */ }
+      return next;
+    });
+  };
+
+  const isVisible = (item: MenuItem) => {
+    // En Modo Doctor con PIN, aislar estrictamente a tareas clínicas
+    if (isDoctorMode && !DOCTOR_ALLOWED_PATHS.includes(item.path)) return false;
+    if (item.superAdminOnly && !isSuperAdmin) return false;
+    return true;
+  };
+
+  const visibleTop = topItems.filter(isVisible);
+  const visibleGroups = menuGroups
+    .map((g) => ({ ...g, items: g.items.filter(isVisible) }))
+    .filter((g) => g.items.length > 0);
+
+  const renderBadge = (badge: string) => (
+    <span
+      className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 flex-shrink-0 ${
+        badge === 'En vivo'
+          ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-300'
+          : 'bg-indigo-500/10 text-indigo-700 border border-indigo-200/50'
+      }`}
+    >
+      {badge === 'En vivo' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>}
+      {badge}
+    </span>
+  );
+
+  const renderItem = (item: MenuItem, nested: boolean) => {
+    const isActive = isPathActive(location.pathname, item.path);
+    const itemName = isDoctorMode && item.path === '/admin/citas' ? 'Mi Agenda' : item.name;
+    return (
+      <li key={item.path}>
+        <Link
+          to={item.path}
+          onClick={handleMenuItemClick}
+          title={!isOpen ? itemName : undefined}
+          className={`flex items-center gap-3 px-3 ${nested && isOpen ? 'py-2 pl-4' : 'py-2.5'} rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+            isActive
+              ? 'bg-sky-50 text-sky-600 font-semibold shadow-2xs'
+              : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium'
+          }`}
+        >
+          <i className={`${item.icon} ${nested && isOpen ? 'text-lg' : 'text-xl'} ${isActive ? 'text-sky-600' : 'text-gray-500'}`}></i>
+          {isOpen && (
+            <div className="flex items-center justify-between gap-2 flex-1 min-w-0">
+              <span className={`truncate ${nested ? 'text-[15px]' : ''}`}>{itemName}</span>
+              {item.badge && !isDoctorMode && (item.badge === 'En vivo' ? (
+                // Indicador compacto para que el nombre no se corte
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" title="En vivo"></span>
+              ) : renderBadge(item.badge))}
+            </div>
+          )}
+        </Link>
+      </li>
+    );
+  };
 
   const handleMenuItemClick = () => {
     // Cerrar sidebar en móvil al hacer clic en un ítem
@@ -151,62 +214,51 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
           {/* Navigation */}
           <nav className="flex-1 overflow-y-auto py-4">
             <ul className="space-y-1 px-3">
-              {menuItems.map((item) => {
-                // Si estamos en Modo Doctor con PIN, aislar estrictamente a tareas clínicas (solo su agenda y pacientes)
-                if (isDoctorMode) {
-                  const doctorAllowedPaths = ['/admin/citas', '/admin/pacientes', '/admin/historial-medico', '/admin/presupuestos'];
-                  if (!doctorAllowedPaths.includes(item.path)) {
-                    return null;
-                  }
-                }
+              {visibleTop.map((item) => renderItem(item, false))}
+            </ul>
 
-                // Hide superadmin-only items for non-superadmin users
-                if (item.superAdminOnly && !isSuperAdmin) {
-                  return null;
-                }
-
-                const isActive = location.pathname === item.path;
-                let itemName = item.name;
-                if (isDoctorMode) {
-                  if (item.path === '/admin/citas') itemName = 'Mi Agenda';
-                }
+            <div className="mt-3 space-y-1 px-3">
+              {visibleGroups.map((group) => {
+                const hasActive = group.items.some((i) => isPathActive(location.pathname, i.path));
+                // En Modo Doctor (pocas opciones) y con la barra contraída, todo se muestra sin plegar
+                const expanded = !isOpen || isDoctorMode || hasActive || !!openGroups[group.id];
+                const hiddenBadge = !expanded && !isDoctorMode ? group.items.find((i) => i.badge === 'En vivo' || i.badge === 'Nuevo') : undefined;
 
                 return (
-                  <li key={item.path}>
-                    <Link
-                      to={item.path}
-                      onClick={handleMenuItemClick}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-                        isActive
-                          ? 'bg-sky-50 text-sky-600 font-semibold shadow-2xs'
-                          : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium'
-                      }`}
+                  <div key={group.id} className={isOpen ? '' : 'pt-2 mt-2 border-t border-gray-100'}>
+                    {isOpen && !isDoctorMode && (
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(group.id)}
+                        aria-expanded={expanded}
+                        disabled={hasActive}
+                        title={hasActive ? 'Contiene la página actual' : undefined}
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors ${
+                          hasActive ? 'text-gray-700 cursor-default' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-50 cursor-pointer'
+                        }`}
+                      >
+                        <i className={`${group.icon} text-sm`}></i>
+                        <span className="flex-1 text-left truncate">{group.label}</span>
+                        {hiddenBadge && (
+                          <span
+                            className={`w-2 h-2 rounded-full ${hiddenBadge.badge === 'En vivo' ? 'bg-emerald-500 animate-pulse' : 'bg-indigo-500'}`}
+                            title={`${hiddenBadge.name}: ${hiddenBadge.badge}`}
+                          ></span>
+                        )}
+                        <i className={`ri-arrow-down-s-line text-base transition-transform duration-200 ${expanded ? '' : '-rotate-90'}`}></i>
+                      </button>
+                    )}
+                    <div
+                      className={`grid transition-[grid-template-rows] duration-200 ease-out ${expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
                     >
-                      <i className={`${item.icon} text-xl ${isActive ? 'text-sky-600' : 'text-gray-500'}`}></i>
-                      {isOpen && (
-                        <div className="flex items-center justify-between flex-1 min-w-0">
-                          <span className="truncate">{itemName}</span>
-                          {item.badge && !isDoctorMode && (
-                            <span
-                              className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 ${
-                                item.badge === 'En vivo'
-                                  ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-300'
-                                  : 'bg-indigo-500/10 text-indigo-700 border border-indigo-200/50'
-                              }`}
-                            >
-                              {item.badge === 'En vivo' && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                              )}
-                              {item.badge}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </Link>
-                  </li>
+                      <ul className={`overflow-hidden space-y-0.5 ${isOpen && !isDoctorMode ? 'ml-2 pl-2 border-l border-gray-100' : ''}`}>
+                        {group.items.map((item) => renderItem(item, true))}
+                      </ul>
+                    </div>
+                  </div>
                 );
               })}
-            </ul>
+            </div>
 
             {/* Botón de Bloqueo / Cambio de Doctor para ordenador compartido */}
             {isDoctorMode ? (
