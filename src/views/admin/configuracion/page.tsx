@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import MfaSettings from '@/components/security/MfaSettings';
 import AiAssistantSettings from '@/components/security/AiAssistantSettings';
 import WhatsAppTemplatesSettings from '@/components/security/WhatsAppTemplatesSettings';
@@ -35,6 +36,8 @@ interface ClinicState {
 }
 
 export default function Configuracion() {
+  const { user: currentUser } = useCurrentUser();
+  const activeClinicId = currentUser.id_clinica ?? null;
   const [activeTab, setActiveTab] = useState<'clinic' | 'team' | 'billing' | 'reviews' | 'account' | 'preferences'>('clinic');
 
   // Estados de Google Reviews Booster
@@ -130,26 +133,12 @@ export default function Configuracion() {
 
   // Cargar datos reales de la clínica desde la API / Supabase
   useEffect(() => {
+    if (!activeClinicId) return;
     const fetchClinicAndWhatsApp = async () => {
       try {
         setLoading(true);
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-
-        let clinicId = 1;
-
-        if (session?.user) {
-          const { data: link } = await supabase
-            .from('usuarios_clinica')
-            .select('id_clinica')
-            .eq('user_id', session.user.id)
-            .maybeSingle();
-
-          if (link?.id_clinica) {
-            clinicId = link.id_clinica;
-          }
-        }
+        // Clínica activa (la elegida en el selector si eres superadmin)
+        const clinicId = activeClinicId;
 
         // Consultar el endpoint de configuración de la clínica
         const res = await fetch(`/api/clinicas/settings?clinicId=${clinicId}`);
@@ -189,7 +178,7 @@ export default function Configuracion() {
     };
 
     fetchClinicAndWhatsApp();
-  }, []);
+  }, [activeClinicId]);
 
   const handleWhatsAppRelink = async () => {
     if (!whatsapp.id_clinica) {

@@ -256,7 +256,8 @@ export async function upsertBodyZoneTreatment(
 export async function getPatientDocumentsAndInvoices(
   patientId: number | string,
   patientName?: string,
-  patientPhone?: string
+  patientPhone?: string,
+  clinicId?: number | null
 ): Promise<PatientDocumentInvoice[]> {
   const documents: PatientDocumentInvoice[] = [];
   if (!supabase || !patientId) return documents;
@@ -268,6 +269,9 @@ export async function getPatientDocumentsAndInvoices(
       .select("*")
       .order("created_at", { ascending: false });
 
+    if (clinicId) {
+      facturasQuery = facturasQuery.eq("id_clinica", clinicId);
+    }
     if (patientName) {
       facturasQuery = facturasQuery.ilike("cliente_nombre", `%${patientName.trim()}%`);
     }

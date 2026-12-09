@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { supabase } from '../../../lib/supabase';
 
 interface Factura {
@@ -59,14 +60,18 @@ export default function InformesFiscales() {
   const [loading, setLoading] = useState(true);
 
   const availableYears = Array.from({ length: 5 }, (_, i) => currentYear - i);
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
 
   useEffect(() => {
+    if (!clinicId) return;
     const loadFacturas = async () => {
       setLoading(true);
       try {
         const { data, error } = await supabase
           .from('facturas')
           .select('*')
+          .eq('id_clinica', clinicId)
           .order('fecha_emision', { ascending: false });
 
         if (error) throw error;
@@ -109,7 +114,7 @@ export default function InformesFiscales() {
     };
 
     loadFacturas();
-  }, []);
+  }, [clinicId]);
 
   const quarterInvoices = useMemo(() => {
     const { start, end } = getQuarterDates(selectedYear, selectedQuarter);

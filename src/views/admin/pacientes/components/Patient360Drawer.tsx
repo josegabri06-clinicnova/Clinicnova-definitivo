@@ -97,10 +97,11 @@ export default function Patient360Drawer({
       setLoading(true);
       const [clinicalRec, docs, apptsRes] = await Promise.all([
         getPatientClinicalRecord(patient.id_cliente),
-        getPatientDocumentsAndInvoices(patient.id_cliente, patient.nombre, patient.telefono),
+        getPatientDocumentsAndInvoices(patient.id_cliente, patient.nombre, patient.telefono, patient.id_clinica || 1),
         supabase
           .from('citas_generadas_v2')
           .select('*')
+          .eq('id_clinica', patient.id_clinica || 1)
           .or(`id_cliente.eq.${patient.id_cliente},telefono.eq.${patient.telefono}`)
           .order('fecha', { ascending: false }),
       ]);

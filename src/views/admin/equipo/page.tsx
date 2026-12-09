@@ -58,7 +58,9 @@ export default function EquipoPage() {
   };
 
   useEffect(() => {
+    if (!user.id_clinica) return;
     fetchTeam();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id_clinica]);
 
   const generateRandomPin = () => {

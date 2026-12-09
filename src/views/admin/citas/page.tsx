@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { ESTADOS_CITA, getEstadoCita, isAsistenciaSinConfirmar, AVISOS_ASISTENCIA } from '@/lib/estados-cita';
@@ -27,6 +27,11 @@ interface Appointment {
 
 export default function CitasPage() {
   const { user: currentUser } = useCurrentUser();
+  // Clínica para la que se piden las citas: si llega una respuesta de otra clínica (petición antigua), se descarta
+  const activeClinicRef = useRef<number | null>(null);
+  useEffect(() => {
+    activeClinicRef.current = currentUser.id_clinica ?? null;
+  }, [currentUser.id_clinica]);
   const { activeDoctor, isDoctorMode, exitDoctorMode } = useDoctorSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCitaId = searchParams.get('citaId');
@@ -149,15 +154,16 @@ export default function CitasPage() {
   }, [appointments]);
 
   useEffect(() => {
+    if (!currentUser.id_clinica) return;
     // 1. Carga inicial con spinner de pantalla
     loadAppointments(true);
 
-    // 2. Suscripción en tiempo real con Supabase Realtime (WebSockets)
+    // 2. Suscripción en tiempo real con Supabase Realtime (WebSockets), solo de esta clínica
     const channel = supabase
-      .channel('realtime_admin_citas')
+      .channel(`realtime_admin_citas_${currentUser.id_clinica}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'citas_generadas_v2' },
+        { event: '*', schema: 'public', table: 'citas_generadas_v2', filter: `id_clinica=eq.${currentUser.id_clinica}` },
         (payload) => {
           console.log('[Dashboard Realtime] Cambio en citas_generadas_v2 detectado:', payload);
           loadAppointments(false);
@@ -194,9 +200,11 @@ export default function CitasPage() {
       if (showFullLoading) {
         setLoading(true);
       }
-      const clinicId = currentUser.id_clinica || 1;
+      const clinicId = currentUser.id_clinica;
+      if (!clinicId) return;
       const res = await fetch(`/api/citas/manage?clinicId=${clinicId}`);
       const data = await res.json();
+      if (clinicId !== activeClinicRef.current) return;
 
       if (data.success && Array.isArray(data.doctores)) {
         setDoctores((prev) => {

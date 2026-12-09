@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { supabase } from '../../../lib/supabase';
 import Patient360Drawer from './components/Patient360Drawer';
 
@@ -12,6 +13,8 @@ interface Paciente {
 }
 
 export default function PacientesPage() {
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -27,8 +30,10 @@ export default function PacientesPage() {
   });
 
   useEffect(() => {
+    if (!clinicId) return;
     cargarPacientes();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId]);
 
   const cargarPacientes = async () => {
     try {
@@ -36,6 +41,7 @@ export default function PacientesPage() {
       const { data, error } = await supabase
         .from('clientes')
         .select('*')
+        .eq('id_clinica', clinicId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -102,7 +108,7 @@ export default function PacientesPage() {
           .insert([{
             nombre: formData.nombre,
             telefono: formData.telefono,
-            id_clinica: 1
+            id_clinica: clinicId
           }]);
 
         if (error) throw error;

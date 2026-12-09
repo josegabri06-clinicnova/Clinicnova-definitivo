@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { supabase } from '../../../lib/supabase';
 
 interface DatosFactura {
@@ -37,6 +38,8 @@ export default function ProcesarFacturaPage() {
   const [facturaSeleccionada, setFacturaSeleccionada] = useState<Factura | null>(null);
   const [userId, setUserId] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
 
   // Obtener el user_id del usuario autenticado
   useEffect(() => {
@@ -47,8 +50,13 @@ export default function ProcesarFacturaPage() {
       }
     };
     getUserId();
-    cargarFacturas();
   }, []);
+
+  useEffect(() => {
+    if (!clinicId) return;
+    cargarFacturas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId]);
 
   const handleArchivoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -112,18 +120,8 @@ export default function ProcesarFacturaPage() {
 
   const guardarEnSupabase = async (datos: DatosFactura, pdfUrl?: string | null) => {
     try {
-      // Obtener la clínica asociada al usuario autenticado
-      const { data: { session } } = await supabase.auth.getSession();
-      const uid = session?.user?.id;
-
-      const { data: ucData } = await supabase
-        .from('usuarios_clinica')
-        .select('id_clinica')
-        .eq('user_id', uid)
-        .limit(1)
-        .maybeSingle();
-
-      const clinicaId = ucData?.id_clinica ?? null;
+      // Clínica activa (la elegida en el selector si eres superadmin)
+      const clinicaId = clinicId;
 
       if (!clinicaId) {
         console.error('No se encontró clínica asociada al usuario');
@@ -195,15 +193,8 @@ export default function ProcesarFacturaPage() {
       setDatosExtraidos(datos);
 
       // Obtener clinicaId para subir el PDF
-      const { data: { session } } = await supabase.auth.getSession();
-      const uid = session?.user?.id;
-      const { data: ucData } = await supabase
-        .from('usuarios_clinica')
-        .select('id_clinica')
-        .eq('user_id', uid)
-        .limit(1)
-        .maybeSingle();
-      const clinicaId = ucData?.id_clinica ?? null;
+      // Clínica activa (la elegida en el selector si eres superadmin)
+      const clinicaId = clinicId;
 
       // Subir PDF a Storage
       let pdfUrl: string | null = null;
@@ -244,6 +235,7 @@ export default function ProcesarFacturaPage() {
       const { data, error: supabaseError } = await supabase
         .from('facturas')
         .select('*')
+        .eq('id_clinica', clinicId)
         .order('created_at', { ascending: false })
         .limit(20);
 

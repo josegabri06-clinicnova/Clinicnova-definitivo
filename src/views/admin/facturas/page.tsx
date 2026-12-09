@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import InvoiceTable from './components/InvoiceTable';
@@ -25,6 +26,8 @@ interface Factura {
 }
 
 export default function Facturas() {
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
   const [facturas, setFacturas] = useState<Factura[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -50,8 +53,10 @@ export default function Facturas() {
   const [bulkStatusError, setBulkStatusError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!clinicId) return;
     fetchFacturas();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId]);
 
   const fetchFacturas = async () => {
     setLoading(true);
@@ -59,6 +64,7 @@ export default function Facturas() {
       const { data, error } = await supabase
         .from('facturas')
         .select('*')
+        .eq('id_clinica', clinicId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;

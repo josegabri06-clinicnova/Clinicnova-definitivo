@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDoctorSession } from '../../../context/DoctorSessionContext';
 import { useNoIndex } from '../../../hooks/useNoIndex';
+import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import ClinicNovaLogo from '../../../components/ClinicNovaLogo';
 
 interface DoctorItem {
@@ -19,6 +20,8 @@ interface DoctorItem {
 }
 
 export default function PerfilesSelectorPage() {
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
   useNoIndex();
   const navigate = useNavigate();
   const { enterAdminWithPin, enterDoctorWithPin, logoutClinic } = useDoctorSession();
@@ -47,10 +50,11 @@ export default function PerfilesSelectorPage() {
   useEffect(() => {
     const fetchDoctors = async () => {
       try {
-        const res = await fetch('/api/clinicas/equipo');
+        const res = await fetch(`/api/clinicas/equipo?clinicId=${clinicId}`);
         const data = await res.json();
-        if (data.success && Array.isArray(data.doctors)) {
-          setDoctors(data.doctors);
+        const lista = Array.isArray(data.doctores) ? data.doctores : data.doctors;
+        if (data.success && Array.isArray(lista)) {
+          setDoctors(lista);
         } else {
           setDoctors([
             { id_trabajador: 1, nombre: 'Jose', displayName: '👨‍⚕️ Dr. Jose', especialidad: 'Odontología General' },
@@ -68,8 +72,9 @@ export default function PerfilesSelectorPage() {
       }
     };
 
+    if (!clinicId) return;
     fetchDoctors();
-  }, []);
+  }, [clinicId]);
 
   const triggerShake = () => {
     setIsShaking(true);

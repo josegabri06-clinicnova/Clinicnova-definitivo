@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
 import { useDoctorSession, DoctorProfile } from '../../context/DoctorSessionContext';
 import { useIsSuperAdmin } from '../../hooks/useIsSuperAdmin';
+import { useCurrentUser, SUPERADMIN_CLINIC_KEY } from '../../hooks/useCurrentUser';
 import { playChime, showDesktopNotification, requestDesktopNotificationPermission } from '../../utils/audioAlert';
 
 interface TopBarProps {
@@ -70,6 +71,10 @@ export default function TopBar({
   const [pinError, setPinError] = useState('');
   const [pinVerifying, setPinVerifying] = useState(false);
 
+  // Clínica activa (la misma que usan todas las pantallas)
+  const { user: currentUser } = useCurrentUser();
+  const activeClinicId = currentUser.id_clinica ?? null;
+
   // Superadmin Clinic Switcher State
   const { isSuperAdmin } = useIsSuperAdmin();
   const [clinicsList, setClinicsList] = useState<any[]>([]);
@@ -99,20 +104,23 @@ export default function TopBar({
   const activeSuperClinic = clinicsList.find((c) => c.id_clinica === currentSuperClinicId) || clinicsList[0];
 
   const handleSelectSuperClinic = (id: number) => {
-    localStorage.setItem('clinicnova_superadmin_selected_clinic_id', String(id));
-    setCurrentSuperClinicId(id);
     setShowClinicSwitcher(false);
-    window.dispatchEvent(new Event('clinicnova-superadmin-clinic-change'));
+    if (id === currentSuperClinicId) return;
+    localStorage.setItem(SUPERADMIN_CLINIC_KEY, String(id));
+    setCurrentSuperClinicId(id);
+    // Recargar la pantalla actual para que TODO (listas, avisos, chat, ajustes) pase a la nueva clínica
+    window.location.reload();
   };
 
   const fetchDoctorsForPin = async () => {
     try {
-      const res = await fetch('/api/clinicas/equipo');
+      const res = await fetch(`/api/clinicas/equipo?clinicId=${activeClinicId || 1}`);
       const data = await res.json();
-      if (data.success && Array.isArray(data.doctors)) {
-        setDoctorsList(data.doctors);
-        if (data.doctors.length > 0 && !selectedDoctorForPin) {
-          setSelectedDoctorForPin(data.doctors[0]);
+      const lista = Array.isArray(data.doctores) ? data.doctores : data.doctors;
+        if (data.success && Array.isArray(lista)) {
+        setDoctorsList(lista);
+        if (lista.length > 0 && !selectedDoctorForPin) {
+          setSelectedDoctorForPin(lista[0]);
         }
       }
     } catch (err) {
@@ -269,16 +277,19 @@ export default function TopBar({
   };
 
   const fetchNotifications = async () => {
+    if (!activeClinicId) return;
     try {
       const [citasRes, facturasRes] = await Promise.all([
         supabase
           .from('citas_generadas_v2')
           .select('id_cita, nombre_cliente, telefono, motivo, fecha, estado, notas, created_at, updated_at')
+          .eq('id_clinica', activeClinicId)
           .order('updated_at', { ascending: false })
           .limit(20),
         supabase
           .from('facturas')
           .select('id_factura, numero_factura, cliente_nombre, total, estado, fecha_vencimiento, created_at')
+          .eq('id_clinica', activeClinicId)
           .in('estado', ['pendiente', 'vencida'])
           .order('created_at', { ascending: false })
           .limit(5),
@@ -388,13 +399,15 @@ export default function TopBar({
 
   // Carga inicial y suscripción a Supabase Realtime
   useEffect(() => {
+    if (!activeClinicId) return;
     fetchNotifications();
 
+    // Solo avisos de la clínica activa (antes sonaban las citas de todas las clínicas)
     const channel = supabase
-      .channel('realtime_topbar_notifs')
+      .channel(`realtime_topbar_notifs_${activeClinicId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'citas_generadas_v2' },
+        { event: '*', schema: 'public', table: 'citas_generadas_v2', filter: `id_clinica=eq.${activeClinicId}` },
         (payload: any) => {
           fetchNotifications();
 
@@ -478,7 +491,7 @@ export default function TopBar({
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'facturas' },
+        { event: '*', schema: 'public', table: 'facturas', filter: `id_clinica=eq.${activeClinicId}` },
         () => {
           fetchNotifications();
         }
@@ -494,7 +507,8 @@ export default function TopBar({
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeClinicId]);
 
   const handleOpenNotifications = () => {
     const next = !showNotifications;

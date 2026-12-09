@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { logAccess } from '@/utils/api-client';
 import { supabase } from '../../../lib/supabase';
 import {
@@ -18,6 +19,8 @@ interface Patient {
 }
 
 export default function HistorialMedicoPage() {
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -39,8 +42,10 @@ export default function HistorialMedicoPage() {
   });
 
   useEffect(() => {
+    if (!clinicId) return;
     loadPatients();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId]);
 
   const loadPatients = async () => {
     try {
@@ -48,6 +53,7 @@ export default function HistorialMedicoPage() {
       const { data, error } = await supabase
         .from('clientes')
         .select('*')
+        .eq('id_clinica', clinicId)
         .order('nombre', { ascending: true });
 
       if (error) throw error;
