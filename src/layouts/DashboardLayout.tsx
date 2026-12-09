@@ -11,7 +11,9 @@ import { DoctorSessionProvider, useDoctorSession } from '../context/DoctorSessio
 function DashboardLayoutContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
-  const { user } = useCurrentUser() ?? {};
+  const { user, loading: cargandoUsuario } = useCurrentUser() ?? {};
+  // Usuario con sesión pero sin clínica asignada: no se muestra ninguna agenda (antes caía en la clínica 1)
+  const sinClinica = !cargandoUsuario && !!user?.email && !user?.id_clinica;
   const { activeProfile, activeDoctor, isDoctorMode, lockProfile } = useDoctorSession();
 
   // Detectar tamaño de pantalla y ajustar sidebar
@@ -107,7 +109,16 @@ function DashboardLayoutContent() {
 
         {/* Page Content with bottom padding for mobile navigation bar */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 pb-24 lg:pb-6">
-          <Outlet />
+          {sinClinica ? (
+            <div className="max-w-md mx-auto mt-16 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm text-center">
+              <h2 className="text-base font-bold text-slate-900 mb-1">Tu usuario no tiene clínica asignada</h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Pide a la dirección de tu clínica que te añada al equipo con este mismo correo ({user?.email}) y vuelve a entrar.
+              </p>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
 
         {/* Barra de Navegación Inferior Nativa en Móvil */}

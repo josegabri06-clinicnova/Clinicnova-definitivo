@@ -346,7 +346,7 @@ export async function uploadAndRegisterPatientDocument({
   estadoPago = "pagada",
   metodoPago = "tarjeta",
   notas,
-  clinicId = 1,
+  clinicId,
 }: {
   file: File;
   patientId: number | string;
@@ -362,6 +362,7 @@ export async function uploadAndRegisterPatientDocument({
   clinicId?: number;
 }): Promise<{ success: boolean; document?: PatientDocumentInvoice; error?: string }> {
   if (!supabase) return { success: false, error: "Sin conexión a Supabase" };
+  if (!clinicId) return { success: false, error: "No se sabe a qué clínica pertenece el documento." };
 
   try {
     // 1. Subida a Supabase Storage (bucket 'facturas')

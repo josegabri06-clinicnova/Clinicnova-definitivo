@@ -7,7 +7,9 @@ import {
   getAppointmentById,
   confirmAttendance,
   getClinicByPhoneOrId,
-  mapDoctorToWorkerId,
+  buscarClinica,
+  normalizeAppointmentStatus,
+  resolverTrabajador,
   mapWorkerIdToDoctorName,
   getWorkerNameById,
   getCalendarForWorker,
@@ -31,6 +33,7 @@ import {
   sendOfficialBookingTemplate,
   sendOfficialManageTemplate,
   sendOfficialConfirmation48hTemplate,
+  sendOfficialWelcomePortalTemplate,
   sendOfficialConfirmationRequestTemplate,
   sendCtaUrlMessage,
   sendOfficialReminder24hTemplate,
@@ -102,7 +105,13 @@ export async function processIncomingMessage({
   // Obtener o recuperar sesión del paciente
   const session = await getOrCreateSession(from, patientName);
 
-  // Obtener la clínica correspondiente dinámicamente por phone_number_id
+  // Obtener la clínica correspondiente dinámicamente por phone_number_id.
+  // Si el mensaje llega a un número que no es de ninguna clínica, no se responde
+  // (antes se contestaba como si fuera la clínica 1 y las citas acababan en su agenda).
+  if (phoneNumberId && !(await buscarClinica(phoneNumberId))) {
+    console.warn(`[Bot Engine] Mensaje recibido en un número sin clínica asociada (${phoneNumberId}); se ignora.`);
+    return;
+  }
   const clinic = await getClinicByPhoneOrId(phoneNumberId);
   const targetPhoneId = phoneNumberId || clinic.phone_number_id;
 
@@ -550,7 +559,7 @@ export async function processIncomingMessage({
   // 5. Saludo general o mensaje inicial:
   // Enviar exclusivamente la plantilla oficial aprobada en Meta (coger_cita_dentok2)
   // que incluye botones de respuesta rápida ("Reservar cita" y "Gestionar cita")
-  const clinicLabel = clinic.nombre_clinica || "Clínica ClinicNova";
+  const clinicLabel = clinic.nombre_clinica || "tu clínica";
   const clinicSchedule = typeof clinic.horario_atencion === "string" && clinic.horario_atencion.trim()
     ? clinic.horario_atencion.trim()
     : "L-V 08:00-14:00 / 16:00-21:00";
@@ -571,8 +580,9 @@ export async function processIncomingMessage({
  * - Con la ventana de 24h abierta: mensaje interactivo con 3 botones
  *   [✅ Confirmar] [📅 Cambiar fecha] [❌ No podré ir].
  * - Con la ventana cerrada: plantilla oficial `solicitud_confirmacion_cita` (mismos 3 botones,
- *   con el ID de la cita en el payload). Si aún no está aprobada en Meta, se usa la antigua
- *   `confirmacion_cita_48h` y, en último caso, texto con el enlace al portal.
+ *   con el ID de la cita en el payload). Si aún no está aprobada en Meta: para citas ya
+ *   confirmadas, la antigua `confirmacion_cita_48h`; para citas Pendientes, `bienvenida_portal_paciente`
+ *   con el portal abierto en «Mis citas». En último caso, texto con el enlace al portal.
  *
  * `motivo` solo cambia el encabezado: "reserva" (acabamos de reservarla) o "recordatorio".
  */
@@ -654,8 +664,11 @@ export async function sendAppointmentConfirmationRequest(
     console.warn("[Bot Engine] Plantilla solicitud_confirmacion_cita no disponible:", err);
   }
 
-  // 3. Plantilla antigua (botones sin ID: la cita se resuelve por la sesión guardada arriba)
-  try {
+  // 3. Plantilla antigua (botones sin ID: la cita se resuelve por la sesión guardada arriba).
+  // Su texto dice que la cita «se confirma sola si no responde», así que solo se usa para
+  // recordar citas ya confirmadas; nunca para una cita Pendiente que necesita confirmación.
+  const citaPendiente = motivo === "reserva" || (!!appt.estado_cita && normalizeAppointmentStatus(appt.estado_cita) === "Pendiente");
+  if (!citaPendiente) try {
     const res = await sendOfficialConfirmation48hTemplate({
       to,
       patientName: paciente || "Paciente",
@@ -670,7 +683,24 @@ export async function sendAppointmentConfirmationRequest(
     console.warn("[Bot Engine] Plantilla confirmacion_cita_48h no disponible:", err);
   }
 
-  // 4. Último recurso: texto con el enlace al portal, donde también puede confirmar
+  // 4. Cita Pendiente sin la plantilla de confirmación: plantilla aprobada con botón al portal,
+  //    que se abre en «Mis citas» con el botón «Confirmar asistencia».
+  if (citaPendiente) {
+    try {
+      const res = await sendOfficialWelcomePortalTemplate({
+        to,
+        phoneNumberId: clinic.phone_number_id,
+        clinicName,
+        clinicId: clinic.id_clinica,
+        tab: "citas",
+      });
+      if (res && !res.error) return res;
+    } catch (err) {
+      console.warn("[Bot Engine] Plantilla bienvenida_portal_paciente no disponible:", err);
+    }
+  }
+
+  // 5. Último recurso: texto con el enlace al portal, donde también puede confirmar
   return sendTextMessage(
     to,
     `${bodyText}\n\nResponde *SÍ* para confirmar o entra en tu portal: ${urlPortal(clinic.id_clinica, to, { tab: "citas" })}`,
@@ -945,7 +975,7 @@ export async function startReplicaBookingFlow(
     description: t.description.slice(0, 72),
   }));
 
-  const safeClinicName = clinic.nombre_clinica || "Clínica ClinicNova";
+  const safeClinicName = clinic.nombre_clinica || "tu clínica";
 
   return sendInteractiveList(
     to,
@@ -1062,16 +1092,10 @@ export async function startReplicaSlotSelection(
   let customCalendarId: string | undefined = undefined;
 
   if (workerIdOrAny !== "any" && /^\d+$/.test(workerIdOrAny)) {
-    workerIdNum = Number(workerIdOrAny);
+    workerIdNum = (await resolverTrabajador(clinic.id_clinica, workerIdOrAny)) ?? Number(workerIdOrAny);
     doctorName = await getWorkerNameById(workerIdNum);
     const workerCal = await getCalendarForWorker(workerIdNum);
     if (workerCal) customCalendarId = workerCal;
-  } else if (workerIdOrAny === "1") {
-    doctorName = "Dr. Jose";
-    workerIdNum = 1;
-  } else if (workerIdOrAny === "2") {
-    doctorName = "Dr. Manuel";
-    workerIdNum = 2;
   }
 
   // Buscar huecos en los próximos 2 días laborables
@@ -1088,12 +1112,12 @@ export async function startReplicaSlotSelection(
   let slotsDay2: any[] = [];
 
   try {
-    slotsDay1 = await getAvailableSlots(date1Str, customCalendarId, workerIdNum, duration);
+    slotsDay1 = await getAvailableSlots(date1Str, customCalendarId, workerIdNum, duration, clinic.id_clinica);
   } catch (e) {
     console.warn("[Bot Engine] Error slots día 1:", e);
   }
   try {
-    slotsDay2 = await getAvailableSlots(date2Str, customCalendarId, workerIdNum, duration);
+    slotsDay2 = await getAvailableSlots(date2Str, customCalendarId, workerIdNum, duration, clinic.id_clinica);
   } catch (e) {
     console.warn("[Bot Engine] Error slots día 2:", e);
   }
@@ -1189,10 +1213,6 @@ export async function executeReplicaBooking(
     doctor = await getWorkerNameById(workerIdNum);
     const workerCal = await getCalendarForWorker(workerIdNum);
     if (workerCal) customCalendarId = workerCal;
-  } else if (workerIdStr === "1") {
-    doctor = "Dr. Jose";
-  } else if (workerIdStr === "2") {
-    doctor = "Dr. Manuel";
   }
 
   const tz = clinic.timezone || CLINIC_TIMEZONE;
@@ -1225,6 +1245,7 @@ export async function executeReplicaBooking(
         patient_surname: "",
         reason: treatTitle,
         doctor_name: doctor,
+        worker_id: /^\d+$/.test(workerIdStr) ? Number(workerIdStr) : undefined,
         appointment_date: targetDate,
         start_time: startIso,
         end_time: endIso,
@@ -1473,7 +1494,7 @@ export async function executeReplicaCancellation(
         cancelledAppointmentId: appt.id,
         date: cancelDate,
         time: cancelTime,
-        workerId: mapDoctorToWorkerId(appt.doctor_name),
+        workerId: (await resolverTrabajador(clinic.id_clinica, appt.worker_id ?? appt.doctor_name)) ?? 0,
         clinicId: clinic.id_clinica || 1,
         clinicName: clinic.nombre_clinica,
         targetPhoneId: phoneNumberId || clinic.phone_number_id,
@@ -1556,12 +1577,12 @@ export async function startReplicaRescheduleFlow(
   let slotsDay2: any[] = [];
 
   try {
-    slotsDay1 = await getAvailableSlots(date1Str);
+    slotsDay1 = await getAvailableSlots(date1Str, undefined, undefined, undefined, clinic.id_clinica);
   } catch (e) {
     console.warn("[Bot Engine] Error slots día 1:", e);
   }
   try {
-    slotsDay2 = await getAvailableSlots(date2Str);
+    slotsDay2 = await getAvailableSlots(date2Str, undefined, undefined, undefined, clinic.id_clinica);
   } catch (e) {
     console.warn("[Bot Engine] Error slots día 2:", e);
   }
@@ -1820,7 +1841,7 @@ export async function handleFlowSubmission(
             cancelledAppointmentId: appt.id,
             date: cancelDate,
             time: cancelTime,
-            workerId: mapDoctorToWorkerId(appt.doctor_name),
+            workerId: (await resolverTrabajador(clinic.id_clinica, appt.worker_id ?? appt.doctor_name)) ?? 0,
             clinicId: clinic.id_clinica || 1,
             clinicName: clinic.nombre_clinica,
             targetPhoneId: phoneNumberId || clinic.phone_number_id,
@@ -1991,7 +2012,7 @@ export async function handleFlowSubmission(
 
   // Mapeo dinámico de doctor
   let rawDoctor = flowData.doctor || flowData.trabajador || flowData.trabajadores_disponibles || flowData.doctores_disponibles || "1";
-  const workerId = mapDoctorToWorkerId(rawDoctor);
+  const workerId = (await resolverTrabajador(clinic.id_clinica, rawDoctor)) ?? 1;
   const doctorName = await getWorkerNameById(workerId);
   const workerCalendarId = await getCalendarForWorker(workerId);
 

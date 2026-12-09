@@ -360,7 +360,7 @@ export default function CitasPage() {
           duracion: appointmentData.duracion || 60,
           doctor: appointmentData.doctor || 'Dr. Jose',
           id_trabajador: appointmentData.id_trabajador,
-          clinicId: currentUser?.id_clinica || 1,
+          clinicId: currentUser?.id_clinica,
           clinicName: currentUser?.clinicaNombre || 'Clínica ClinicNova',
         })
       });

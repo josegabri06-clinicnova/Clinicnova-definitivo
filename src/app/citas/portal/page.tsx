@@ -159,7 +159,7 @@ export default function PatientPortalPage() {
 
 function PatientPortalContent() {
   const searchParams = useSearchParams();
-  const clinicParam = searchParams.get("clinic") || searchParams.get("c") || searchParams.get("clinicId") || "1";
+  const clinicParam = searchParams.get("clinic") || searchParams.get("c") || searchParams.get("clinicId") || "";
   const phoneParam = searchParams.get("phone") || searchParams.get("p") || "";
   // Enlace secreto del paciente (firma clínica + teléfono). Sin él no se ven ni gestionan citas.
   const tokenParam = searchParams.get("t") || "";
@@ -169,8 +169,8 @@ function PatientPortalContent() {
   // State
   const [activeTab, setActiveTab] = useState<"reservar" | "citas">(defaultTabParam === "citas" ? "citas" : "reservar");
   const [clinic, setClinic] = useState<ClinicInfo>({
-    id: Number(clinicParam) || 1,
-    name: Number(clinicParam) === 93 ? "Clinica Prueba" : "Clínica ClinicNova",
+    id: Number(clinicParam) || 0,
+    name: "",
     phone: "",
     address: "",
     city: "",
@@ -187,6 +187,8 @@ function PatientPortalContent() {
   const [patientPhone, setPatientPhone] = useState(phoneParam);
   const [portalToken, setPortalToken] = useState(tokenParam);
   const [enlaceCaducado, setEnlaceCaducado] = useState(false);
+  // Enlace sin clínica o de una clínica que no existe: no se muestra ninguna agenda
+  const [enlaceInvalido, setEnlaceInvalido] = useState(false);
   const cabecerasPortal = (extra: Record<string, string> = {}): Record<string, string> =>
     portalToken ? { ...extra, "x-portal-token": portalToken } : extra;
   const [selectedTreatment, setSelectedTreatment] = useState<string>("revision");
@@ -220,14 +222,19 @@ function PatientPortalContent() {
   const loadPortalData = async (tokenActual: string = portalToken) => {
     try {
       setLoadingInitial(true);
-      const url = `/api/citas/portal-data?clinic=${clinicParam}`;
+      const url = `/api/citas/portal-data${clinicParam ? `?clinic=${encodeURIComponent(clinicParam)}` : ""}`;
       const res = await fetch(url, { headers: tokenActual ? { "x-portal-token": tokenActual } : {} });
       const data = await res.json();
 
+      if (!data.success && data.enlaceInvalido) {
+        setEnlaceInvalido(true);
+        return;
+      }
       if (data.success) {
+        setEnlaceInvalido(false);
         if (data.clinic) {
           setClinic({
-            id: Number(data.clinic.id) || 1,
+            id: Number(data.clinic.id) || 0,
             name: typeof data.clinic.name === "string" ? data.clinic.name : "Clínica Dental",
             phone: typeof data.clinic.phone === "string" ? data.clinic.phone : "",
             address: typeof data.clinic.address === "string" ? data.clinic.address : "",
@@ -607,6 +614,22 @@ function PatientPortalContent() {
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
           <p className="text-xs text-slate-500 font-medium">Cargando agenda médica...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (enlaceInvalido) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex items-center justify-center p-6">
+        <div className="max-w-sm w-full p-6 rounded-2xl bg-white border border-slate-200 shadow-sm text-center">
+          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 text-xl font-bold flex items-center justify-center mx-auto mb-3 border border-amber-200">
+            !
+          </div>
+          <h1 className="text-base font-bold text-slate-900 mb-1">Enlace no válido</h1>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Este enlace no corresponde a ninguna clínica. Abre el portal desde el enlace que te envió tu clínica por WhatsApp o pídele uno nuevo.
+          </p>
         </div>
       </div>
     );

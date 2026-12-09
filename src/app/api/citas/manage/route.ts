@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   supabase,
   getOrCreateCliente,
-  getClinicByPhoneOrId,
-  mapDoctorToWorkerId,
+  resolverTrabajador,
+  buscarClinica,
   mapWorkerIdToDoctorName,
   updateSession,
 } from "@/lib/supabase";
@@ -339,7 +339,11 @@ export async function POST(request: NextRequest) {
       if (telefonoPublico.length < 9) {
         return NextResponse.json({ success: false, error: "Escribe un teléfono válido." }, { status: 400 });
       }
-      body = { ...camposReserva(rawBody), action: "create", clinicId: Number(rawBody.clinicId) || 1, telefono: rawBody.telefono, estado: "Pendiente", notas: "" };
+      const clinicaPublica = await buscarClinica(Number(rawBody.clinicId) || null);
+      if (!clinicaPublica) {
+        return NextResponse.json({ success: false, error: "Este enlace de reserva no es válido. Pide uno nuevo a la clínica." }, { status: 400 });
+      }
+      body = { ...camposReserva(rawBody), action: "create", clinicId: clinicaPublica.id_clinica, telefono: rawBody.telefono, estado: "Pendiente", notas: "" };
     }
     const {
       action = "create", // 'create' | 'update' | 'status_change' | 'cancel'
@@ -354,8 +358,8 @@ export async function POST(request: NextRequest) {
       duracion = 60,
       doctor,
       id_trabajador,
-      clinicId = 1,
-      clinicName = "Clínica ClinicNova"
+      clinicId,
+      clinicName = "Clínica"
     } = body;
 
     const initialEstado = estado || (action === "create" ? "Confirmada" : "Pendiente");
@@ -371,11 +375,18 @@ export async function POST(request: NextRequest) {
       previousRecord = prevData;
     }
 
-    const resolvedClinicId = Number(previousRecord?.id_clinica || clinicId || 1);
+    const resolvedClinicId = Number(previousRecord?.id_clinica || clinicId);
+    if (!resolvedClinicId) {
+      return NextResponse.json({ success: false, error: "Falta la clínica de la cita." }, { status: 400 });
+    }
 
     // Obtener configuración oficial de la clínica correspondiente
-    const clinic = await getClinicByPhoneOrId(resolvedClinicId);
-    const resolvedClinicName = clinic.nombre_clinica || clinicName || (resolvedClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+    const clinicaEncontrada = await buscarClinica(resolvedClinicId);
+    if (!clinicaEncontrada) {
+      return NextResponse.json({ success: false, error: "Clínica no encontrada." }, { status: 404 });
+    }
+    const clinic = clinicaEncontrada;
+    const resolvedClinicName = clinic.nombre_clinica || clinicName;
 
     const targetName = pacienteNombre || previousRecord?.nombre_cliente || "Paciente";
     const targetPhone = telefono || previousRecord?.telefono || "";
@@ -384,9 +395,8 @@ export async function POST(request: NextRequest) {
     const targetType = tipo || previousRecord?.motivo || "Consulta General";
 
     // Resolver doctor y especialista dinámicamente
-    const workerId = id_trabajador
-      ? Number(id_trabajador)
-      : (doctor ? mapDoctorToWorkerId(doctor) : (previousRecord?.id_trabajador || 1));
+    // Siempre un especialista de esta clínica (un id de otra clínica no se acepta)
+    const workerId = (await resolverTrabajador(resolvedClinicId, id_trabajador || doctor || previousRecord?.id_trabajador)) ?? 1;
 
     let resolvedDoctorName = doctor;
     if (!resolvedDoctorName && workerId) {
@@ -424,7 +434,7 @@ export async function POST(request: NextRequest) {
     const timeToParse = hora || (previousRecord?.fecha && previousRecord.fecha.includes("T") ? previousRecord.fecha.split("T")[1].slice(0, 5) : undefined);
     const dtInfo = parseSafeDateTime(dateToParse, timeToParse, durationMinutes);
 
-    let clienteId = previousRecord?.id_cliente || 1;
+    let clienteId: number | null = previousRecord?.id_cliente ?? null;
     if (cleanPhone) {
       try {
         const id = await getOrCreateCliente(cleanPhone, targetName, clinic.id_clinica || clinicId);
@@ -435,6 +445,10 @@ export async function POST(request: NextRequest) {
     }
 
     let savedRecord: any = null;
+
+    if (action === "create" && !clienteId) {
+      return NextResponse.json({ success: false, error: "Falta el teléfono del paciente." }, { status: 400 });
+    }
 
     if (action === "create") {
       // 1. Guardar en Base de Datos con duración y doctor real
@@ -604,7 +618,7 @@ export async function POST(request: NextRequest) {
             date: cancelDate,
             time: cancelTime,
             workerId: savedRecord?.id_trabajador || previousRecord?.id_trabajador || 1,
-            clinicId: savedRecord?.id_clinica || previousRecord?.id_clinica || clinic.id_clinica || 1,
+            clinicId: savedRecord?.id_clinica || previousRecord?.id_clinica || clinic.id_clinica,
             clinicName: resolvedClinicName,
             targetPhoneId: clinic.phone_number_id,
             cancelledPatientPhone: cleanPhone || targetPhone,

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { leerPerfil } from "./pin";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { isSuperAdminEmail } from "@/utils/superadmin";
 
@@ -129,10 +130,20 @@ export function clinicaPermitida(user: ClinicUser, pedida?: unknown): number {
   throw new AuthError("No tienes acceso a esa clínica.", 403);
 }
 
-/** Solo la dirección de la clínica (o el superadmin) puede cambiar su configuración. */
-export function exigirDireccion(user: ClinicUser, mensaje = "Solo la dirección de la clínica puede hacer este cambio."): void {
+/**
+ * Solo la dirección de la clínica (o el superadmin) puede cambiar su configuración.
+ * Como la cuenta de la clínica es compartida por perfiles, se exige además el perfil de
+ * Director firmado por el servidor al entrar con su PIN (cabecera x-profile-token).
+ */
+export function exigirDireccion(
+  user: ClinicUser,
+  request: NextRequest,
+  mensaje = "Entra como Director General (con su PIN) para hacer este cambio.",
+): void {
+  if (user.isSuperAdmin) return;
   const rol = (user.role || "").toLowerCase();
-  if (!user.isSuperAdmin && (rol.includes("doctor") || rol.includes("dentista") || rol.includes("especialista"))) {
+  const perfil = leerPerfil(request.headers.get("x-profile-token"), user.userId, user.clinicId);
+  if (rol.includes("doctor") || rol.includes("dentista") || rol.includes("especialista") || perfil?.tipo !== "admin") {
     throw new AuthError(mensaje, 403);
   }
 }

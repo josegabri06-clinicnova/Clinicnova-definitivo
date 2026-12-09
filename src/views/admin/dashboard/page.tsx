@@ -118,15 +118,8 @@ export default function DashboardPage() {
     try {
       if (showFullLoader) setLoading(true);
 
-      let clinicId = user?.id_clinica || 1;
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('clinicnova_superadmin_selected_clinic_id');
-        if (stored && /^\d+$/.test(stored)) {
-          clinicId = Number(stored);
-        }
-      }
-
-      const res = await apiFetch(`/api/dashboard/stats?clinicId=${clinicId}`);
+      // La clínica la decide el servidor a partir de la sesión (y del selector del superadmin)
+      const res = await apiFetch('/api/dashboard/stats');
       const data = await res.json();
 
       if (data.success && data.metrics) {

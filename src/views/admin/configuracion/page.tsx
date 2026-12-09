@@ -266,7 +266,7 @@ export default function Configuracion() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id_clinica: clinic.id_clinica || 1,
+          id_clinica: activeClinicId,
           nombre_clinica: clinic.name,
           nif: clinic.cif,
           direccion: clinic.address,
@@ -338,7 +338,12 @@ export default function Configuracion() {
           .eq('user_id', session.user.id)
           .maybeSingle();
 
-        const clinicIdToAssign = clinicaData?.id_clinica || clinic.id_clinica || 1;
+        const clinicIdToAssign = clinicaData?.id_clinica || activeClinicId;
+        if (!clinicIdToAssign) {
+          setErrorMessage('Tu usuario no está vinculado a ninguna clínica.');
+          setSavingAccount(false);
+          return;
+        }
 
         const { data: newUser, error } = await supabase
           .from('trabajadores_v2')
@@ -826,7 +831,7 @@ export default function Configuracion() {
 
           {/* TAB 2: EQUIPO Y DOCTORES */}
           {activeTab === 'team' && (
-            <TeamManagementSection clinicId={clinic.id_clinica || 1} />
+            activeClinicId ? <TeamManagementSection clinicId={activeClinicId} /> : null
           )}
 
           {/* TAB: PLANES & FACTURACIÓN SAAS */}

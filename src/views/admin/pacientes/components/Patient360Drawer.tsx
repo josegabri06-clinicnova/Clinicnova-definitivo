@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
+import { useCurrentUser } from '../../../../hooks/useCurrentUser';
 import {
   PatientClinicalRecord,
   ClinicalNote,
@@ -40,6 +41,9 @@ export default function Patient360Drawer({
   onPatientUpdated,
 }: Patient360DrawerProps) {
   const navigate = useNavigate();
+  const { user: usuarioActual } = useCurrentUser();
+  // Clínica del paciente o, si no viene, la clínica activa (nunca otra por defecto)
+  const clinicaPaciente = Number(patient.id_clinica || usuarioActual.id_clinica) || 0;
   const [activeTab, setActiveTab] = useState<TabType>('historial');
   const [clinicalMode, setClinicalMode] = useState<'dental' | 'estetica'>('dental');
 
@@ -97,11 +101,11 @@ export default function Patient360Drawer({
       setLoading(true);
       const [clinicalRec, docs, apptsRes] = await Promise.all([
         getPatientClinicalRecord(patient.id_cliente),
-        getPatientDocumentsAndInvoices(patient.id_cliente, patient.nombre, patient.telefono, patient.id_clinica || 1),
+        getPatientDocumentsAndInvoices(patient.id_cliente, patient.nombre, patient.telefono, clinicaPaciente),
         supabase
           .from('citas_generadas_v2')
           .select('*')
-          .eq('id_clinica', patient.id_clinica || 1)
+          .eq('id_clinica', clinicaPaciente)
           .or(`id_cliente.eq.${patient.id_cliente},telefono.eq.${patient.telefono}`)
           .order('fecha', { ascending: false }),
       ]);
@@ -194,7 +198,7 @@ export default function Patient360Drawer({
         estadoPago: docForm.estadoPago,
         metodoPago: docForm.metodoPago,
         notas: docForm.notas,
-        clinicId: patient.id_clinica || 1,
+        clinicId: clinicaPaciente,
       });
 
       if (res.success && res.document) {

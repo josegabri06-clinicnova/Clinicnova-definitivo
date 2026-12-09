@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase, getClinicByPhoneOrId, getCalendarForWorker, normalizeAppointmentStatus } from "@/lib/supabase";
+import { supabase, buscarClinica, getCalendarForWorker, normalizeAppointmentStatus } from "@/lib/supabase";
 import { FLOW_REPLICA_TREATMENTS } from "@/lib/bot-engine";
 import { DateTime } from "luxon";
 import { accesoPortalDesdePeticion } from "@/lib/enlaces-firmados";
@@ -10,11 +10,15 @@ export async function GET(request: NextRequest) {
     // Con enlace secreto (t) se ven las citas de ese paciente. Sin él, solo los datos públicos
     // de la clínica (doctores, tratamientos, horario) para poder reservar.
     const acceso = accesoPortalDesdePeticion(request);
-    const clinicId = acceso ? acceso.clinicId : Number(searchParams.get("clinic") || searchParams.get("clinicId") || "1");
+    const clinicId = acceso ? acceso.clinicId : Number(searchParams.get("clinic") || searchParams.get("clinicId") || 0);
     const phoneParam = acceso ? acceso.telefono : "";
 
-    // 1. Obtener datos de la clínica
-    const clinic = await getClinicByPhoneOrId(clinicId);
+    // 1. Obtener datos de la clínica (sin clínica válida no se muestra ninguna agenda)
+    const clinicaEncontrada = clinicId ? await buscarClinica(clinicId) : null;
+    if (!clinicaEncontrada) {
+      return NextResponse.json({ success: false, enlaceInvalido: true, error: "Enlace no válido." }, { status: 404 });
+    }
+    const clinic = clinicaEncontrada;
 
     // 2. Obtener doctores activos de la clínica
     let doctors: any[] = [];
@@ -97,7 +101,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       clinic: {
-        id: Number(clinic.id_clinica) || 1,
+        id: Number(clinic.id_clinica),
         name: typeof clinic.nombre_clinica === "string" ? clinic.nombre_clinica : "Clínica Dental",
         phone: typeof clinic.telefono === "string" ? clinic.telefono : "",
         address: typeof (clinic as any).direccion === "string" ? (clinic as any).direccion : "",

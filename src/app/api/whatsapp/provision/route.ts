@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireClinicUser(request);
-    exigirDireccion(user, "Solo la dirección de la clínica puede activar WhatsApp.");
+    exigirDireccion(user, request);
     const body = await request.json();
     const clientId = clinicaPermitida(user, body.clientId || body.client_id || body.id_clinica);
 

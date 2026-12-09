@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireClinicUser(request);
-    exigirDireccion(user, "Solo la dirección de la clínica puede cambiar sus datos.");
+    exigirDireccion(user, request);
     const body = await request.json();
     const clinicId = user.clinicId;
 

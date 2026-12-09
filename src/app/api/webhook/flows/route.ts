@@ -6,7 +6,7 @@ import {
   getUpcomingAppointments,
   getClinicByPhoneOrId,
   getWorkersForClinic,
-  mapDoctorToWorkerId,
+  resolverTrabajador,
 } from "@/lib/supabase";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
@@ -208,7 +208,7 @@ export async function POST(request: NextRequest) {
           formattedAppointments[0]?.id;
 
         let selectedCitaText = `Cita en ${clinic.nombre_clinica || "Clínica ClinicNova"}`;
-        let selectedCitaDoctor = "Dr. Jose";
+        let selectedCitaDoctor = "Tu especialista";
         let selectedCitaFecha = "";
 
         if (selectedCitaId && selectedCitaId !== "sin_citas") {
@@ -216,6 +216,8 @@ export async function POST(request: NextRequest) {
           if (found) {
             selectedCitaText = `${found.title} · ${found.description}`;
             selectedCitaFecha = found.title;
+            const doctorEnCita = found.description.match(/👨‍⚕️\s*([^·]+)/);
+            if (doctorEnCita) selectedCitaDoctor = doctorEnCita[1].trim();
           }
         }
 
@@ -238,7 +240,7 @@ export async function POST(request: NextRequest) {
           data.trabajadores_disponibles ||
           data.doctores_disponibles ||
           "1";
-        const selectedWorkerId = mapDoctorToWorkerId(rawDoctor);
+        const selectedWorkerId = (await resolverTrabajador(clinic.id_clinica, rawDoctor)) ?? undefined;
 
         // Extraer tratamiento seleccionado y calcular duración (30 min para revisiones/limpiezas, 60 min para extracciones, cirugías y otro)
         const rawTratamiento = String(data.tratamiento || data.motivo || data.tipo_tratamiento || "").trim().toLowerCase();
@@ -258,7 +260,7 @@ export async function POST(request: NextRequest) {
 
         let slots: any[] = [];
         try {
-          slots = await getAvailableSlots(targetDate, undefined, selectedWorkerId, targetDuration);
+          slots = await getAvailableSlots(targetDate, undefined, selectedWorkerId, targetDuration, clinic.id_clinica);
         } catch (err) {
           console.error("[Flows Endpoint] Error consultando Google Calendar y citas:", err);
         }

@@ -4,6 +4,7 @@
  */
 
 import { sufijoPortal, urlPortal } from "./enlaces-firmados";
+import { buscarClinica } from "./supabase";
 
 const GRAPH_API_URL = "https://graph.facebook.com/v21.0";
 
@@ -108,7 +109,7 @@ function formatTemplateReadableText(templateName: string, components: any[] = []
       );
     case "coger_cita_dentok2":
       return (
-        `👋 ¡Hola! Te compartimos el enlace oficial para reservar tu cita en ${params[0] || "Clínica ClinicNova"}.\n` +
+        `👋 ¡Hola! Te compartimos el enlace oficial para reservar tu cita en ${params[0] || "nuestra clínica"}.\n` +
         `Horario: ${params[1] || "L-V 08:00-14:00 / 16:00-21:00"}\n[Reservar Cita]`
       );
     case "modificar_cita_dentok_solcitud":
@@ -214,13 +215,18 @@ export async function sendTemplateMessage({
 /**
  * Resuelve de forma infalible el ID de la clínica (1 o 93) según el objeto clinic o el phoneNumberId de Meta
  */
-export function resolveTargetClinicId(clinic?: any, phoneNumberId?: string): number {
+export async function resolveTargetClinicId(clinic?: any, phoneNumberId?: string): Promise<number> {
   if (clinic?.id_clinica && Number(clinic.id_clinica) > 0) return Number(clinic.id_clinica);
   if (clinic?.id && Number(clinic.id) > 0) return Number(clinic.id);
-  const phoneIdStr = String(phoneNumberId || "");
-  if (phoneIdStr.includes("922866517583306")) return 1;
-  if (phoneIdStr.includes("1294530183750741")) return 93;
-  return 1;
+  // Se busca la clínica dueña del número (antes había dos números fijos y el resto iba a la clínica 1)
+  const encontrada = phoneNumberId ? await buscarClinica(phoneNumberId) : null;
+  return encontrada ? Number(encontrada.id_clinica) : 0;
+}
+
+/** Nombre de la clínica para los mensajes cuando no viene en la llamada. */
+async function nombreClinicaPorId(id: number): Promise<string> {
+  const c = id ? await buscarClinica(id) : null;
+  return c?.nombre_clinica || "tu clínica";
 }
 
 /**
@@ -231,7 +237,7 @@ export async function sendOfficialBookingTemplate({
   to,
   phoneNumberId,
   flowToken,
-  clinicName = "Clínica ClinicNova",
+  clinicName = "",
   clinicSchedule = "L-V 08:00-14:00 / 16:00-21:00",
   clinicId,
 }: {
@@ -242,10 +248,10 @@ export async function sendOfficialBookingTemplate({
   clinicSchedule?: string;
   clinicId?: number;
 }) {
-  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const targetClinicId = clinicId || await resolveTargetClinicId(null, phoneNumberId);
   const safeName = typeof clinicName === "string" && clinicName.trim()
     ? clinicName.trim()
-    : (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+    : (await nombreClinicaPorId(targetClinicId));
   const safeSchedule = typeof clinicSchedule === "string" && clinicSchedule.trim()
     ? clinicSchedule.trim()
     : "L-V 08:00-14:00 / 16:00-21:00";
@@ -266,20 +272,23 @@ export async function sendOfficialBookingTemplate({
 export async function sendOfficialWelcomePortalTemplate({
   to,
   phoneNumberId,
-  clinicName = "Clínica ClinicNova",
+  clinicName = "",
   clinicId,
+  tab,
 }: {
   to: string;
   phoneNumberId?: string;
   clinicName?: string;
   clinicId?: number;
+  /** Pestaña con la que se abre el portal (p. ej. "citas" para confirmar una cita) */
+  tab?: "citas" | "reservar";
 }) {
-  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const targetClinicId = clinicId || await resolveTargetClinicId(null, phoneNumberId);
   const safeName = typeof clinicName === "string" && clinicName.trim()
     ? clinicName.trim()
-    : (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+    : (await nombreClinicaPorId(targetClinicId));
   const cleanPhone = to.replace(/\D/g, "");
-  const portalUrlParam = sufijoPortal(targetClinicId, cleanPhone);
+  const portalUrlParam = sufijoPortal(targetClinicId, cleanPhone, tab ? { tab } : undefined);
 
   return sendTemplateMessage({
     to,
@@ -313,7 +322,7 @@ export async function sendOfficialManageTemplate({
   to,
   phoneNumberId,
   flowToken,
-  clinicName = "Clínica ClinicNova",
+  clinicName = "",
   clinicId,
 }: {
   to: string;
@@ -322,10 +331,10 @@ export async function sendOfficialManageTemplate({
   clinicName?: string;
   clinicId?: number;
 }) {
-  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const targetClinicId = clinicId || await resolveTargetClinicId(null, phoneNumberId);
   const safeName = typeof clinicName === "string" && clinicName.trim()
     ? clinicName.trim()
-    : (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+    : (await nombreClinicaPorId(targetClinicId));
 
   return sendPatientPortalInvitation({
     to,
@@ -358,12 +367,12 @@ export async function sendOfficialConfirmationTemplate({
   clinicId?: number;
 }) {
   const safeName = (patientName && patientName.trim()) ? patientName.trim() : "Estimado/a Paciente";
-  const safeClinic = (clinicName && clinicName.trim()) ? clinicName.trim() : "Clínica ClinicNova";
   const safeDate = (date && date.trim()) ? date.trim() : "próxima fecha";
   const safeTime = (time && time.trim()) ? time.trim() : "hora convenida";
   const safeService = (service && service.trim()) ? service.trim() : "Consulta General";
   const cleanPhone = to.replace(/\D/g, "");
-  const targetClinicId = clinicId || resolveTargetClinicId(null, phoneNumberId);
+  const targetClinicId = clinicId || await resolveTargetClinicId(null, phoneNumberId);
+  const safeClinic = (clinicName && clinicName.trim()) ? clinicName.trim() : await nombreClinicaPorId(targetClinicId);
   const portalSuffix = sufijoPortal(targetClinicId, cleanPhone, { tab: "citas", nombre: patientName });
 
   // 1. PRIORIDAD: Intentar confirmacion_cita_v2 en Meta (incluye botón oficial [Acceder a mi portal])
@@ -1286,8 +1295,8 @@ export async function sendPatientPortalInvitation({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
-  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+  const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const portalUrl = urlPortal(targetClinicId, cleanPhone, { tab: mode === "manage" ? "citas" : undefined, nombre: cleanName });
@@ -1407,8 +1416,8 @@ export async function sendAppointmentConfirmationCtaMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
-  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+  const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const portalUrl = urlPortal(targetClinicId, cleanPhone, { tab: "citas", nombre: cleanName });
@@ -1574,8 +1583,8 @@ export async function sendSmartAppointmentConfirmation({
   customCtaTitle?: string;
 }) {
   const cleanPhone = to.replace(/\D/g, "");
-  const targetClinicId = clinicId || resolveTargetClinicId(clinic, phoneNumberId);
-  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+  const targetClinicId = clinicId || await resolveTargetClinicId(clinic, phoneNumberId);
+  const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
 
   const windowOpen = await isCustomer24hWindowOpen(cleanPhone, phoneNumberId || clinic?.phone_number_id);
   console.log(`[WhatsApp API] Ventana de 24h para ${cleanPhone}: ${windowOpen ? "ABIERTA (Envío interactivo nativo)" : "CERRADA (Envío plantilla oficial Meta)"}`);
@@ -1648,8 +1657,8 @@ export async function sendAppointmentModificationCtaMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
-  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+  const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const portalUrl = urlPortal(targetClinicId, cleanPhone, { tab: "citas", nombre: cleanName });
@@ -1755,8 +1764,8 @@ export async function sendAppointmentCancellationCtaMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   const cleanPhone = to.replace(/\D/g, "");
-  const targetClinicId = resolveTargetClinicId(clinic, targetPhoneId);
-  const clinicName = clinic?.nombre_clinica || (targetClinicId === 1 ? "Clínica ClinicNova" : "Clinica Prueba");
+  const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
+  const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
 
   const cleanName = patientName && patientName !== "Paciente" && patientName.trim() ? patientName.trim() : "";
   const portalUrl = urlPortal(targetClinicId, cleanPhone, { nombre: cleanName });

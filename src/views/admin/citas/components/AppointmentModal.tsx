@@ -268,7 +268,7 @@ export default function AppointmentModal({
           action: 'send_reminder_48h',
           id: appointment?.id || appointment?.id_cita,
           id_cita: appointment?.id || appointment?.id_cita,
-          clinicId: appointment?.id_clinica || 1,
+          clinicId: appointment?.id_clinica,
           phone: formData.telefono,
           patientName: formData.pacienteNombre,
           date: formData.fecha,
@@ -1168,7 +1168,7 @@ export default function AppointmentModal({
             id_cliente: Number(formData.pacienteId || appointment?.id_cliente || 1),
             nombre: formData.pacienteNombre || "Paciente",
             telefono: formData.telefono || "",
-            id_clinica: appointment?.id_clinica || 1,
+            id_clinica: appointment?.id_clinica || undefined,
           }}
           onClose={() => setShowPatient360(false)}
         />

@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAvailableSlots } from "@/lib/google-calendar";
-import { getCalendarForWorker, getClinicByPhoneOrId } from "@/lib/supabase";
+import { getCalendarForWorker, buscarClinica, resolverTrabajador } from "@/lib/supabase";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date"); // YYYY-MM-DD
-    const clinicId = Number(searchParams.get("clinicId") || searchParams.get("clinic") || "1");
+    const clinicId = Number(searchParams.get("clinicId") || searchParams.get("clinic") || 0);
+    if (!clinicId) {
+      return NextResponse.json({ success: false, error: "Falta la clínica." }, { status: 400 });
+    }
     const workerIdParam = searchParams.get("workerId") || searchParams.get("doctorId");
     const duration = Number(searchParams.get("duration") || "30");
 
@@ -20,13 +23,19 @@ export async function GET(request: NextRequest) {
     let workerIdNum: number | undefined = undefined;
     let customCalendarId: string | undefined = undefined;
 
+    if (!(await buscarClinica(clinicId))) {
+      return NextResponse.json({ success: false, error: "Clínica no encontrada." }, { status: 404 });
+    }
+
     if (workerIdParam && workerIdParam !== "any" && /^\d+$/.test(workerIdParam)) {
-      workerIdNum = Number(workerIdParam);
+      // Solo especialistas de esta clínica
+      workerIdNum = (await resolverTrabajador(clinicId, workerIdParam)) ?? undefined;
+      if (workerIdNum === undefined) workerIdNum = Number(workerIdParam);
       const workerCal = await getCalendarForWorker(workerIdNum);
       if (workerCal) customCalendarId = workerCal;
     }
 
-    const slots = await getAvailableSlots(date, customCalendarId, workerIdNum, duration);
+    const slots = await getAvailableSlots(date, customCalendarId, workerIdNum, duration, clinicId);
 
     return NextResponse.json({
       success: true,

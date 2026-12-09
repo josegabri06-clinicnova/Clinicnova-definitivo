@@ -111,6 +111,10 @@ export interface AppointmentRecord {
   patient_surname?: string;
   reason?: string;
   doctor_name?: string;
+  /** id_trabajador real de la cita (preferible al nombre para no confundir doctores entre clínicas) */
+  worker_id?: number;
+  /** Estado tal como está en la agenda (Pendiente, Confirmada…) */
+  estado_cita?: string;
   appointment_date: string; // YYYY-MM-DD
   start_time: string; // ISO string
   end_time: string; // ISO string

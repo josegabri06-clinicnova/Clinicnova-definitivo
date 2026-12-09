@@ -117,7 +117,7 @@ async function resolveUser(): Promise<CurrentUser | null> {
       especialidad: trabajador.especialidad ?? '',
       inicial: trabajador.nombre.charAt(0).toUpperCase(),
       id_trabajador: trabajador.id_trabajador,
-      id_clinica: trabajador.id_clinica || usuarioClinica?.id_clinica || 1,
+      id_clinica: trabajador.id_clinica || usuarioClinica?.id_clinica || null,
       isDoctor: isDoc,
       isAdmin: isAdm,
     };
@@ -134,7 +134,7 @@ async function resolveUser(): Promise<CurrentUser | null> {
     especialidad: '',
     inicial: displayName.charAt(0).toUpperCase(),
     id_trabajador: null,
-    id_clinica: usuarioClinica?.id_clinica || 1,
+    id_clinica: usuarioClinica?.id_clinica || null,
     isDoctor: isDoc,
     isAdmin: !isDoc,
   };

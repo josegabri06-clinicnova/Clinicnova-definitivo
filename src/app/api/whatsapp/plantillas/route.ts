@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireClinicUser, authErrorResponse, AuthError, type ClinicUser } from "@/lib/server-auth";
+import { requireClinicUser, exigirDireccion, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { writeAudit } from "@/lib/audit";
 import {
   MASTER_TEMPLATES,
@@ -40,12 +40,6 @@ interface MetaTemplate {
   rejected_reason?: string;
 }
 
-function assertDireccion(user: ClinicUser) {
-  const rol = (user.role || "").toLowerCase();
-  if (!user.isSuperAdmin && (rol.includes("doctor") || rol.includes("dentista") || rol.includes("especialista"))) {
-    throw new AuthError("Solo la dirección de la clínica puede gestionar las plantillas de WhatsApp.", 403);
-  }
-}
 
 function buscarEnMeta(master: (typeof MASTER_TEMPLATES)[number], enMeta: MetaTemplate[]): MetaTemplate | undefined {
   const exacta = enMeta.find((t) => t.name === master.name && (t.language || "").startsWith("es"));
@@ -89,7 +83,7 @@ async function estadoPlantillas(clinicId: number) {
 export async function GET(request: NextRequest) {
   try {
     const user = await requireClinicUser(request);
-    assertDireccion(user);
+    exigirDireccion(user, request);
     const data = await estadoPlantillas(user.clinicId);
     return NextResponse.json({ success: true, plantillas: data.plantillas });
   } catch (err) {
@@ -100,7 +94,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireClinicUser(request);
-    assertDireccion(user);
+    exigirDireccion(user, request);
 
     const body = (await request.json().catch(() => ({}))) as { nombres?: unknown };
     const pedidas = Array.isArray(body.nombres) ? body.nombres.map(String) : null;

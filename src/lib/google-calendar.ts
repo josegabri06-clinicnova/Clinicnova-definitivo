@@ -101,7 +101,8 @@ export async function getAvailableSlots(
   dateStr: string,
   calendarIdOverride?: string,
   workerId?: number,
-  customSlotDuration?: number
+  customSlotDuration?: number,
+  clinicId?: number
 ): Promise<AvailableSlot[]> {
   const targetDate = DateTime.fromISO(dateStr, { zone: CLINIC_TIMEZONE });
 
@@ -119,7 +120,7 @@ export async function getAvailableSlots(
     ? customSlotDuration
     : WORKING_HOURS.slotDurationMinutes;
 
-  const cacheKey = `${dateStr}_${calendarIdOverride || "default"}_${workerId || "all"}_${slotDuration}`;
+  const cacheKey = `${dateStr}_${calendarIdOverride || "default"}_${workerId || "all"}_${slotDuration}_${clinicId || "x"}`;
 
   // 1. Revisar caché en memoria
   const cached = slotsMemoryCache.get(cacheKey);
@@ -191,6 +192,10 @@ export async function getAvailableSlots(
         .lte("fecha", dayEnd)
         .not("estado", "in", '("Cancelada","cancelled","Cancelado","No Show","no_show")');
 
+      // Solo cuentan las citas de esta clínica (antes se mezclaban las de todas)
+      if (clinicId) {
+        query = query.eq("id_clinica", clinicId);
+      }
       if (workerId) {
         query = query.or(`id_trabajador.eq.${workerId},id_trabajador.is.null`);
       }

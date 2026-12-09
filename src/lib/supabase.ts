@@ -72,10 +72,19 @@ export async function getClinicByPhoneOrId(
   };
 
   if (!supabase || !identifier) return fallback;
+  return (await buscarClinica(identifier)) || fallback;
+}
+
+/** Clínica registrada para ese id o número de WhatsApp, o null si no existe (sin valores de reserva). */
+export async function buscarClinica(identifier?: string | number | null): Promise<ClinicConfig | null> {
+  if (!supabase || !identifier) return null;
+  const mapsPorDefecto = "https://maps.app.goo.gl/SSq6mbeb1fefePz76";
 
   try {
     const idStr = String(identifier).trim();
     const isNumeric = /^\d+$/.test(idStr);
+    // Solo dígitos, «+» y espacios: evita que un valor raro altere el filtro de la consulta
+    if (!/^[0-9+ ]{1,40}$/.test(idStr)) return null;
 
     let query = supabase.from("clinicas").select("*");
     if (isNumeric && Number(idStr) < 1000) {
@@ -94,13 +103,13 @@ export async function getClinicByPhoneOrId(
         timezone: data.timezone || "Europe/Madrid",
         horario_atencion: data.horario_atencion,
         horas_recordatorio: data.horas_recordatorio || 24,
-        maps: data.maps || fallback.maps,
+        maps: data.maps || mapsPorDefecto,
       };
     }
   } catch (err) {
     console.error("[Supabase] Error obteniendo clínica:", err);
   }
-  return fallback;
+  return null;
 }
 
 /**
@@ -331,8 +340,60 @@ export async function resetSession(patientPhone: string): Promise<void> {
   });
 }
 
+/** Elige, entre los especialistas de una clínica, el que corresponde a un id o un nombre. */
+export function elegirTrabajador(
+  lista: Array<{ id_trabajador: number; nombre: string | null; activo?: boolean | null }>,
+  ref?: string | number | null,
+): number | null {
+  if (!lista.length) return null;
+  const texto = String(ref ?? "").trim();
+  if (/^\d+$/.test(texto)) {
+    const porId = lista.find((w) => Number(w.id_trabajador) === Number(texto));
+    if (porId) return Number(porId.id_trabajador);
+  } else if (texto) {
+    const limpio = (v: string) =>
+      v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+        .replace(/[^a-z0-9 .]/g, " ").replace(/^\s*(dr|dra|doctor|doctora)\.?\s+/, "")
+        .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    const buscado = limpio(texto);
+    if (buscado) {
+      const exacto = lista.find((w) => limpio(w.nombre || "") === buscado);
+      const parcial = exacto || lista.find((w) => {
+        const n = limpio(w.nombre || "");
+        return n && (n.includes(buscado) || buscado.includes(n));
+      });
+      if (parcial) return Number(parcial.id_trabajador);
+    }
+  }
+  const activo = lista.find((w) => w.activo !== false) || lista[0];
+  return Number(activo.id_trabajador);
+}
+
 /**
- * Mapea el doctor a su ID correspondiente en `trabajadores_v2`
+ * Devuelve el id_trabajador de la clínica que corresponde a un id o un nombre.
+ * Solo acepta doctores de esa clínica: si el id es de otra clínica o el nombre no coincide,
+ * se usa el primer especialista activo de la clínica (nunca uno de otra clínica).
+ */
+export async function resolverTrabajador(clinicId: number | null | undefined, ref?: string | number | null): Promise<number | null> {
+  const idClinica = Number(clinicId);
+  if (!supabase || !idClinica) return ref && /^\d+$/.test(String(ref)) ? Number(ref) : null;
+  try {
+    const { data } = await supabase
+      .from("trabajadores_v2")
+      .select("id_trabajador, nombre, activo")
+      .eq("id_clinica", idClinica)
+      .order("id_trabajador", { ascending: true });
+    const lista = (data || []) as Array<{ id_trabajador: number; nombre: string | null; activo: boolean | null }>;
+    if (!lista.length) return null;
+    return elegirTrabajador(lista, ref);
+  } catch (err) {
+    console.error("[Supabase] Error resolviendo especialista:", err);
+    return null;
+  }
+}
+
+/**
+ * @deprecated Asignaba IDs fijos de la clínica 1. Usa `resolverTrabajador(clinicId, ref)`.
  */
 export function mapDoctorToWorkerId(doctorNameOrId?: string): number {
   if (!doctorNameOrId) return 1;
@@ -415,6 +476,8 @@ export async function getAppointmentById(
         patient_phone: c.telefono,
         patient_name: c.nombre_cliente || "Paciente",
         doctor_name: await nombreDoctor(c.id_trabajador),
+        worker_id: c.id_trabajador ? Number(c.id_trabajador) : undefined,
+        estado_cita: c.estado || undefined,
         reason: c.motivo || "Revisión / Consulta",
         appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
         start_time: c.fecha,
@@ -500,6 +563,8 @@ export async function getUpcomingAppointments(
           patient_phone: c.telefono,
           patient_name: c.nombre_cliente || "Paciente",
           doctor_name: await nombreDoctor(c.id_trabajador),
+        worker_id: c.id_trabajador ? Number(c.id_trabajador) : undefined,
+        estado_cita: c.estado || undefined,
           reason: c.motivo || "Revisión / Consulta",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
@@ -531,8 +596,12 @@ export async function saveConfirmedAppointment(
   if (!supabase) return `simulated_appt_${Date.now()}`;
 
   const cleanPhone = appointment.patient_phone.replace(/\D/g, "");
-  const clinicId = clinicIdOverride || 1;
-  const workerId = mapDoctorToWorkerId(appointment.doctor_name);
+  const clinicId = Number(clinicIdOverride || appointment.id_clinica);
+  if (!clinicId) {
+    console.error("[Supabase] Cita sin clínica: no se guarda para no asignarla a otra clínica.");
+    return null;
+  }
+  const workerId = (await resolverTrabajador(clinicId, appointment.worker_id ?? appointment.doctor_name)) ?? 1;
 
   try {
     // 1. Asegurar registro del paciente en `clientes` para esa clínica
@@ -626,6 +695,8 @@ export async function getAppointmentsNeeding48hReminder(): Promise<AppointmentRe
             patient_phone: c.telefono,
             patient_name: c.nombre_cliente || "Paciente",
             doctor_name: await nombreDoctor(c.id_trabajador),
+        worker_id: c.id_trabajador ? Number(c.id_trabajador) : undefined,
+        estado_cita: c.estado || undefined,
             reason: c.motivo || "Revisión / Consulta",
             appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
             start_time: c.fecha,
@@ -697,6 +768,8 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
           patient_phone: c.telefono,
           patient_name: c.nombre_cliente || "Paciente",
           doctor_name: await nombreDoctor(c.id_trabajador),
+        worker_id: c.id_trabajador ? Number(c.id_trabajador) : undefined,
+        estado_cita: c.estado || undefined,
           reason: c.motivo || "Revisión / Consulta",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
@@ -929,6 +1002,8 @@ export async function getAppointmentsNeedingReviewRequest(): Promise<Appointment
           patient_phone: c.telefono,
           patient_name: c.nombre_cliente || "Paciente",
           doctor_name: await nombreDoctor(c.id_trabajador),
+        worker_id: c.id_trabajador ? Number(c.id_trabajador) : undefined,
+        estado_cita: c.estado || undefined,
           reason: c.motivo || "Revisión / Consulta",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
@@ -1038,6 +1113,8 @@ export async function getAppointmentsNeeding3mRecall(): Promise<AppointmentRecor
           patient_phone: phone,
           patient_name: c.nombre_cliente || "Paciente",
           doctor_name: await nombreDoctor(c.id_trabajador),
+        worker_id: c.id_trabajador ? Number(c.id_trabajador) : undefined,
+        estado_cita: c.estado || undefined,
           reason: c.motivo || "Revisión trimestral",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
