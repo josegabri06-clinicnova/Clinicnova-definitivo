@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase, getClinicByPhoneOrId, getCalendarForWorker } from "@/lib/supabase";
+import { supabase, getClinicByPhoneOrId, getCalendarForWorker, normalizeAppointmentStatus } from "@/lib/supabase";
 import { FLOW_REPLICA_TREATMENTS } from "@/lib/bot-engine";
 import { DateTime } from "luxon";
 
@@ -62,16 +62,23 @@ export async function GET(request: NextRequest) {
         .order("fecha", { ascending: true });
 
       if (apptsData && apptsData.length > 0) {
+        const doctorById = new Map<number, string>(doctors.map((d) => [Number(d.id), String(d.name)]));
         activeAppointments = apptsData.map((a) => {
           const dt = a.fecha ? DateTime.fromISO(a.fecha, { zone: tz }) : null;
+          const notas = String(a.notas || "").toLowerCase();
+          const estado = normalizeAppointmentStatus(a.estado || "Confirmada");
           return {
             id: a.id_cita,
             date: dt && dt.isValid ? dt.toFormat("yyyy-MM-dd") : a.fecha,
             dateFormatted: dt && dt.isValid ? dt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'de' yyyy") : a.fecha,
             time: dt && dt.isValid ? dt.toFormat("HH:mm") : "10:00",
-            doctor: a.doctor || "Especialista",
+            doctor: doctorById.get(Number(a.id_trabajador)) || a.doctor || "Especialista",
             treatment: a.motivo || "Consulta General",
-            status: a.estado || "Confirmada",
+            status: estado,
+            // Solo un booleano: las notas internas de la clínica no salen al portal
+            attendanceConfirmed:
+              estado === "Confirmada" &&
+              (notas.includes("asistencia confirmada") || notas.includes("[confirmed_attendance]")),
             patientName: a.nombre_cliente || "Paciente",
             googleCalendarEventId: a.google_calendar_event_id,
           };

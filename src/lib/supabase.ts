@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
 import { AppointmentRecord, BotSessionData, BotState } from "./types";
+import { reservaHaceDeRecordatorio, notasConRecordatorioEnviado } from "./recordatorios-cita";
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -521,6 +522,11 @@ export async function saveConfirmedAppointment(
       clinicId
     );
 
+    const notasReserva = typeof appointment.raw_flow_data === "object"
+      ? JSON.stringify(appointment.raw_flow_data)
+      : (appointment.raw_flow_data || "");
+    const reservaRecordada = Boolean(appointment.start_time) && reservaHaceDeRecordatorio(appointment.start_time);
+
     // 2. Insertar en la tabla oficial de la web SaaS `citas_generadas_v2`
     const { data: citaV2, error: errV2 } = await supabase
       .from("citas_generadas_v2")
@@ -535,10 +541,9 @@ export async function saveConfirmedAppointment(
         fecha_fin: appointment.end_time,
         estado: "Confirmada",
         id_googlecalendar: appointment.google_calendar_event_id || null,
-        recordatorio_enviado: false,
-        notas: typeof appointment.raw_flow_data === "object"
-          ? JSON.stringify(appointment.raw_flow_data)
-          : (appointment.raw_flow_data || ""),
+        // Reserva para hoy o mañana: el mensaje de la reserva ya hace de recordatorio
+        recordatorio_enviado: reservaRecordada,
+        notas: reservaRecordada ? notasConRecordatorioEnviado(notasReserva) : notasReserva,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })

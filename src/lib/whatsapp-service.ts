@@ -195,6 +195,33 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
       },
     ],
   },
+  // 6b. solicitud_confirmacion_cita (cita «Pendiente»: pedir al paciente que confirme)
+  {
+    key: "solicitud_confirmacion_cita",
+    name: "solicitud_confirmacion_cita",
+    language: "es",
+    category: "UTILITY",
+    version: 1,
+    active: true,
+    required: false,
+    components: [
+      {
+        type: "BODY",
+        text: "Hola {{1}}, tienes una cita reservada en *{{2}}*:\n\n📅 {{3}}\n⏰ {{4}}\n👨‍⚕️ {{5}}\n\n¿Podrás venir? Confirma tu asistencia con el botón de abajo o avísanos si necesitas cambiarla.",
+        example: {
+          body_text: [["Laura", "Clínica ClinicNova", "mañana, jueves 10 de diciembre", "10:00 h", "Dr. Jose"]],
+        },
+      },
+      {
+        type: "BUTTONS",
+        buttons: [
+          { type: "QUICK_REPLY", text: "Confirmar asistencia" },
+          { type: "QUICK_REPLY", text: "Cambiar fecha" },
+          { type: "QUICK_REPLY", text: "No podré ir" },
+        ],
+      },
+    ],
+  },
   // 7. coger_cita_dentok2 (Booking template with quick reply buttons)
   {
     key: "welcome_booking",

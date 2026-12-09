@@ -278,7 +278,7 @@ export default function AppointmentModal({
       });
       const data = await res.json();
       if (data.success) {
-        setReminderFeedback('✅ Mensaje oficial de confirmación enviado con éxito a WhatsApp.');
+        setReminderFeedback('✅ Enviado: le llega un WhatsApp con los botones Confirmar, Cambiar fecha y No podré ir.');
       } else {
         setReminderFeedback(`❌ Error al enviar: ${data.error || 'Intente de nuevo'}`);
       }
@@ -546,7 +546,7 @@ export default function AppointmentModal({
                           </span>
                         </div>
                         <p className="text-xs text-rose-900 mt-1 font-medium leading-relaxed">
-                          La cita es en menos de 48 horas y el paciente <strong>aún no ha pulsado «Confirmar» en el recordatorio de WhatsApp</strong>, así que hay más riesgo de que no venga. Puedes reenviarle el recordatorio o, si te lo ha confirmado por teléfono, marcarlo a mano:
+                          La cita es en menos de 48 horas y el paciente <strong>aún no la ha confirmado ni en WhatsApp ni en su portal</strong>, así que hay más riesgo de que no venga. Puedes reenviarle el recordatorio o, si te lo ha confirmado por teléfono, marcarlo a mano:
                         </p>
                       </div>
                     </div>
@@ -566,7 +566,7 @@ export default function AppointmentModal({
                         ) : (
                           <i className="ri-whatsapp-fill text-base"></i>
                         )}
-                        <span>{sendingReminder ? 'Enviando a WhatsApp...' : '📲 Enviar Confirmación WhatsApp [Botones Sí / No]'}</span>
+                        <span>{sendingReminder ? 'Enviando a WhatsApp...' : 'Pedir confirmación por WhatsApp'}</span>
                       </button>
 
                       <button

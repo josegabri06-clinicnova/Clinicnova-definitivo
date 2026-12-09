@@ -30,6 +30,28 @@ interface Appointment {
   status: string;
   patientName: string;
   googleCalendarEventId?: string;
+  attendanceConfirmed?: boolean;
+}
+
+function capitalizeFirst(text: string): string {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
+/** Enlace de Google Calendar con la hora local de la clínica (sin pasarla a UTC). */
+function googleCalendarLink(appt: Appointment, clinicName: string, tz: string, durationMinutes = 30): string {
+  const start = DateTime.fromISO(`${appt.date}T${appt.time}:00`, { zone: tz });
+  const fmt = "yyyyMMdd'T'HHmmss";
+  const dates = start.isValid
+    ? `${start.toFormat(fmt)}/${start.plus({ minutes: durationMinutes }).toFormat(fmt)}`
+    : "";
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `Cita en ${clinicName} - ${appt.treatment}`,
+    details: `Cita médica en ${clinicName} con ${appt.doctor}.`,
+    ctz: tz,
+  });
+  if (dates) params.set("dates", dates);
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
 interface ClinicInfo {
@@ -163,7 +185,8 @@ function PatientPortalContent() {
   const [patientPhone, setPatientPhone] = useState(phoneParam);
   const [selectedTreatment, setSelectedTreatment] = useState<string>("revision");
   const [customTreatmentText, setCustomTreatmentText] = useState<string>("");
-  const [showWelcome, setShowWelcome] = useState<boolean>(true);
+  // Si llega desde un mensaje de su cita (tab=citas), va directo a «Mis citas» sin la bienvenida
+  const [showWelcome, setShowWelcome] = useState<boolean>(defaultTabParam !== "citas");
   const [selectedDoctor, setSelectedDoctor] = useState<string>("any");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [availableSlots, setAvailableSlots] = useState<TimeSlot[]>([]);
@@ -398,6 +421,31 @@ function PatientPortalContent() {
     }
   };
 
+  // Confirmar asistencia (citas «Pendiente» o próximas sin confirmar)
+  const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const handleConfirmAttendance = async (appt: Appointment) => {
+    try {
+      setConfirmingId(appt.id);
+      const res = await fetch("/api/citas/portal-confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: appt.id, clinic: clinic.id, phone: phoneParam || patientPhone.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "No se pudo confirmar la cita.");
+      }
+      setActiveAppointments((prev) =>
+        prev.map((a) => (a.id === appt.id ? { ...a, status: "Confirmada", attendanceConfirmed: true } : a))
+      );
+      showToast("¡Gracias! Tu asistencia ha quedado confirmada.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Error al confirmar la cita", "error");
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
   // Anular Cita
   const handleCancelAppointment = async (appt: Appointment) => {
     const tz = clinic.timezone || "Europe/Madrid";
@@ -616,18 +664,25 @@ function PatientPortalContent() {
                 <span className="text-base">→</span>
               </button>
 
-              {activeAppointments.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("citas");
-                    setShowWelcome(false);
-                  }}
-                  className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors"
-                >
-                  Ver mis citas existentes ({activeAppointments.length})
-                </button>
-              )}
+              {activeAppointments.length > 0 && (() => {
+                const pendientes = activeAppointments.filter((a) => a.status === "Pendiente").length;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("citas");
+                      setShowWelcome(false);
+                    }}
+                    className={pendientes > 0
+                      ? "w-full py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs border border-amber-300 transition-colors"
+                      : "w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors"}
+                  >
+                    {pendientes > 0
+                      ? `Tienes ${pendientes === 1 ? "1 cita" : `${pendientes} citas`} por confirmar →`
+                      : `Ver mis citas existentes (${activeAppointments.length})`}
+                  </button>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1068,25 +1123,78 @@ function PatientPortalContent() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {activeAppointments.map((appt) => (
+                {activeAppointments.map((appt) => {
+                  const tz = clinic.timezone || "Europe/Madrid";
+                  const apptDt = DateTime.fromISO(`${appt.date}T${appt.time}:00`, { zone: tz });
+                  const hoursUntil = apptDt.isValid ? apptDt.diff(DateTime.now().setZone(tz), "hours").hours : NaN;
+                  const isPending = appt.status === "Pendiente";
+                  const isConfirmed = appt.status === "Confirmada";
+                  const attendanceOk = isConfirmed && !!appt.attendanceConfirmed;
+                  const askAttendance = isConfirmed && !attendanceOk && hoursUntil >= 0 && hoursUntil <= 48;
+                  const badge = isPending
+                    ? { text: "Pendiente de confirmar", cls: "bg-amber-50 text-amber-800 border-amber-200", dot: "bg-amber-500" }
+                    : attendanceOk
+                      ? { text: "Asistencia confirmada", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500" }
+                      : { text: appt.status || "Confirmada", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500" };
+                  const confirming = confirmingId === appt.id;
+
+                  return (
                   <div
                     key={appt.id}
-                    className="p-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 shadow-2xs transition-all space-y-3"
+                    className={`p-4 rounded-xl bg-white border shadow-2xs transition-all space-y-3 ${
+                      isPending ? "border-amber-300 ring-1 ring-amber-100" : "border-slate-200 hover:border-slate-300"
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
-                          ● {appt.status}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold border mb-1 ${badge.cls}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                          {badge.text}
                         </span>
                         <h4 className="text-xs font-bold text-slate-900">{appt.treatment}</h4>
                         <p className="text-[11px] text-slate-500">{appt.doctor}</p>
                       </div>
 
-                      <div className="text-right">
+                      <div className="text-right shrink-0">
                         <div className="text-sm font-black text-slate-900">{appt.time} h</div>
-                        <div className="text-[11px] text-slate-500 capitalize">{appt.dateFormatted}</div>
+                        <div className="text-[11px] text-slate-500">{capitalizeFirst(appt.dateFormatted)}</div>
                       </div>
                     </div>
+
+                    {isPending && (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 space-y-2.5">
+                        <p className="text-[11px] leading-relaxed text-amber-900">
+                          <span className="font-bold">¿Podrás venir?</span> La clínica te ha reservado esta cita y necesita que la confirmes. Si no te viene bien, cámbiala o anúlala para que el hueco lo aproveche otro paciente.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmAttendance(appt)}
+                          disabled={confirming || actionLoading}
+                          className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+                        >
+                          {confirming ? (
+                            <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <span aria-hidden>✓</span>
+                          )}
+                          Confirmar asistencia
+                        </button>
+                      </div>
+                    )}
+
+                    {askAttendance && (
+                      <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                        <p className="text-[11px] text-slate-600">Tu cita es muy pronto. ¿Nos confirmas que vendrás?</p>
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmAttendance(appt)}
+                          disabled={confirming || actionLoading}
+                          className="shrink-0 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors disabled:opacity-60"
+                        >
+                          {confirming ? "Confirmando…" : "Confirmar"}
+                        </button>
+                      </div>
+                    )}
 
                     <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
                       <button
@@ -1095,7 +1203,7 @@ function PatientPortalContent() {
                         disabled={actionLoading}
                         className="flex-1 py-1.5 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 border border-slate-200 transition-colors shadow-2xs"
                       >
-                        Modificar Fecha
+                        Cambiar fecha
                       </button>
                       <button
                         type="button"
@@ -1103,24 +1211,21 @@ function PatientPortalContent() {
                         disabled={actionLoading}
                         className="py-1.5 px-3 rounded-lg bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 border border-rose-200 transition-colors shadow-2xs"
                       >
-                        Anular
+                        {isPending ? "No podré ir" : "Anular"}
                       </button>
                       <a
-                        href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
-                          `Cita en ${clinic.name} - ${appt.treatment}`
-                        )}&dates=${appt.date.replace(/-/g, "")}T${appt.time.replace(/:/g, "")}00Z/${appt.date.replace(/-/g, "")}T${appt.time.replace(/:/g, "")}00Z&details=${encodeURIComponent(
-                          `Cita médica en ${clinic.name} con ${appt.doctor}.`
-                        )}`}
+                        href={googleCalendarLink(appt, clinic.name, tz)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="py-1.5 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-600 border border-slate-200 transition-colors"
                         title="Añadir a Google Calendar"
                       >
-                        Calendar
+                        Calendario
                       </a>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

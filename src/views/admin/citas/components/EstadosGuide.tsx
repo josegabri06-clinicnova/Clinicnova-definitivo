@@ -10,8 +10,8 @@ export default function EstadosGuide({ onClose }: { onClose: () => void }) {
     },
     {
       icon: 'ri-whatsapp-line',
-      titulo: '48 h antes: recordatorio por WhatsApp',
-      texto: 'Si pulsa «Confirmar», verás «Asistencia confirmada». Si pulsa «No podré ir», la cita pasa a «Cancelada» y el hueco se ofrece a otro paciente. Si no responde, verás «Asistencia sin confirmar».',
+      titulo: 'El día antes: recordatorio por WhatsApp',
+      texto: 'Sobre las 9:00 del día anterior se envía el recordatorio con botón para confirmar. Si la cita se reserva para hoy o mañana, el propio mensaje de la reserva hace de recordatorio y no se manda otro. Si el paciente confirma, verás «Asistencia confirmada»; si dice que no podrá ir, la cita pasa a «Cancelada» y el hueco se ofrece a otro paciente; si no responde, verás «Asistencia sin confirmar».',
     },
     {
       icon: 'ri-hospital-line',

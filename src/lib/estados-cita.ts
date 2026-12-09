@@ -23,8 +23,8 @@ export const ESTADOS_CITA: EstadoCita[] = [
     label: 'Pendiente',
     resumen: 'Esperando a que el paciente la confirme',
     descripcion:
-      'La cita está reservada, pero el paciente todavía no la ha aceptado. Si la clínica crea o mueve una cita en este estado, al paciente le llega un WhatsApp con los botones «Confirmar» y «No podré ir».',
-    quien: 'La clínica, al crear o mover una cita',
+      'La cita está reservada, pero el paciente todavía no la ha aceptado. Al crearla así, al paciente le llega un WhatsApp con los botones «Confirmar», «Cambiar fecha» y «No podré ir», y en su portal le aparece el botón «Confirmar asistencia». Cuando confirma, pasa sola a «Confirmada».',
+    quien: 'La clínica, al crear la cita',
     icon: 'ri-time-line',
     color: 'bg-amber-50 text-amber-700 border border-amber-200',
     dotColor: 'bg-amber-500',
@@ -86,12 +86,12 @@ export const AVISOS_ASISTENCIA = {
     label: 'Asistencia sin confirmar',
     corto: 'Sin confirmar · 48 h',
     descripcion:
-      'La cita es en las próximas 48 horas y el paciente aún no ha pulsado «Confirmar» en el recordatorio de WhatsApp. Hay más riesgo de que no venga: conviene escribirle o llamarle.',
+      'La cita es en las próximas 48 horas y el paciente aún no ha confirmado (ni en WhatsApp ni en su portal). Hay más riesgo de que no venga: conviene escribirle o llamarle.',
   },
   confirmada: {
     label: 'Asistencia confirmada',
     corto: 'Viene seguro',
-    descripcion: 'El paciente ha pulsado «Confirmar» en el recordatorio de WhatsApp: ha dicho que vendrá.',
+    descripcion: 'El paciente ha pulsado «Confirmar» en WhatsApp o en su portal: ha dicho que vendrá.',
   },
 };
 
