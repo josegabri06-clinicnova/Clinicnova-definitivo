@@ -1,5 +1,5 @@
 import { supabase, mapWorkerIdToDoctorName, getWorkerNameById, getClinicByPhoneOrId } from "./supabase";
-import { sendInteractiveButtons, sendTextMessage, sendOfficialSlotRecoveryTemplate } from "./whatsapp";
+import { sendInteractiveButtons, sendTextMessage, sendOfficialSlotRecoveryTemplate, isCustomer24hWindowOpen } from "./whatsapp";
 import { updateCalendarAppointment } from "./google-calendar";
 import { getCalendarIntegrationLinks } from "./calendar-links";
 import { DateTime } from "luxon";
@@ -41,7 +41,7 @@ setInterval(() => {
 }, 60 * 60 * 1000);
 
 function formatSpanishDate(isoDateOrString: string): string {
-  try {
+        try {
     const clean = isoDateOrString.includes("T") ? isoDateOrString.split("T")[0] : isoDateOrString;
     const dt = DateTime.fromISO(clean, { zone: "Europe/Madrid" });
     if (dt.isValid) {
@@ -81,7 +81,7 @@ export async function triggerSlotRecovery({
   targetPhoneId?: string;
   cancelledPatientPhone?: string;
 }): Promise<{ triggered: boolean; candidatesCount: number }> {
-  try {
+        try {
     // 0. Resolver clínica de forma aislada y estricta para garantizar que el emisor de WhatsApp
     // corresponde al 100% al número de teléfono oficial de esta clínica
     const clinic = await getClinicByPhoneOrId(clinicId);
@@ -251,21 +251,26 @@ export async function triggerSlotRecovery({
         { id: `rec_no_${candidate.id_cita}`, title: "Mantener mi cita" },
       ];
 
-      try {
-        const btnRes = await sendInteractiveButtons(
-          candidatePhone,
-          bodyText,
-          buttons,
-          "⚡ Oportunidad de cita",
-          `${resolvedClinicName} · Citas Prioritarias`,
-          resolvedPhoneId
-        );
-        if (btnRes && (btnRes.messages || btnRes.id) && !btnRes.error) {
-          interactiveSent = true;
-          console.log(`[Slot Recovery] 📤 Botones interactivos de adelanto enviados a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
+      // Los botones interactivos solo llegan si el paciente nos ha escrito en las últimas 24 h.
+      // Fuera de esa ventana Meta acepta el envío pero no lo entrega, así que vamos directos a la plantilla.
+      const windowOpen = await isCustomer24hWindowOpen(candidatePhone);
+      if (windowOpen) {
+        try {
+          const btnRes = await sendInteractiveButtons(
+            candidatePhone,
+            bodyText,
+            buttons,
+            "⚡ Oportunidad de cita",
+            `${resolvedClinicName} · Citas Prioritarias`,
+            resolvedPhoneId
+          );
+          if (btnRes && (btnRes.messages || btnRes.id) && !btnRes.error) {
+            interactiveSent = true;
+            console.log(`[Slot Recovery] 📤 Botones interactivos de adelanto enviados a ${candidate.nombre_cliente} (${candidatePhone}) desde PhoneId ${resolvedPhoneId}`);
+          }
+        } catch (btnErr) {
+          console.warn("[Slot Recovery] Error enviando botones interactivos:", btnErr);
         }
-      } catch (btnErr) {
-        console.warn("[Slot Recovery] Error enviando botones interactivos:", btnErr);
       }
 
       // 2. Si falló interactivo (por ejemplo, ventana de 24h cerrada en Meta o error de entrega), recurrir a Plantilla Oficial o Texto Directo
@@ -554,7 +559,7 @@ export async function handleClaimRecoveredSlot({
   }
 
   // 8. INVALIDAR OFERTAS PENDIENTES DE LOS OTROS CANDIDATOS EN SUPABASE
-  try {
+        try {
     const { data: otherPending } = await supabase
       .from("citas_generadas_v2")
       .select("id_cita, notas")
@@ -616,7 +621,7 @@ export async function handleClaimRecoveredSlot({
   );
 
   // 11. Notificar al Director / Recepción de la clínica sobre la recuperación exitosa del hueco
-  try {
+        try {
     const directorPhone = process.env.DIRECTOR_PHONE || process.env.ADMIN_WHATSAPP || "";
     if (directorPhone) {
       await sendTextMessage(
