@@ -355,7 +355,19 @@ export function mapWorkerIdToDoctorName(workerId?: number): string {
   if (workerId === 2) return "Dr. Manuel";
   if (workerId === 11) return "Dr. Jose Gabriel";
   if (workerId === 1) return "Dr. Jose";
-  return `Dr./Dra. (ID #${workerId || 1})`;
+  return "Especialista";
+}
+
+/** Nombre real del doctor (de trabajadores_v2), con caché de 5 minutos para no repetir consultas. */
+const cacheNombresDoctor = new Map<number, { nombre: string; hasta: number }>();
+export async function nombreDoctor(workerId?: number | null): Promise<string> {
+  const id = Number(workerId);
+  if (!id) return "Especialista";
+  const enCache = cacheNombresDoctor.get(id);
+  if (enCache && enCache.hasta > Date.now()) return enCache.nombre;
+  const nombre = await getWorkerNameById(id);
+  cacheNombresDoctor.set(id, { nombre, hasta: Date.now() + 5 * 60 * 1000 });
+  return nombre;
 }
 
 /**
@@ -402,7 +414,7 @@ export async function getAppointmentById(
         id_clinica: c.id_clinica,
         patient_phone: c.telefono,
         patient_name: c.nombre_cliente || "Paciente",
-        doctor_name: mapWorkerIdToDoctorName(c.id_trabajador),
+        doctor_name: await nombreDoctor(c.id_trabajador),
         reason: c.motivo || "Revisión / Consulta",
         appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
         start_time: c.fecha,
@@ -487,7 +499,7 @@ export async function getUpcomingAppointments(
           id_clinica: c.id_clinica,
           patient_phone: c.telefono,
           patient_name: c.nombre_cliente || "Paciente",
-          doctor_name: mapWorkerIdToDoctorName(c.id_trabajador),
+          doctor_name: await nombreDoctor(c.id_trabajador),
           reason: c.motivo || "Revisión / Consulta",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
@@ -613,7 +625,7 @@ export async function getAppointmentsNeeding48hReminder(): Promise<AppointmentRe
             id_clinica: c.id_clinica,
             patient_phone: c.telefono,
             patient_name: c.nombre_cliente || "Paciente",
-            doctor_name: mapWorkerIdToDoctorName(c.id_trabajador),
+            doctor_name: await nombreDoctor(c.id_trabajador),
             reason: c.motivo || "Revisión / Consulta",
             appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
             start_time: c.fecha,
@@ -684,7 +696,7 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
           id_clinica: c.id_clinica,
           patient_phone: c.telefono,
           patient_name: c.nombre_cliente || "Paciente",
-          doctor_name: mapWorkerIdToDoctorName(c.id_trabajador),
+          doctor_name: await nombreDoctor(c.id_trabajador),
           reason: c.motivo || "Revisión / Consulta",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
@@ -916,7 +928,7 @@ export async function getAppointmentsNeedingReviewRequest(): Promise<Appointment
           id_clinica: c.id_clinica,
           patient_phone: c.telefono,
           patient_name: c.nombre_cliente || "Paciente",
-          doctor_name: mapWorkerIdToDoctorName(c.id_trabajador),
+          doctor_name: await nombreDoctor(c.id_trabajador),
           reason: c.motivo || "Revisión / Consulta",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,
@@ -1025,7 +1037,7 @@ export async function getAppointmentsNeeding3mRecall(): Promise<AppointmentRecor
           id_clinica: c.id_clinica,
           patient_phone: phone,
           patient_name: c.nombre_cliente || "Paciente",
-          doctor_name: mapWorkerIdToDoctorName(c.id_trabajador),
+          doctor_name: await nombreDoctor(c.id_trabajador),
           reason: c.motivo || "Revisión trimestral",
           appointment_date: c.fecha ? c.fecha.split("T")[0] : "",
           start_time: c.fecha,

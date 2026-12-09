@@ -32,6 +32,7 @@ import {
   sendOfficialManageTemplate,
   sendOfficialConfirmation48hTemplate,
   sendOfficialConfirmationRequestTemplate,
+  sendCtaUrlMessage,
   sendOfficialReminder24hTemplate,
   isCustomer24hWindowOpen,
   sendOfficialReviewTemplate,
@@ -328,9 +329,13 @@ export async function processIncomingMessage({
     }
     if (!appt && session?.selectedAppointmentId) {
       const sessionAppt = await getAppointmentById(session.selectedAppointmentId);
-      if (sessionAppt && sessionAppt.status !== "CANCELLED") {
+      // Solo si es de la clínica que recibe el mensaje (la sesión es por teléfono, no por clínica)
+      if (sessionAppt && sessionAppt.status !== "CANCELLED" && Number(sessionAppt.id_clinica) === Number(clinic.id_clinica)) {
         appt = sessionAppt;
       }
+    }
+    if (appt && Number(appt.id_clinica) !== Number(clinic.id_clinica)) {
+      appt = null;
     }
     if (!appt) {
       const upcoming = await getUpcomingAppointments(from, clinic.id_clinica);
@@ -381,15 +386,33 @@ export async function processIncomingMessage({
         ? startDt.setLocale("es").toFormat("dd/MM/yyyy 'a las' HH:mm 'h'")
         : appt?.appointment_date;
 
-    return sendTextMessage(
-      from,
-      `✅ *¡Cita confirmada con éxito!*\n\n` +
-      `Muchas gracias por confirmarnos tu asistencia, *${appt?.patient_name || patientName || "Paciente"}*. ` +
-      `Tu cita para el *${fechaLabel || "día programado"}* en *${clinic.nombre_clinica}* queda 100% asegurada.\n\n` +
-      `📍 *Ubicación:* ${clinic.nombre_clinica}\n` +
-      `¡Te esperamos con todo listo! 🦷`,
-      targetPhoneId
-    );
+    // El paciente acaba de escribirnos (ha pulsado un botón), así que la ventana de 24 h de este
+    // número está abierta: se puede mandar el mensaje con el botón para entrar en su portal.
+    const nombreConfirmado = (appt?.patient_name || patientName || "").trim();
+    const textoConfirmado =
+      `Gracias por confirmar tu asistencia${nombreConfirmado && nombreConfirmado !== "Paciente" ? `, *${nombreConfirmado}*` : ""}. ` +
+      `Tu cita en *${clinic.nombre_clinica}* queda asegurada:\n\n` +
+      `📅 *${fechaLabel || "Día programado"}*` +
+      (appt?.doctor_name && appt.doctor_name !== "Especialista" ? `\n👨‍⚕️ ${appt.doctor_name}` : "") +
+      `\n\nDesde tu portal puedes ver tus citas, cambiar la fecha o anularla.`;
+    const telefonoPortal = from.replace(/\D/g, "");
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com").replace(/\/$/, "");
+    const parametrosPortal = new URLSearchParams({ clinic: String(clinic.id_clinica), phone: telefonoPortal, tab: "citas" });
+    if (nombreConfirmado && nombreConfirmado !== "Paciente") parametrosPortal.set("name", nombreConfirmado);
+    const urlPortal = `${siteUrl}/citas/portal?${parametrosPortal.toString()}`;
+
+    const conBoton = await sendCtaUrlMessage({
+      to: from,
+      header: "✅ ¡Cita confirmada!",
+      body: textoConfirmado,
+      footer: clinic.nombre_clinica,
+      buttonText: "Ver mis citas",
+      url: urlPortal,
+      phoneNumberId: targetPhoneId,
+    });
+    if (conBoton.ok) return conBoton.data;
+
+    return sendTextMessage(from, `✅ *¡Cita confirmada!*\n\n${textoConfirmado}\n\n👉 ${urlPortal}`, targetPhoneId);
   }
 
   // 4. FLUJO DE CANCELACIÓN DIRECTA ("No asistiré", "Cancelar cita")
