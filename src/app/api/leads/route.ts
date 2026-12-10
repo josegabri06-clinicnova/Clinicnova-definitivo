@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/server-auth";
 import { LEGAL } from "@/lib/legal-info";
+import { limitarPorIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
  * Guarda la solicitud en `leads_web` con la versión de la política de privacidad que se mostró.
  */
 export async function POST(request: NextRequest) {
+  const limitado = await limitarPorIp(request, "leads", 5, 600);
+  if (limitado) return limitado;
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ success: false, error: "Solicitud no válida." }, { status: 400 });
