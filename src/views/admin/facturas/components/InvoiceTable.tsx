@@ -1,16 +1,9 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../../../lib/supabase';
+import { abrirArchivoPrivado } from '@/utils/api-client';
 
-const triggerDownload = (url: string, filename: string) => {
-  const downloadUrl = `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(filename)}`;
-  const a = document.createElement('a');
-  a.href = downloadUrl;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-};
+// El bucket es privado: se descarga con un enlace temporal del servidor
+const triggerDownload = (url: string, filename: string) => abrirArchivoPrivado(url, filename);
 
 interface Invoice {
   id: string;
@@ -208,7 +201,7 @@ export default function InvoiceTable({ facturas, onViewDetail, onChangeStatus, o
                   </td>
                   <td className={`sticky right-0 px-4 py-4 whitespace-nowrap text-right text-sm font-medium border-l border-gray-200 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] ${isSelected ? 'bg-teal-50' : 'bg-white'}`}>
                     <button
-                      onClick={() => factura.pdfUrl ? window.open(factura.pdfUrl, '_blank', 'noopener,noreferrer') : undefined}
+                      onClick={() => factura.pdfUrl ? abrirArchivoPrivado(factura.pdfUrl) : undefined}
                       className={`mr-3 ${factura.pdfUrl ? 'text-gray-500 hover:text-gray-800 cursor-pointer' : 'text-gray-300 cursor-not-allowed'}`}
                       title={factura.pdfUrl ? 'Ver factura' : 'PDF no disponible'}
                     >
@@ -277,7 +270,7 @@ export default function InvoiceTable({ facturas, onViewDetail, onChangeStatus, o
                 </div>
                 <div className="flex gap-1 flex-shrink-0">
                   <button
-                    onClick={() => factura.pdfUrl ? window.open(factura.pdfUrl, '_blank', 'noopener,noreferrer') : onViewDetail(factura)}
+                    onClick={() => factura.pdfUrl ? abrirArchivoPrivado(factura.pdfUrl) : onViewDetail(factura)}
                     className="w-11 h-11 flex items-center justify-center text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
                     title={factura.pdfUrl ? 'Ver PDF' : 'Ver detalle'}
                   >

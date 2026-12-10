@@ -39,3 +39,28 @@ export function logAccess(accion: string, entidad: string, entidadId: string | n
     // el registro nunca debe romper la navegación
   });
 }
+
+/**
+ * Abre una factura o un documento del bucket privado con un enlace temporal del servidor.
+ * La ventana se abre antes de pedir el enlace para que el navegador no la bloquee.
+ */
+export async function abrirArchivoPrivado(ref: string, descargarComo?: string): Promise<void> {
+  const ventana = typeof window !== 'undefined' ? window.open('', '_blank') : null;
+  try {
+    const res = await apiFetch('/api/archivos/enlace', { method: 'POST', body: JSON.stringify({ ref }) });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.url) throw new Error(json?.error || 'No se ha podido abrir el archivo.');
+    const destino = descargarComo
+      ? `${json.url}${json.url.includes('?') ? '&' : '?'}download=${encodeURIComponent(descargarComo)}`
+      : json.url;
+    if (ventana) {
+      ventana.opener = null;
+      ventana.location.href = destino;
+    } else {
+      window.location.href = destino;
+    }
+  } catch (err) {
+    ventana?.close();
+    alert(err instanceof Error ? err.message : 'No se ha podido abrir el archivo.');
+  }
+}
