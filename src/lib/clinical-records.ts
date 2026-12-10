@@ -4,6 +4,27 @@
  */
 
 import { supabase } from "./supabase";
+import { apiFetch } from "@/utils/api-client";
+
+/**
+ * El historial clínico y la lista de documentos se leen y guardan a través de la API del
+ * servidor (/api/pacientes/expediente), que comprueba la clínica y deja registro del acceso.
+ */
+async function leerDatosPaciente(patientId: number | string, tipo: "expediente" | "documentos"): Promise<unknown> {
+  const res = await apiFetch(`/api/pacientes/expediente?id=${encodeURIComponent(String(patientId))}&tipo=${tipo}`);
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) throw new Error(json?.error || "No se pudo cargar el expediente.");
+  return json.datos ?? null;
+}
+
+async function guardarDatosPaciente(patientId: number | string, tipo: "expediente" | "documentos", datos: unknown): Promise<void> {
+  const res = await apiFetch("/api/pacientes/expediente", {
+    method: "PUT",
+    body: JSON.stringify({ id: Number(patientId), tipo, datos }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) throw new Error(json?.error || "No se pudo guardar el expediente.");
+}
 
 export interface PatientMedicalAlerts {
   alergias: string[];
@@ -121,16 +142,9 @@ export async function getPatientClinicalRecord(
   if (!supabase || !patientId) return defaultRecord;
 
   try {
-    const key = `paciente_expediente_${patientId}`;
-    const { data, error } = await supabase
-      .from("configuracion_app")
-      .select("valor")
-      .eq("clave", key)
-      .maybeSingle();
-
-    if (!error && data?.valor) {
-      try {
-        const parsed = JSON.parse(data.valor);
+    const datos = await leerDatosPaciente(patientId, "expediente");
+    if (datos && typeof datos === "object") {
+        const parsed = datos as Partial<PatientClinicalRecord>;
         return {
           id_cliente: Number(patientId),
           alertas: parsed.alertas || { ...DEFAULT_ALERTS },
@@ -141,9 +155,6 @@ export async function getPatientClinicalRecord(
             : [],
           updated_at: parsed.updated_at || new Date().toISOString(),
         };
-      } catch (pErr) {
-        console.warn("[ClinicalRecords] Error parseando expediente clínico:", pErr);
-      }
     }
   } catch (err) {
     console.error("[ClinicalRecords] Error cargando expediente:", err);
@@ -161,29 +172,32 @@ export async function savePatientClinicalRecord(
   if (!supabase || !record.id_cliente) return false;
 
   try {
-    const key = `paciente_expediente_${record.id_cliente}`;
     const payload = {
       ...record,
       updated_at: new Date().toISOString(),
     };
-
-    const { error } = await supabase.from("configuracion_app").upsert(
-      {
-        clave: key,
-        valor: JSON.stringify(payload),
-      },
-      { onConflict: "clave" }
-    );
-
-    if (error) {
-      console.error("[ClinicalRecords] Error guardando expediente clínico:", error);
-      return false;
-    }
+    await guardarDatosPaciente(record.id_cliente, "expediente", payload);
     return true;
   } catch (err) {
-    console.error("[ClinicalRecords] Excepción guardando expediente:", err);
+    console.error("[ClinicalRecords] Error guardando expediente clínico:", err);
     return false;
   }
+}
+
+/**
+ * Carga el expediente para modificarlo. A diferencia de getPatientClinicalRecord, si no se puede
+ * leer lanza un error: así un fallo de red nunca acaba guardando un expediente vacío encima del real.
+ */
+async function cargarParaEditar(patientId: number | string): Promise<PatientClinicalRecord> {
+  const datos = (await leerDatosPaciente(patientId, "expediente")) as Partial<PatientClinicalRecord> | null;
+  return {
+    id_cliente: Number(patientId),
+    alertas: datos?.alertas || { ...DEFAULT_ALERTS },
+    evolutivos: Array.isArray(datos?.evolutivos) ? datos!.evolutivos! : [],
+    odontograma: datos?.odontograma || {},
+    zonas_corporales: Array.isArray(datos?.zonas_corporales) ? datos!.zonas_corporales! : [],
+    updated_at: datos?.updated_at || new Date().toISOString(),
+  };
 }
 
 /**
@@ -193,7 +207,8 @@ export async function addClinicalNote(
   patientId: number | string,
   note: Omit<ClinicalNote, "id" | "fecha">
 ): Promise<ClinicalNote | null> {
-  const current = await getPatientClinicalRecord(patientId);
+  const current = await cargarParaEditar(patientId).catch(() => null);
+  if (!current) return null;
   const newNote: ClinicalNote = {
     ...note,
     id: `note_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -212,7 +227,8 @@ export async function updatePatientAlerts(
   patientId: number | string,
   alertas: Partial<PatientMedicalAlerts>
 ): Promise<boolean> {
-  const current = await getPatientClinicalRecord(patientId);
+  const current = await cargarParaEditar(patientId).catch(() => null);
+  if (!current) return false;
   current.alertas = {
     ...current.alertas,
     ...alertas,
@@ -227,7 +243,8 @@ export async function updateToothData(
   patientId: number | string,
   tooth: ToothData
 ): Promise<boolean> {
-  const current = await getPatientClinicalRecord(patientId);
+  const current = await cargarParaEditar(patientId).catch(() => null);
+  if (!current) return false;
   current.odontograma[tooth.pieza] = tooth;
   return await savePatientClinicalRecord(current);
 }
@@ -239,7 +256,8 @@ export async function upsertBodyZoneTreatment(
   patientId: number | string,
   zone: BodyZoneTreatment
 ): Promise<boolean> {
-  const current = await getPatientClinicalRecord(patientId);
+  const current = await cargarParaEditar(patientId).catch(() => null);
+  if (!current) return false;
   const existingIdx = current.zonas_corporales.findIndex((z) => z.id === zone.id);
   if (existingIdx >= 0) {
     current.zonas_corporales[existingIdx] = zone;
@@ -251,7 +269,7 @@ export async function upsertBodyZoneTreatment(
 
 /**
  * Obtiene todas las facturas y documentos asociados a un paciente
- * Combina la tabla 'facturas' y los documentos adicionales en 'configuracion_app'
+ * Combina la tabla 'facturas' y los documentos adicionales del paciente (expedientes_clinicos)
  */
 export async function getPatientDocumentsAndInvoices(
   patientId: number | string,
@@ -298,28 +316,15 @@ export async function getPatientDocumentsAndInvoices(
       });
     }
 
-    // 2. Consultar documentos adicionales del paciente en 'configuracion_app'
-    const docsKey = `paciente_docs_${patientId}`;
-    const { data: docsData } = await supabase
-      .from("configuracion_app")
-      .select("valor")
-      .eq("clave", docsKey)
-      .maybeSingle();
-
-    if (docsData?.valor) {
-      try {
-        const extraDocs: PatientDocumentInvoice[] = JSON.parse(docsData.valor);
-        if (Array.isArray(extraDocs)) {
-          extraDocs.forEach((d) => {
-            // Evitar duplicar facturas ya listadas
-            if (!documents.some((existing) => existing.id === d.id || existing.url === d.url)) {
-              documents.push(d);
-            }
-          });
+    // 2. Documentos adicionales del paciente (a través de la API del servidor)
+    const extraDocs = (await leerDatosPaciente(patientId, "documentos").catch(() => null)) as PatientDocumentInvoice[] | null;
+    if (Array.isArray(extraDocs)) {
+      extraDocs.forEach((d) => {
+        // Evitar duplicar facturas ya listadas
+        if (!documents.some((existing) => existing.id === d.id || existing.url === d.url)) {
+          documents.push(d);
         }
-      } catch (e) {
-        console.warn("[ClinicalRecords] Error parseando documentos adicionales:", e);
-      }
+      });
     }
   } catch (err) {
     console.error("[ClinicalRecords] Error obteniendo facturas del paciente:", err);
@@ -445,29 +450,10 @@ export async function uploadAndRegisterPatientDocument({
       notas,
     };
 
-    const docsKey = `paciente_docs_${patientId}`;
-    const { data: existingData } = await supabase
-      .from("configuracion_app")
-      .select("valor")
-      .eq("clave", docsKey)
-      .maybeSingle();
-
-    let docsList: PatientDocumentInvoice[] = [];
-    if (existingData?.valor) {
-      try {
-        docsList = JSON.parse(existingData.valor);
-      } catch {}
-    }
-
+    const existentes = (await leerDatosPaciente(patientId, "documentos")) as PatientDocumentInvoice[] | null;
+    const docsList: PatientDocumentInvoice[] = Array.isArray(existentes) ? existentes : [];
     docsList.unshift(newDoc);
-
-    await supabase.from("configuracion_app").upsert(
-      {
-        clave: docsKey,
-        valor: JSON.stringify(docsList),
-      },
-      { onConflict: "clave" }
-    );
+    await guardarDatosPaciente(patientId, "documentos", docsList);
 
     return { success: true, document: newDoc };
   } catch (err: any) {

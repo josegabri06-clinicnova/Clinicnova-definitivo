@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { supabase, getWorkerNameById, mapWorkerIdToDoctorName } from "@/lib/supabase";
 import { generateIcsContent } from "@/lib/calendar-links";
@@ -5,6 +6,8 @@ import { DateTime } from "luxon";
 import { citaFirmaValida } from "@/lib/enlaces-firmados";
 
 export async function GET(req: NextRequest) {
+  const limitado = await limitarPorIp(req, "ics", 60, 60);
+  if (limitado) return limitado;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

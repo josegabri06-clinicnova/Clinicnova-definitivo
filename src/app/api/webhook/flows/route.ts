@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DateTime } from "luxon";
+import { firmaMetaValida, exigirFirmaMeta } from "@/lib/meta-signature";
 import { decryptFlowRequest, encryptFlowResponse } from "@/lib/flow-crypto";
 import { getAvailableSlots } from "@/lib/google-calendar";
 import {
@@ -26,7 +27,16 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const rawBody = await request.text();
+    // Solo Meta puede llamar a este endpoint (firma X-Hub-Signature-256 con el App Secret).
+    // Sin esto, quien tuviera la clave pública del Flow podría consultar citas de cualquier teléfono.
+    if (!firmaMetaValida(rawBody, request.headers.get("x-hub-signature-256"))) {
+      console.warn("[Flows Endpoint] ⚠️ Firma X-Hub-Signature-256 no válida o META_APP_SECRET sin configurar.");
+      if (exigirFirmaMeta()) {
+        return new Response("Invalid signature", { status: 432 });
+      }
+    }
+    const body = JSON.parse(rawBody || "{}");
 
     // 1. Caso comprobación de salud sin encriptar (Ping)
     if (body.action === "ping") {
@@ -50,7 +60,8 @@ export async function POST(request: NextRequest) {
         privateKey
       );
 
-      console.log("[Flows Endpoint] 📥 Acción recibida del Flow:", decryptedData);
+      // No se registran los datos del Flow (nombre, teléfono, motivo): son datos personales
+      console.log("[Flows Endpoint] 📥 Acción recibida del Flow:", decryptedData?.action, decryptedData?.screen);
 
       const action = decryptedData.action;
       const screen = decryptedData.screen;
@@ -138,7 +149,7 @@ export async function POST(request: NextRequest) {
         }
 
         console.log(
-          `[Flows Endpoint] 🎯 Evento '${action}' desde '${screen}' -> Navegando a '${targetScreen}' (isManage: ${isManageFlow}, rawToken: '${rawToken}')`
+          `[Flows Endpoint] 🎯 Evento '${action}' desde '${screen}' -> Navegando a '${targetScreen}' (isManage: ${isManageFlow})`
         );
 
         // 1. Extraer identificador de clínica y teléfono del paciente desde el flow_token

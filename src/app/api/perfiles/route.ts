@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireClinicUser, getServiceClient, authErrorResponse, AuthError, type ClinicUser } from "@/lib/server-auth";
@@ -118,6 +119,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const limitado = await limitarPorIp(request, "perfiles-pin", 30, 600);
+  if (limitado) return limitado;
   try {
     const user = await requireClinicUser(request);
     const db = getServiceClient();

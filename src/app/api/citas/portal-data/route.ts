@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { supabase, buscarClinica, getCalendarForWorker, normalizeAppointmentStatus } from "@/lib/supabase";
 import { FLOW_REPLICA_TREATMENTS } from "@/lib/bot-engine";
@@ -5,6 +6,8 @@ import { DateTime } from "luxon";
 import { accesoPortalDesdePeticion } from "@/lib/enlaces-firmados";
 
 export async function GET(request: NextRequest) {
+  const limitado = await limitarPorIp(request, "portal-data", 60, 60);
+  if (limitado) return limitado;
   try {
     const { searchParams } = new URL(request.url);
     // Con enlace secreto (t) se ven las citas de ese paciente. Sin él, solo los datos públicos
