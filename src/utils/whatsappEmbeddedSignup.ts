@@ -473,7 +473,8 @@ export function loadFacebookSdk(): Promise<void> {
       if (typeof previousInit === 'function') previousInit();
       window.FB?.init({
         appId: META_APP_ID,
-        autoLogAppEvents: true,
+        // Sin medición de eventos de Meta: el SDK solo se usa para el alta de WhatsApp.
+        autoLogAppEvents: false,
         xfbml: true,
         version: META_SDK_VERSION,
       });

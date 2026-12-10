@@ -11,6 +11,9 @@ const PrivacyPolicy = React.lazy(() => import("../views/privacy-policy/page"));
 const LegalNotice = React.lazy(() => import("../views/legal-notice/page"));
 const CookiePolicy = React.lazy(() => import("../views/cookie-policy/page"));
 const TerminosDeUso = React.lazy(() => import("../views/terminos-de-uso/page"));
+const ContratoEncargado = React.lazy(() => import("../views/legal/contrato-encargado/page"));
+const Subencargados = React.lazy(() => import("../views/legal/subencargados/page"));
+const PrivacidadPacientes = React.lazy(() => import("../views/legal/privacidad-pacientes/page"));
 const BlogPage = React.lazy(() => import("../views/blog/page"));
 const BlogDetailPage = React.lazy(() => import("../views/blog/detail/page"));
 const ClinicasDentalesPage = React.lazy(() => import("../views/clinicas-dentales/page"));
@@ -108,6 +111,13 @@ const routes: RouteObject[] = [
   { path: "/aviso-legal", element: (<Suspense fallback={<LazyFallback />}><LegalNotice /></Suspense>) },
   { path: "/politica-de-cookies", element: (<Suspense fallback={<LazyFallback />}><CookiePolicy /></Suspense>) },
   { path: "/terminos-de-uso", element: (<Suspense fallback={<LazyFallback />}><TerminosDeUso /></Suspense>) },
+  { path: "/condiciones-de-contratacion", element: <Navigate to="/terminos-de-uso" replace /> },
+  { path: "/contrato-encargado-tratamiento", element: (<Suspense fallback={<LazyFallback />}><ContratoEncargado /></Suspense>) },
+  { path: "/subencargados", element: (<Suspense fallback={<LazyFallback />}><Subencargados /></Suspense>) },
+  { path: "/privacidad-pacientes", element: (<Suspense fallback={<LazyFallback />}><PrivacidadPacientes /></Suspense>) },
+  // Enlaces cortos (el pie de página apuntaba a /privacidad y /cookies, que daban 404)
+  { path: "/privacidad", element: <Navigate to="/politica-de-privacidad" replace /> },
+  { path: "/cookies", element: <Navigate to="/politica-de-cookies" replace /> },
   { path: "/blog", element: (<Suspense fallback={<LazyFallback />}><BlogPage /></Suspense>) },
   { path: "/blog/:slug", element: (<Suspense fallback={<LazyFallback />}><BlogDetailPage /></Suspense>) },
   { path: "/clinicas-dentales", element: (<Suspense fallback={<LazyFallback />}><ClinicasDentalesPage /></Suspense>) },

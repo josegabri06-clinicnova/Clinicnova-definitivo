@@ -24,7 +24,7 @@ const faqs = [
   {
     question: '¿Cumple con el RGPD y normativas sanitarias?',
     answer:
-      'Totalmente. Utilizamos infraestructura oficial certificada de Meta Cloud API con conexiones cifradas, verificación en dos pasos y registro de accesos, y cumplimos con el estándar RGPD europeo para datos de salud y privacidad de pacientes.',
+      'Sí. Usamos la API oficial de WhatsApp Business de Meta, conexiones cifradas, verificación en dos pasos y registro de accesos a cada ficha. Firmamos con cada clínica un contrato de encargado del tratamiento (art. 28 RGPD), publicamos la lista de proveedores y el asistente informa a los pacientes de su privacidad y les permite darse de baja o hablar con una persona.',
   },
   {
     question: '¿Existe algún tipo de permanencia obligatoria?',

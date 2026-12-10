@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { blogArticles } from '@/mocks/blog';
+import { LEGAL } from '@/lib/legal-info';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = 'https://clinic-nova.com';
@@ -104,31 +105,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // 4. Páginas Legales y de Cumplimiento
   const legalPages: MetadataRoute.Sitemap = [
-    {
-      url: `${baseUrl}/politica-de-privacidad`,
-      lastModified: currentDate,
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/aviso-legal`,
-      lastModified: currentDate,
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/politica-de-cookies`,
-      lastModified: currentDate,
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/terminos-de-uso`,
-      lastModified: currentDate,
-      changeFrequency: 'yearly',
-      priority: 0.3,
-    },
-  ];
+    '/politica-de-privacidad',
+    '/aviso-legal',
+    '/politica-de-cookies',
+    '/terminos-de-uso',
+    '/contrato-encargado-tratamiento',
+    '/subencargados',
+    '/privacidad-pacientes',
+  ].map((path) => ({
+    url: `${baseUrl}${path}`,
+    lastModified: LEGAL.version,
+    changeFrequency: 'yearly' as const,
+    priority: 0.3,
+  }));
 
   return [
     ...mainPages,

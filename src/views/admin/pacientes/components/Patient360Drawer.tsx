@@ -18,7 +18,7 @@ import {
   uploadAndRegisterPatientDocument,
 } from '../../../../lib/clinical-records';
 import OdontogramView from '../../../../components/clinical/OdontogramView';
-import { logAccess } from '@/utils/api-client';
+import { logAccess, apiFetch } from '@/utils/api-client';
 import BodyMapView from '../../../../components/clinical/BodyMapView';
 
 interface Patient360DrawerProps {
@@ -51,6 +51,32 @@ export default function Patient360Drawer({
   const [documents, setDocuments] = useState<PatientDocumentInvoice[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exportando, setExportando] = useState(false);
+
+  // Derecho de acceso / portabilidad (RGPD arts. 15 y 20): descarga todos los datos del paciente en JSON.
+  const exportarDatosPaciente = async () => {
+    if (exportando) return;
+    setExportando(true);
+    try {
+      const res = await apiFetch(`/api/pacientes/derechos?id_cliente=${patient.id_cliente}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert(body?.error || 'No se pudieron exportar los datos del paciente.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `datos-paciente-${patient.id_cliente}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportando(false);
+    }
+  };
 
   // Modal para nueva nota clínica
   const [showAddNoteModal, setShowAddNoteModal] = useState(false);
@@ -360,6 +386,16 @@ export default function Patient360Drawer({
               >
                 <i className="ri-file-list-2-line text-base text-sky-600"></i>
                 <span className="hidden sm:inline">Presupuesto</span>
+              </button>
+
+              <button
+                onClick={exportarDatosPaciente}
+                disabled={exportando}
+                className="p-2 sm:px-3 sm:py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                title="Exportar todos los datos del paciente (derecho de acceso y portabilidad, RGPD). Solo dirección."
+              >
+                <i className="ri-download-2-line text-base text-amber-600"></i>
+                <span className="hidden sm:inline">{exportando ? 'Exportando…' : 'Datos RGPD'}</span>
               </button>
 
               <a
