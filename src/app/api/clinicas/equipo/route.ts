@@ -25,6 +25,41 @@ import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-au
 import { leerPerfil, motivoPinDebil, generarPinSeguro, minutosBloqueo } from "@/lib/pin";
 import { fijarPinDoctor, leerPinesDoctores, pinAntiguo } from "@/lib/pines-store";
 import { writeAudit } from "@/lib/audit";
+import { isSuperAdminEmail } from "@/utils/superadmin";
+
+/** Rol para el equipo de una clínica. Nadie puede nombrar superadmin desde aquí. */
+function rolSeguro(rol: unknown): string {
+  const r = String(rol || "doctor").replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 40) || "doctor";
+  if (r.toLowerCase().replace(/[^a-z]/g, "").includes("super")) throw new AuthError("Rol no permitido.", 403);
+  return r;
+}
+
+/** Dirección de acceso fija (antes salía de la cabecera Origin de la petición). */
+function urlNuevaContrasena(): string {
+  return `${process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com"}/admin/nueva-contrasena`;
+}
+
+/**
+ * ¿Ese correo es de una cuenta que no debe tocar esta clínica? (superadmin, ya vinculada a otra
+ * clínica o que ya ha entrado alguna vez). En esos casos nunca se devuelve un enlace de acceso
+ * directo: quien lo tuviera podría cambiar la contraseña de esa persona y entrar con su cuenta.
+ */
+async function cuentaAjena(email: string, clinicId: number): Promise<{ ajena: boolean; otraClinica: boolean; userId: string | null }> {
+  if (isSuperAdminEmail(email)) return { ajena: true, otraClinica: true, userId: null };
+  const db = getAdminClient();
+  const { data } = await db.rpc("clinicnova_buscar_usuario_por_email", { p_email: email }).maybeSingle();
+  let usuario = data as { id: string; last_sign_in_at: string | null } | null;
+  if (!usuario) {
+    // Sin la función SQL: búsqueda en la primera página de usuarios
+    const { data: lista } = await db.auth.admin.listUsers({ perPage: 1000 });
+    const u = lista?.users?.find((x) => x.email?.toLowerCase() === email);
+    usuario = u ? { id: u.id, last_sign_in_at: u.last_sign_in_at || null } : null;
+  }
+  if (!usuario) return { ajena: false, otraClinica: false, userId: null };
+  const { data: membresias } = await db.from("usuarios_clinica").select("id_clinica, rol").eq("user_id", usuario.id);
+  const otraClinica = (membresias || []).some((m) => Number(m.id_clinica) !== Number(clinicId) || m.rol === "superadmin");
+  return { ajena: otraClinica || Boolean(usuario.last_sign_in_at), otraClinica, userId: usuario.id };
+}
 
 // GET: Obtener equipo y doctores de una clínica
 export async function GET(request: NextRequest) {
@@ -136,10 +171,16 @@ export async function POST(request: NextRequest) {
       let createdUserId: string | null = null;
       let emailSent = false;
       let inviteLink: string | null = null;
+      const rolNuevo = rolSeguro(rol);
 
-      // Obtener URL de origen para el callback de nueva contraseña
-      const origin = request.headers.get("origin") || request.nextUrl.origin || "https://clinic-nova.com";
-      const redirectUrl = `${origin}/admin/nueva-contrasena`;
+      const redirectUrl = urlNuevaContrasena();
+      const cuenta = cleanEmail ? await cuentaAjena(cleanEmail, resolvedClinicId) : { ajena: false, otraClinica: false, userId: null };
+      if (cuenta.otraClinica) {
+        return NextResponse.json(
+          { success: false, error: "Ese correo ya pertenece a una cuenta de otra clínica. Usa otro correo para este miembro del equipo." },
+          { status: 409 },
+        );
+      }
 
       // 1. Si se solicita crear subcuenta y hay email, enviar correo automático de invitación / acceso
       if ((crearSubcuenta || cleanEmail) && cleanEmail) {
@@ -149,7 +190,7 @@ export async function POST(request: NextRequest) {
             redirectTo: redirectUrl,
             data: {
               full_name: cleanName,
-              role: rol || "doctor",
+              role: rolNuevo,
               clinic_id: resolvedClinicId,
             },
           });
@@ -173,11 +214,9 @@ export async function POST(request: NextRequest) {
               console.warn("[API Clinicas Equipo] Error en resetPasswordForEmail:", resetErr.message);
             }
 
-            // Buscar si ya existía el usuario para obtener su ID
-            const { data: existingUsers } = await getAdminClient().auth.admin.listUsers();
-            const found = existingUsers?.users?.find(u => u.email?.toLowerCase() === cleanEmail);
-            if (found) {
-              createdUserId = found.id;
+            // ¿Ya existía el usuario? (comprobado arriba que no es de otra clínica)
+            if (cuenta.userId) {
+              createdUserId = cuenta.userId;
             } else {
               // Si no existía y falló el envío SMTP nativo, creamos el usuario en Auth
               const { data: authUser } = await getAdminClient().auth.admin.createUser({
@@ -185,7 +224,7 @@ export async function POST(request: NextRequest) {
                 email_confirm: true,
                 user_metadata: {
                   full_name: cleanName,
-                  role: rol || "doctor",
+                  role: rolNuevo,
                   clinic_id: resolvedClinicId,
                 },
               });
@@ -195,8 +234,8 @@ export async function POST(request: NextRequest) {
             }
           }
 
-          // Generamos enlace seguro de activación como respaldo
-          try {
+          // Enlace de activación de respaldo: solo para cuentas nuevas que nunca han entrado
+          if (!cuenta.ajena) try {
             const { data: linkData } = await getAdminClient().auth.admin.generateLink({
               type: "recovery",
               email: cleanEmail,
@@ -222,7 +261,7 @@ export async function POST(request: NextRequest) {
           email: cleanEmail || null,
           telefono: (telefono || "").trim() || null,
           especialidad: (especialidad || "Odontología General").trim(),
-          rol: rol || "doctor",
+          rol: rolNuevo,
           id_calendario_google: (id_calendario_google || "").trim() || null,
           activo: activo !== false,
           horario_trabajo: {},
@@ -248,7 +287,7 @@ export async function POST(request: NextRequest) {
           await getAdminClient().from("usuarios_clinica").upsert({
             user_id: createdUserId,
             id_clinica: resolvedClinicId,
-            rol: rol || "doctor",
+            rol: rolNuevo,
             created_at: new Date().toISOString(),
           });
         } catch (uErr) {
@@ -277,7 +316,7 @@ export async function POST(request: NextRequest) {
       if (email !== undefined) updateData.email = email.trim().toLowerCase() || null;
       if (telefono !== undefined) updateData.telefono = telefono.trim() || null;
       if (especialidad !== undefined) updateData.especialidad = especialidad.trim();
-      if (rol !== undefined) updateData.rol = rol;
+      if (rol !== undefined) updateData.rol = rolSeguro(rol);
       if (id_calendario_google !== undefined) updateData.id_calendario_google = id_calendario_google.trim() || null;
       if (activo !== undefined) updateData.activo = Boolean(activo);
 
@@ -375,8 +414,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: "Ese correo no pertenece a ningún miembro del equipo de esta clínica." }, { status: 404 });
       }
 
-      const origin = request.headers.get("origin") || request.nextUrl.origin || "https://clinic-nova.com";
-      const redirectUrl = `${origin}/admin/nueva-contrasena`;
+      const redirectUrl = urlNuevaContrasena();
+      const cuenta = await cuentaAjena(cleanEmail, resolvedClinicId);
 
       let emailSent = false;
       let inviteLink: string | null = null;
@@ -385,7 +424,7 @@ export async function POST(request: NextRequest) {
         const { data: inviteRes, error: inviteErr } = await getAdminClient().auth.admin.inviteUserByEmail(cleanEmail, {
           redirectTo: redirectUrl,
           data: {
-            role: rol || "doctor",
+            role: rolSeguro(rol),
             clinic_id: resolvedClinicId,
           },
         });
@@ -404,8 +443,9 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        // Generar enlace directo
-        try {
+        // Enlace directo de respaldo: solo para cuentas que nunca han entrado y no son de otra clínica.
+        // A las demás solo les llega el correo (si no, se podría entrar en la cuenta de otra persona).
+        if (!cuenta.ajena) try {
           const { data: linkData } = await getAdminClient().auth.admin.generateLink({
             type: "recovery",
             email: cleanEmail,

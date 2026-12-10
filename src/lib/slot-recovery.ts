@@ -405,6 +405,21 @@ export async function handleClaimRecoveredSlot({
     );
   }
 
+  // La cita tiene que ser de quien responde y de la clínica del hueco (nadie puede adelantar la cita de otro)
+  const telCita = String(candidateCita.telefono || "").replace(/\D/g, "");
+  const telFrom = String(fromPhone || "").replace(/\D/g, "");
+  if (
+    telCita.length < 9 || telFrom.length < 9 || telCita.slice(-9) !== telFrom.slice(-9) ||
+    Number(candidateCita.id_clinica) !== Number(clinicId)
+  ) {
+    console.warn(`[Slot Recovery] Respuesta rechazada: la cita #${candidateCitaId} no es de este paciente o de esta clínica.`);
+    return sendTextMessage(
+      fromPhone,
+      "No hemos podido localizar los datos de tu cita en el sistema. Por favor contáctanos directamente para ayudarte.",
+      resolvedPhoneId
+    );
+  }
+
   const patientName = candidateCita.nombre_cliente || "Paciente";
   const origDateStr = formatSpanishDate(candidateCita.fecha);
   const origTimeStr = candidateCita.fecha && candidateCita.fecha.includes("T")

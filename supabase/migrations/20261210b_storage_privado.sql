@@ -81,3 +81,43 @@ CREATE POLICY cn_facturas_borrar ON storage.objects FOR DELETE TO authenticated
 
 -- 3. Comprobación: debe salir public = false
 SELECT id, public, file_size_limit FROM storage.buckets WHERE id = 'facturas';
+
+-- 4. Búsqueda de una cuenta por correo, solo para el servidor (alta del equipo sin listar todos los usuarios)
+CREATE OR REPLACE FUNCTION public.clinicnova_buscar_usuario_por_email(p_email TEXT)
+RETURNS TABLE (id UUID, last_sign_in_at TIMESTAMPTZ)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT u.id, u.last_sign_in_at FROM auth.users u WHERE lower(u.email) = lower(p_email) LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.clinicnova_buscar_usuario_por_email(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clinicnova_buscar_usuario_por_email(TEXT) TO service_role;
+
+-- 5. Datos de conexión de WhatsApp de la clínica: solo el servidor o el superadmin pueden cambiarlos
+--    (una clínica no puede poner el número de otra y quedarse con sus mensajes o dejarla sin bot).
+CREATE OR REPLACE FUNCTION public.clinicnova_proteger_whatsapp_clinica()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.role() = 'authenticated' AND NOT public.clinicnova_es_superadmin() THEN
+    IF NEW.id_clinica IS DISTINCT FROM OLD.id_clinica
+       OR to_jsonb(NEW) ->> 'whatsapp_phone_number_id' IS DISTINCT FROM to_jsonb(OLD) ->> 'whatsapp_phone_number_id'
+       OR to_jsonb(NEW) ->> 'phone_number_id'          IS DISTINCT FROM to_jsonb(OLD) ->> 'phone_number_id'
+       OR to_jsonb(NEW) ->> 'whatsapp_waba_id'         IS DISTINCT FROM to_jsonb(OLD) ->> 'whatsapp_waba_id'
+       OR to_jsonb(NEW) ->> 'waba_id'                  IS DISTINCT FROM to_jsonb(OLD) ->> 'waba_id'
+       OR to_jsonb(NEW) ->> 'activo'                   IS DISTINCT FROM to_jsonb(OLD) ->> 'activo' THEN
+      RAISE EXCEPTION 'Los datos de conexión de WhatsApp solo se cambian desde Configuración > WhatsApp.';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS cn_proteger_whatsapp_clinica ON clinicas;
+CREATE TRIGGER cn_proteger_whatsapp_clinica BEFORE UPDATE ON clinicas
+  FOR EACH ROW EXECUTE FUNCTION public.clinicnova_proteger_whatsapp_clinica();
