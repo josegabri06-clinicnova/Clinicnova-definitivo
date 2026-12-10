@@ -60,6 +60,16 @@ export async function requireClinicUser(request: NextRequest): Promise<ClinicUse
 
   const user = userData.user;
   const email = (user.email || "").toLowerCase().trim();
+  // Solo se confía en el correo (superadmin, doctor dado de alta por email) si está verificado:
+  // así nadie puede hacerse pasar por otro registrando su dirección sin confirmarla.
+  const emailVerificado = Boolean(user.email_confirmed_at);
+
+  // MFA en el servidor: si el usuario tiene un segundo factor verificado, la sesión debe ser aal2.
+  // Antes solo lo comprobaba la pantalla, y con el token de la contraseña se podía llamar a la API.
+  const tieneMfa = (user.factors || []).some((f) => f.status === "verified");
+  if (tieneMfa && nivelSesion(token) !== "aal2") {
+    throw new AuthError("Completa la verificación en dos pasos para continuar.", 401);
+  }
 
   const { data: membership } = await admin
     .from("usuarios_clinica")
@@ -67,7 +77,7 @@ export async function requireClinicUser(request: NextRequest): Promise<ClinicUse
     .eq("user_id", user.id)
     .maybeSingle();
 
-  const isSuper = isSuperAdminEmail(email) || membership?.rol === "superadmin";
+  const isSuper = (emailVerificado && isSuperAdminEmail(email)) || membership?.rol === "superadmin";
   const requestedClinic = Number(request.headers.get("x-clinic-id") || "");
 
   let clinicId: number | null = null;
@@ -77,7 +87,7 @@ export async function requireClinicUser(request: NextRequest): Promise<ClinicUse
     clinicId = requestedClinic;
   } else if (membership?.id_clinica) {
     clinicId = Number(membership.id_clinica);
-  } else if (email) {
+  } else if (email && emailVerificado) {
     const { data: worker } = await admin
       .from("trabajadores_v2")
       .select("id_clinica, rol")
@@ -102,10 +112,20 @@ export async function requireClinicUser(request: NextRequest): Promise<ClinicUse
   };
 }
 
-export function getRequestIp(request: NextRequest): string {
+/** Nivel de autenticación (aal1 / aal2) que indica el JWT de Supabase, ya validado por getUser. */
+function nivelSesion(token: string): string {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] || "", "base64url").toString());
+    return String(payload?.aal || "aal1");
+  } catch {
+    return "aal1";
+  }
+}
+
+export function getRequestIp(request: Request): string {
   return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "desconocida"
   );
 }
@@ -115,8 +135,8 @@ export function authErrorResponse(err: unknown) {
     return Response.json({ success: false, error: err.message }, { status: err.status });
   }
   console.error("[API] Error inesperado:", err);
-  const message = err instanceof Error ? err.message : "Error interno";
-  return Response.json({ success: false, error: message }, { status: 500 });
+  // No se devuelven detalles internos (consultas, tablas, claves) al navegador
+  return Response.json({ success: false, error: "Error interno. Inténtalo de nuevo." }, { status: 500 });
 }
 
 /**

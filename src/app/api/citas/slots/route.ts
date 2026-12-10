@@ -1,8 +1,11 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { getAvailableSlots } from "@/lib/google-calendar";
 import { getCalendarForWorker, buscarClinica, resolverTrabajador } from "@/lib/supabase";
 
 export async function GET(request: NextRequest) {
+  const limitado = await limitarPorIp(request, "slots", 90, 60);
+  if (limitado) return limitado;
   try {
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date"); // YYYY-MM-DD

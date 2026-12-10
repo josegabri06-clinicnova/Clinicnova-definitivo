@@ -15,7 +15,7 @@
     "i18next-browser-languagedetector": "^8.2.1",
     "lucide-react": "^1.48.0",
     "luxon": "^3.7.2",
-    "next": "16.3.6",
+    "next": "16.5.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-i18next": "^17.0.16",
@@ -30,7 +30,7 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vercel": "^60.1.3"

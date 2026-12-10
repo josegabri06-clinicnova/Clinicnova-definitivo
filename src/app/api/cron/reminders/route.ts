@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { secretoIgual } from "@/lib/meta-signature";
 import {
   getAppointmentsNeeding48hReminder,
   getAppointmentsNeeding24hReminder,
@@ -28,19 +29,16 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   try {
+    // Solo Vercel Cron (o quien tenga CRON_SECRET) puede lanzarlo. El secreto va en la cabecera:
+    // ya no se acepta en la URL (quedaba en los registros) ni hay uno por defecto en el código.
     const authHeader = request.headers.get("authorization");
     const apiKeyHeader = request.headers.get("x-api-key");
-    const searchParams = request.nextUrl.searchParams;
-    const querySecret = searchParams.get("secret") || searchParams.get("apiKey") || searchParams.get("key");
+    const expectedSecret = process.env.CRON_SECRET;
 
-    // Clave de seguridad oficial (Vercel Cron / Supabase pg_cron / Triggers autorizados)
-    const expectedSecret = process.env.CRON_SECRET || "clinicnova_cron_sec_8f93a7c2e1b40d659a72e8f1";
+    const isBearerValid = secretoIgual(authHeader, expectedSecret ? `Bearer ${expectedSecret}` : null);
+    const isApiKeyValid = secretoIgual(apiKeyHeader, expectedSecret);
 
-    const isBearerValid = authHeader === `Bearer ${expectedSecret}`;
-    const isApiKeyValid = apiKeyHeader === expectedSecret;
-    const isQueryValid = querySecret === expectedSecret;
-
-    if (!isBearerValid && !isApiKeyValid && !isQueryValid) {
+    if (!isBearerValid && !isApiKeyValid) {
       console.warn("[Cron Automation] ⚠️ Intento de acceso no autorizado al cron de recordatorios:", {
         ip: request.headers.get("x-forwarded-for") || "unknown",
         userAgent: request.headers.get("user-agent") || "unknown",

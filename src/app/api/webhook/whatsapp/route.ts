@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac, timingSafeEqual } from "crypto";
+import { firmaMetaValida, exigirFirmaMeta, secretoIgual } from "@/lib/meta-signature";
 import { MetaWebhookPayload } from "@/lib/types";
 import { markMessageAsRead } from "@/lib/whatsapp";
 import { processIncomingMessage } from "@/lib/bot-engine";
@@ -21,33 +21,16 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  const expectedVerifyToken =
-    process.env.META_WA_VERIFY_TOKEN || "clinicnova_webhook_verify_token_seguro";
+  // Sin token configurado no se acepta la verificación (antes había uno por defecto en el código)
+  const expectedVerifyToken = process.env.META_WA_VERIFY_TOKEN;
 
-  if (mode === "subscribe" && token === expectedVerifyToken) {
+  if (mode === "subscribe" && secretoIgual(token, expectedVerifyToken)) {
     console.log("[Webhook WhatsApp] ✅ Verificación de Meta exitosa");
     return new Response(challenge, { status: 200 });
   }
 
-  console.warn(
-    "[Webhook WhatsApp] ❌ Intento de verificación fallido. Token incorrecto:",
-    token
-  );
+  console.warn("[Webhook WhatsApp] ❌ Intento de verificación fallido (token incorrecto).");
   return new Response("Forbidden", { status: 403 });
-}
-
-/**
- * Comprueba la firma X-Hub-Signature-256 que Meta añade a cada evento (HMAC-SHA256 del cuerpo con el App Secret).
- * Sin esta comprobación, cualquiera podría enviar mensajes falsos al bot.
- */
-function isValidMetaSignature(rawBody: string, signatureHeader: string | null): boolean | null {
-  const appSecret = process.env.META_APP_SECRET;
-  if (!appSecret) return null; // no se puede comprobar
-  if (!signatureHeader?.startsWith("sha256=")) return false;
-  const expected = createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
-  const received = signatureHeader.slice(7);
-  if (received.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(received, "hex"), Buffer.from(expected, "hex"));
 }
 
 /**
@@ -56,11 +39,10 @@ function isValidMetaSignature(rawBody: string, signatureHeader: string | null): 
 export async function POST(request: NextRequest) {
   try {
     const rawBody = await request.text();
-    const signatureOk = isValidMetaSignature(rawBody, request.headers.get("x-hub-signature-256"));
-    if (signatureOk === false) {
-      console.warn("[Webhook WhatsApp] ⚠️ Firma X-Hub-Signature-256 no válida.");
-      // Activa el rechazo con META_WEBHOOK_ENFORCE_SIGNATURE=true una vez comprobado que META_APP_SECRET es el de la app correcta
-      if (process.env.META_WEBHOOK_ENFORCE_SIGNATURE === "true") {
+    // Solo Meta puede enviar eventos: sin firma válida cualquiera podría hacerse pasar por un paciente
+    if (!firmaMetaValida(rawBody, request.headers.get("x-hub-signature-256"))) {
+      console.warn("[Webhook WhatsApp] ⚠️ Firma X-Hub-Signature-256 no válida o META_APP_SECRET sin configurar.");
+      if (exigirFirmaMeta()) {
         return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
       }
     }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { secretoIgual } from "@/lib/meta-signature";
 import { getServiceClient } from "@/lib/server-auth";
 import { writeAudit } from "@/lib/audit";
 import { enviarPresupuestoWhatsApp, calcularProximoRecordatorio, Presupuesto } from "@/lib/presupuestos";
@@ -14,7 +15,7 @@ export const maxDuration = 60;
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const auth = request.headers.get("authorization");
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!secret || !secretoIgual(auth, `Bearer ${secret}`)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

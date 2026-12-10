@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { enlacesAntiguosPermitidos, firmarPortal } from "@/lib/enlaces-firmados";
 
@@ -8,6 +9,8 @@ import { enlacesAntiguosPermitidos, firmarPortal } from "@/lib/enlaces-firmados"
  * de dar acceso a las citas y el paciente debe usar el que le llega por WhatsApp.
  */
 export async function POST(request: NextRequest) {
+  const limitado = await limitarPorIp(request, "portal-token", 10, 600);
+  if (limitado) return limitado;
   const body = (await request.json().catch(() => ({}))) as { clinic?: unknown; phone?: unknown };
   const clinicId = Number(body.clinic);
   const telefono = String(body.phone || "").replace(/\D/g, "");
