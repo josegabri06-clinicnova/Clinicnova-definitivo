@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import {
   supabase,
@@ -301,6 +302,8 @@ export async function POST(request: NextRequest) {
         }
       }
     } else if (portal) {
+      const limitadoPortal = await limitarPorIp(request, "portal-gestion", 20, 600);
+      if (limitadoPortal) return limitadoPortal as NextResponse;
       if (accionPedida === "create") {
         body = { ...camposReserva(rawBody), action: "create", clinicId: portal.clinicId, telefono: portal.telefono, estado: "Confirmada", notas: "" };
       } else if (accionPedida === "update" || accionPedida === "cancel") {
@@ -335,6 +338,9 @@ export async function POST(request: NextRequest) {
       if (accionPedida !== "create") {
         return NextResponse.json({ success: false, error: "Inicia sesión para gestionar citas." }, { status: 401 });
       }
+      // Reservas desde la web pública: cada una envía un WhatsApp, así que se limitan por IP
+      const limitado = await limitarPorIp(request, "reserva-publica", 5, 600);
+      if (limitado) return limitado as NextResponse;
       const telefonoPublico = String(rawBody.telefono || "").replace(/\D/g, "");
       if (telefonoPublico.length < 9) {
         return NextResponse.json({ success: false, error: "Escribe un teléfono válido." }, { status: 400 });

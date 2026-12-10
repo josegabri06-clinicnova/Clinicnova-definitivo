@@ -9,7 +9,8 @@ import { BASE_ENLACES_PACIENTE } from "./enlaces-paciente";
  * - Enlaces de calendario de una cita: `k=<firma>` del ID de la cita (antes bastaba el ID).
  *
  * Periodo de gracia: los enlaces antiguos sin firma que ya tienen los pacientes en WhatsApp
- * siguen funcionando hasta ENLACES_ANTIGUOS_HASTA (por defecto, 10 de enero de 2027).
+ * siguen funcionando hasta ENLACES_ANTIGUOS_HASTA (por defecto, 31 de diciembre de 2026). Mientras
+ * dure, cualquiera que sepa la clínica y un teléfono puede ver esas citas: conviene acortarlo.
  */
 
 const DIAS_VALIDEZ_PORTAL = 180;
@@ -64,7 +65,7 @@ export function leerTokenPortal(token: string | null | undefined): AccesoPortal 
 
 /** ¿Se aceptan todavía los enlaces antiguos sin firma? */
 export function enlacesAntiguosPermitidos(): boolean {
-  const hasta = process.env.ENLACES_ANTIGUOS_HASTA || "2027-01-10T23:59:59+01:00";
+  const hasta = process.env.ENLACES_ANTIGUOS_HASTA || "2026-12-31T23:59:59+01:00";
   const t = new Date(hasta).getTime();
   return Number.isFinite(t) && Date.now() < t;
 }

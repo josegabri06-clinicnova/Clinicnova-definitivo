@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient, getRequestIp } from "@/lib/server-auth";
 import { writeAudit } from "@/lib/audit";
@@ -16,6 +17,8 @@ function estaCaducado(p: { valido_hasta: string | null }): boolean {
 
 /** Vista pública para el paciente (solo los campos que puede ver). Marca el presupuesto como visto. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const limitado = await limitarPorIp(request, "presupuesto-ver", 40, 600);
+  if (limitado) return limitado;
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return NextResponse.json({ success: false, error: "Enlace no válido." }, { status: 404 });
 
@@ -71,6 +74,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 /** El paciente acepta o rechaza. Aceptar exige escribir su nombre completo y marcar la conformidad. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const limitado = await limitarPorIp(request, "presupuesto-responder", 10, 600);
+  if (limitado) return limitado;
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return NextResponse.json({ success: false, error: "Enlace no válido." }, { status: 404 });
 

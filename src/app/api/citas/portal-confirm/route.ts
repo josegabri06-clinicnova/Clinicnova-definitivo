@@ -1,3 +1,4 @@
+import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { DateTime } from "luxon";
 import { supabase, normalizeAppointmentStatus } from "@/lib/supabase";
@@ -12,6 +13,8 @@ import { accesoPortalDesdePeticion } from "@/lib/enlaces-firmados";
  * está «Pendiente» o «Confirmada» y todavía no ha pasado.
  */
 export async function POST(request: NextRequest) {
+  const limitado = await limitarPorIp(request, "portal-confirm", 20, 600);
+  if (limitado) return limitado;
   try {
     const body = (await request.json().catch(() => ({}))) as { id?: unknown };
     const id = Number(body.id);
