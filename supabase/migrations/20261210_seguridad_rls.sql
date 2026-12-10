@@ -216,7 +216,8 @@ BEGIN
 END $$;
 
 -- audit_log: además de la política de lectura existente, que nadie del navegador escriba
-REVOKE INSERT, UPDATE, DELETE ON audit_log FROM authenticated, anon;
+REVOKE INSERT, UPDATE, DELETE ON audit_log FROM authenticated;
+REVOKE ALL ON audit_log FROM anon;
 
 
 -- ------------------------------------------------------------------------------
