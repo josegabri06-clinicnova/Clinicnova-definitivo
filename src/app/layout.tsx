@@ -134,10 +134,11 @@ export default function RootLayout({
     operatingSystem: "Web, Cloud, iOS, Android",
     url: siteUrl,
     offers: {
-      "@type": "Offer",
-      price: "590.00",
+      "@type": "AggregateOffer",
+      lowPrice: "190.00",
+      highPrice: "290.00",
+      offerCount: 3,
       priceCurrency: "EUR",
-      priceValidUntil: "2027-12-31",
       availability: "https://schema.org/InStock",
     },
     featureList: [

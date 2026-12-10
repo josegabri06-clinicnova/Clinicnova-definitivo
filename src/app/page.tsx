@@ -84,7 +84,7 @@ export default function Page() {
         <h2>Especialidades Médicas</h2>
         <p>Clínicas Dentales, Medicina Estética, Policlínicas y Centros de Fisioterapia.</p>
         <h2>Tarifas</h2>
-        <p>Puesta en marcha: 1.000 € pago único. Suscripción: 590 €/mes todo incluido sin permanencia.</p>
+        <p>Esencial: 190 €/mes + 290 € de alta (1 sede, hasta 2 profesionales). Clínica: 290 €/mes + 490 € de alta (1 sede, hasta 6 profesionales). Grupo: 220 € por sede al mes + 390 € de alta por sede, desde 3 sedes (190 € por sede a partir de 6). Precios sin IVA y sin permanencia.</p>
       </section>
 
       {/* Aplicación Interactiva en Cliente */}

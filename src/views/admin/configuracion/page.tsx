@@ -937,71 +937,62 @@ export default function Configuracion() {
                   Comparativa de Planes ClinicNova
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {/* Starter */}
+                  {/* Esencial */}
                   <div className="p-6 rounded-3xl bg-white border border-slate-200 hover:border-slate-300 shadow-xs space-y-4 flex flex-col justify-between">
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Starter</span>
-                      </div>
+                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Esencial</span>
                       <div className="text-2xl font-black text-slate-900">
-                        129 € <span className="text-xs text-slate-400 font-normal">/ mes</span>
+                        190 € <span className="text-xs text-slate-400 font-normal">/ mes + IVA</span>
                       </div>
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        Para clínicas individuales o con 1 único sillón que buscan automatizar recordatorios.
-                      </p>
+                      <p className="text-xs text-slate-500 leading-relaxed">1 sede y hasta 2 profesionales que quieren automatizar citas y recordatorios.</p>
                       <ul className="text-xs space-y-2 text-slate-600 pt-2 border-t border-slate-100">
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> Hasta 1 Doctor
+                          <i className="ri-check-line text-emerald-600"></i> Hasta 2 profesionales
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> 1.000 Mensajes WhatsApp/mes
+                          <i className="ri-check-line text-emerald-600"></i> 2.000 mensajes de WhatsApp/mes
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> Confirmaciones automáticas 48h
+                          <i className="ri-check-line text-emerald-600"></i> Recordatorios con confirmación
                         </li>
-                        <li className="flex items-center gap-2 text-slate-400">
-                          <i className="ri-close-line text-slate-300"></i> Sin Motor Anti-Huecos
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> Recuperación automática de huecos
                         </li>
-                        <li className="flex items-center gap-2 text-slate-400">
-                          <i className="ri-close-line text-slate-300"></i> Sin Bandeja Multi-Agente
+                        <li className="flex items-center gap-2">
+                          <i className="ri-check-line text-emerald-600"></i> Portal del paciente
                         </li>
                       </ul>
                     </div>
-                    <button className="w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 transition-colors">
-                      Cambiar a Starter
-                    </button>
+                    <div className="w-full py-2.5 rounded-xl border border-slate-200 text-slate-500 font-semibold text-xs text-center">
+                      Para cambiar de plan, contacta con ClinicNova
+                    </div>
                   </div>
-
-                  {/* Pro (ACTUAL) */}
+                  {/* Plan Clínica (actual) */}
                   <div className="p-6 rounded-3xl bg-gradient-to-b from-indigo-50/50 to-white border-2 border-indigo-600 shadow-md space-y-4 flex flex-col justify-between relative">
                     <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-indigo-600 text-white font-bold text-[10px] uppercase tracking-wider shadow-xs">
                       Tu Plan Actual
                     </div>
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider">Plan Pro</span>
-                      </div>
+                      <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider">Plan Clínica</span>
                       <div className="text-2xl font-black text-slate-900">
-                        249 € <span className="text-xs text-slate-400 font-normal">/ mes</span>
+                        290 € <span className="text-xs text-slate-400 font-normal">/ mes + IVA</span>
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        El estándar para clínicas con equipo médico que desean blindar su agenda y no perder citas.
-                      </p>
+                      <p className="text-xs text-slate-600 leading-relaxed">Para clínicas con equipo médico que quieren la gestión completa en un solo sitio.</p>
                       <ul className="text-xs space-y-2 text-slate-700 pt-2 border-t border-indigo-100">
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-fill text-indigo-600"></i> <strong>Hasta 5 Doctores con PIN</strong>
+                          <i className="ri-check-line text-emerald-600"></i> <strong>Hasta 6 profesionales con PIN</strong>
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-fill text-indigo-600"></i> <strong>3.000 Mensajes WhatsApp/mes</strong>
+                          <i className="ri-check-line text-emerald-600"></i> <strong>2.000 mensajes de WhatsApp/mes</strong>
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-fill text-indigo-600"></i> <strong>⚡ Motor Anti-Huecos Instantáneo</strong>
+                          <i className="ri-check-line text-emerald-600"></i> <strong>Presupuestos con seguimiento automático</strong>
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-fill text-indigo-600"></i> <strong>💬 Bandeja WhatsApp Web en Vivo</strong>
+                          <i className="ri-check-line text-emerald-600"></i> <strong>Facturación e informes fiscales</strong>
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-fill text-indigo-600"></i> <strong>📥 Importador CSV / iCal</strong>
+                          <i className="ri-check-line text-emerald-600"></i> <strong>Historia clínica con odontograma</strong>
                         </li>
                       </ul>
                     </div>
@@ -1009,38 +1000,32 @@ export default function Configuracion() {
                       ✓ Plan en curso
                     </div>
                   </div>
-
-                  {/* Enterprise */}
+                  {/* Grupo */}
                   <div className="p-6 rounded-3xl bg-white border border-slate-200 hover:border-slate-300 shadow-xs space-y-4 flex flex-col justify-between">
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Enterprise</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Policlínicas</span>
-                      </div>
+                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Grupo</span>
                       <div className="text-2xl font-black text-slate-900">
-                        399 € <span className="text-xs text-slate-400 font-normal">/ mes</span>
+                        220 € <span className="text-xs text-slate-400 font-normal">/ sede al mes + IVA</span>
                       </div>
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        Para clínicas de alta facturación con múltiples sedes y cirugías complejas.
-                      </p>
+                      <p className="text-xs text-slate-500 leading-relaxed">Para grupos y franquicias desde 3 sedes (190 €/sede a partir de 6).</p>
                       <ul className="text-xs space-y-2 text-slate-600 pt-2 border-t border-slate-100">
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> <strong>Doctores Ilimitados</strong>
+                          <i className="ri-check-line text-emerald-600"></i> Todo el plan Clínica en cada sede
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> <strong>WhatsApp Cloud Ilimitado</strong>
+                          <i className="ri-check-line text-emerald-600"></i> Panel de dirección multisede
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> Integración CRM y Multi-Sede Avanzada
+                          <i className="ri-check-line text-emerald-600"></i> Datos separados por sede
                         </li>
                         <li className="flex items-center gap-2">
-                          <i className="ri-check-line text-emerald-600"></i> Soporte VIP 24/7 y Onboarding Dedicado
+                          <i className="ri-check-line text-emerald-600"></i> Formación en cada sede
                         </li>
                       </ul>
                     </div>
-                    <button className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors shadow-sm">
-                      Mejorar a Enterprise
-                    </button>
+                    <div className="w-full py-2.5 rounded-xl border border-slate-200 text-slate-500 font-semibold text-xs text-center">
+                      Para cambiar de plan, contacta con ClinicNova
+                    </div>
                   </div>
                 </div>
               </div>

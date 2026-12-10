@@ -117,7 +117,7 @@ export default function Problem() {
         <div className="bg-[#F0FDF4] border border-[#10B981]/40 rounded-xl px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-[#065F46] font-semibold text-base text-center sm:text-left">
             <i className="ri-lightbulb-line mr-2"></i>
-            ClinicNova cuesta <strong>590€/mes</strong>. La inacción cuesta <strong>5.600€/mes</strong>.
+            ClinicNova cuesta desde <strong>190€/mes</strong>. La inacción cuesta <strong>5.600€/mes</strong>.
           </p>
           <button
             onClick={() => {

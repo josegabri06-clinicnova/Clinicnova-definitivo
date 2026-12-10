@@ -1,16 +1,65 @@
-export default function Pricing() {
-  const allFeatures = [
-    'Agente Oficial de WhatsApp verificado con Meta Cloud API',
-    'Sincronización bidireccional en tiempo real con Google Calendar',
-    'Recordatorios interactivos 48h y 24h anti-ausencias',
-    'Rescate automático de huecos cancelados con lista de espera',
-    'Triage clínico y cualificación inteligente de consultas',
-    'Cumplimiento 100% estricto de RGPD Sanitario',
-    'Soporte multidoctor, multigabinete y multiagenda',
-    'Atención prioritaria directa por WhatsApp y teléfono',
-    'Puesta en marcha y formación completa del equipo en 72 horas',
-  ];
+type Plan = {
+  id: string;
+  name: string;
+  audience: string;
+  price: string;
+  priceUnit: string;
+  setup: string;
+  note?: string;
+  highlighted?: boolean;
+  features: string[];
+};
 
+const PLANS: Plan[] = [
+  {
+    id: 'esencial',
+    name: 'Esencial',
+    audience: '1 sede · hasta 2 profesionales',
+    price: '190',
+    priceUnit: '/ mes',
+    setup: '290 € de alta',
+    features: [
+      'Asistente oficial de WhatsApp con IA (Meta Cloud API)',
+      'Recordatorios con botones para confirmar, cambiar o anular',
+      'Portal del paciente para reservar y gestionar sus citas',
+      'Recuperación automática de huecos cancelados',
+      'Sincronización con Google Calendar',
+    ],
+  },
+  {
+    id: 'clinica',
+    name: 'Clínica',
+    audience: '1 sede · hasta 6 profesionales',
+    price: '290',
+    priceUnit: '/ mes',
+    setup: '490 € de alta',
+    highlighted: true,
+    features: [
+      'Todo lo del plan Esencial',
+      'Presupuestos por WhatsApp con seguimiento automático',
+      'Facturación e informes fiscales',
+      'Historia clínica con odontograma',
+      'Perfiles con PIN para cada profesional',
+    ],
+  },
+  {
+    id: 'grupo',
+    name: 'Grupo',
+    audience: 'Grupos y franquicias desde 3 sedes',
+    price: '220',
+    priceUnit: '/ sede al mes',
+    setup: '390 € de alta por sede',
+    note: '190 €/sede a partir de 6 sedes',
+    features: [
+      'Todo lo del plan Clínica en cada sede',
+      'Panel de dirección para cambiar de sede con un clic',
+      'Agenda, equipo y datos separados por sede',
+      'Puesta en marcha y formación en cada sede',
+    ],
+  },
+];
+
+export default function Pricing() {
   const scrollToContact = () => {
     const element = document.getElementById('contact');
     if (element) {
@@ -20,9 +69,9 @@ export default function Pricing() {
 
   return (
     <section id="pricing" className="py-28 md:py-36 bg-[#000000] text-white border-t border-white/[0.08]">
-      <div className="max-w-5xl mx-auto px-6">
+      <div className="max-w-6xl mx-auto px-6">
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-20">
+        <div className="text-center max-w-3xl mx-auto mb-14">
           <span className="text-xs uppercase tracking-[0.2em] text-neutral-500 font-mono mb-4 block">
             Tarifas Transparentes
           </span>
@@ -30,94 +79,77 @@ export default function Pricing() {
             Inversión clara. Retorno desde el primer mes.
           </h2>
           <p className="text-lg sm:text-xl text-neutral-400 font-normal leading-relaxed">
-            Sin costes ocultos por mensaje, sin comisiones por cita gestionada y sin permanencias obligatorias.
+            Sin comisiones por cita y sin permanencia. Cada sede incluye 2.000 mensajes de WhatsApp al mes;
+            a partir de ahí, se cobran a precio de coste de Meta.
           </p>
         </div>
 
-        {/* Apple Titanium Pricing Card */}
-        <div className="bg-neutral-950/70 border border-white/[0.1] rounded-[32px] overflow-hidden backdrop-blur-2xl shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
-          {/* Top Pricing Summary */}
-          <div className="p-8 sm:p-14 border-b border-white/[0.08]">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-10">
-              <div>
-                <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full">
-                  Plan Todo Incluido
+        {/* Oferta de lanzamiento */}
+        <div className="max-w-3xl mx-auto mb-12 flex flex-col sm:flex-row items-center justify-center gap-3 text-center rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-6 py-4">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full whitespace-nowrap">
+            Primeras clínicas
+          </span>
+          <span className="text-sm text-neutral-300">
+            30 % de descuento durante los 6 primeros meses a cambio de tu testimonio y de compartir los resultados.
+          </span>
+        </div>
+
+        {/* Planes */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {PLANS.map((plan) => (
+            <div
+              key={plan.id}
+              className={`relative flex flex-col rounded-[28px] p-8 sm:p-10 backdrop-blur-2xl ${
+                plan.highlighted
+                  ? 'bg-neutral-900/80 border border-white/25 shadow-[0_20px_60px_rgba(16,185,129,0.12)]'
+                  : 'bg-neutral-950/70 border border-white/[0.1] shadow-[0_20px_60px_rgba(0,0,0,0.6)]'
+              }`}
+            >
+              {plan.highlighted && (
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-[11px] font-mono uppercase tracking-wider text-black bg-emerald-400 px-3 py-1 rounded-full whitespace-nowrap">
+                  El más elegido
                 </span>
-                <h3 className="text-2xl sm:text-3xl font-medium text-white tracking-[-0.02em] mt-3">
-                  ClinicNova Sistema Integral
-                </h3>
+              )}
+
+              <h3 className="text-2xl font-medium text-white tracking-[-0.02em]">{plan.name}</h3>
+              <p className="text-xs text-neutral-400 font-mono mt-2">{plan.audience}</p>
+
+              <div className="flex items-baseline gap-1 mt-8">
+                <span className="text-5xl sm:text-6xl font-semibold text-white tracking-tight">{plan.price}</span>
+                <span className="text-2xl font-light text-neutral-400">€</span>
+                <span className="text-xs text-neutral-500 ml-2 font-mono">{plan.priceUnit}</span>
               </div>
-              <span className="text-xs text-neutral-400 font-mono bg-white/[0.04] border border-white/[0.08] px-3.5 py-1.5 rounded-full">
-                Operativo en 72 horas
-              </span>
-            </div>
+              <p className="text-sm text-neutral-300 mt-3">+ {plan.setup}</p>
+              <p className="text-xs text-neutral-500 mt-1 min-h-[1rem]">{plan.note ?? ''}</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-neutral-500 font-mono block mb-2">
-                  Puesta en Marcha & Setup
-                </span>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-5xl sm:text-6xl font-semibold text-white tracking-tight">
-                    1.000
-                  </span>
-                  <span className="text-2xl font-light text-neutral-400">€</span>
-                  <span className="text-xs text-neutral-500 ml-2 font-mono">pago único</span>
-                </div>
-                <p className="text-xs text-neutral-400 font-normal mt-3 leading-relaxed">
-                  Alta en Meta Cloud API, configuración de horarios, gabinetes, tratamientos y entrenamiento personalizado de la IA.
-                </p>
-              </div>
-
-              <div>
-                <span className="text-xs uppercase tracking-wider text-neutral-500 font-mono block mb-2">
-                  Suscripción Mensual
-                </span>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-5xl sm:text-6xl font-semibold text-white tracking-tight">
-                    590
-                  </span>
-                  <span className="text-2xl font-light text-neutral-400">€</span>
-                  <span className="text-xs text-neutral-500 ml-2 font-mono">/ mes</span>
-                </div>
-                <p className="text-xs text-neutral-400 font-normal mt-3 leading-relaxed">
-                  Mensajes de IA ilimitados, sincronización en tiempo real con calendarios, soporte técnico prioritario y actualizaciones.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Features list */}
-          <div className="p-8 sm:p-14 bg-black/40">
-            <h4 className="text-xs uppercase tracking-wider text-neutral-500 font-mono mb-8">
-              Capacidades incluidas en la plataforma:
-            </h4>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-12">
-              {allFeatures.map((feat, index) => (
-                <div key={index} className="flex items-start gap-3">
-                  <span className="text-emerald-400 text-sm mt-0.5 font-bold">✓</span>
-                  <span className="text-sm text-neutral-300 font-normal leading-relaxed">{feat}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-6 pt-8 border-t border-white/[0.08]">
-              <div className="flex items-center gap-3">
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span className="text-xs text-neutral-400">
-                  Garantía de satisfacción de 14 días · Sin compromiso de permanencia
-                </span>
-              </div>
+              <ul className="mt-8 pt-8 border-t border-white/[0.08] space-y-3 flex-1">
+                {plan.features.map((feat) => (
+                  <li key={feat} className="flex items-start gap-3">
+                    <span className="text-emerald-400 text-sm mt-0.5 font-bold">✓</span>
+                    <span className="text-sm text-neutral-300 font-normal leading-relaxed">{feat}</span>
+                  </li>
+                ))}
+              </ul>
 
               <button
                 onClick={scrollToContact}
-                className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-white hover:bg-neutral-200 text-black font-medium text-xs transition-all shadow-sm cursor-pointer whitespace-nowrap"
+                className={`mt-10 w-full px-6 py-3.5 rounded-full font-medium text-xs transition-all shadow-sm cursor-pointer whitespace-nowrap ${
+                  plan.highlighted
+                    ? 'bg-white hover:bg-neutral-200 text-black'
+                    : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/[0.12]'
+                }`}
               >
-                Solicitar demo y puesta en marcha
+                Solicitar demo
               </button>
             </div>
-          </div>
+          ))}
+        </div>
+
+        <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
+          <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span className="text-xs text-neutral-400">
+            Precios sin IVA · Garantía de satisfacción de 14 días · Sin compromiso de permanencia
+          </span>
         </div>
       </div>
     </section>
