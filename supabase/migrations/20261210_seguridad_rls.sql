@@ -227,7 +227,9 @@ DECLARE
   tabla TEXT;
   pol RECORD;
 BEGIN
-  FOREACH tabla IN ARRAY ARRAY['bot_sessions', 'configuracion_app', 'pines_acceso', 'rate_limits'] LOOP
+  FOREACH tabla IN ARRAY ARRAY['bot_sessions', 'configuracion_app', 'pines_acceso', 'rate_limits',
+                             -- tablas antiguas que el código ya no usa
+                             'citas_generadas', 'trabajadores', 'conversaciones_clientes', 'conversaciones_clientes_v2'] LOOP
     IF to_regclass('public.' || tabla) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tabla);
     FOR pol IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = tabla LOOP
