@@ -5,11 +5,16 @@ export const fases = {
   seguimiento: "Seguimiento",
   reservada: "Demo reservada",
   realizada: "Demo realizada",
-  cerrada: "Cerrada",
+  ganada: "Ganada · primer pago",
+  perdida: "Perdida",
+  cerrada: "Cerrada sin clasificar",
   excluida: "No contactar",
 };
 export type Fase = keyof typeof fases;
-export const filtros = ["abiertas", "reservada", "cerrada", "excluida", "comparativa"] as const;
+export const filtros = ["abiertas", "pendiente", "revisar", "reservada", "ganada", "perdida", "cerrada", "excluida", "comparativa", "ads"] as const;
+export function finalizada(fase: Fase) {
+  return ["cerrada","excluida","ganada","perdida"].includes(fase);
+}
 export type Filtro = typeof filtros[number];
 export const limite = 20;
 export const zona = "Europe/Madrid";

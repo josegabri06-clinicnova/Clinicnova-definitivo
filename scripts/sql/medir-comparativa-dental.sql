@@ -6,6 +6,7 @@ with periodo as (
 ), solicitudes as (
   select case split_part(origen, '/', 2)
     when 'google' then 'Google'
+    when 'google_ads' then 'Google Ads'
     when 'linkedin' then 'LinkedIn'
     when 'socio' then 'Socio'
     when 'qr' then 'QR'
@@ -23,6 +24,8 @@ select coalesce(fuente, 'TOTAL') as fuente,
   count(*) filter (where fase = 'seguimiento') as seguimiento,
   count(*) filter (where fase = 'reservada') as demo_reservada,
   count(*) filter (where fase = 'realizada') as demo_realizada,
+  count(*) filter (where fase = 'ganada') as ganadas,
+  count(*) filter (where fase = 'perdida') as perdidas,
   count(*) filter (where fase = 'cerrada') as cerradas,
   count(*) filter (where fase = 'excluida') as no_contactar
 from solicitudes

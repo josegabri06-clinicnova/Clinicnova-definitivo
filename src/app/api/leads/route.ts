@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { canalesDemo, avisarDemo } from "@/lib/avisos-demo";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/server-auth";
 import { origenDemo } from "@/lib/origen-demo";
 import { LEGAL } from "@/lib/legal-info";
@@ -46,6 +47,12 @@ export async function POST(request: NextRequest) {
       { success: false, error: `No hemos podido registrar tu solicitud. Escríbenos a ${LEGAL.email}.` },
       { status: 500 }
     );
+  }
+  const canales = canalesDemo(process.env);
+  if (canales.email || canales.whatsapp) {
+    // Un aviso fallido nunca debe pedir al visitante que duplique una solicitud ya guardada.
+    try { after(() => avisarDemo(process.env)); }
+    catch { console.error("[Avisos demo] No se pudo programar el aviso"); }
   }
   return NextResponse.json({ success: true });
 }

@@ -34,3 +34,9 @@
 .cn-demo .cn-fila>:nth-child(4){text-align:right}
 .cn-demo button{font-size:13px;padding:9px}
 }
+.cn-demo .cn-ganada{background:#dff7ef;color:#006554}
+.cn-demo .cn-perdida{background:#ffe5de;color:#8b2a1e}
+.cn-demo .cn-resumen{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.cn-demo .cn-resumen button{background:#edf6ff;border-color:#cfe4f8;color:#144474;display:flex;align-items:center;gap:10px}
+.cn-demo .cn-resumen button:nth-child(2){background:#fffaec;border-color:#f6dfa6;color:#88570a}
+.cn-demo .cn-resumen strong{font-size:24px;line-height:1.2}

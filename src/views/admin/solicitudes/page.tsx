@@ -1,3 +1,4 @@
+import { useDoctorSession } from "@/context/DoctorSessionContext";
 import { useIsSuperAdmin } from "@/hooks/useIsSuperAdmin";
 import { apiFetch } from "@/utils/api-client";
 import { type Fuente } from "@/lib/solicitudes-demo";
@@ -15,8 +16,9 @@ const fuente: Fuente = {
   guardar: cambio => consultar("", {method:"PATCH",body:JSON.stringify(cambio)}),
 };
 export default function Solicitudes() {
+  const {isDoctorMode} = useDoctorSession();
   const {loading,isSuperAdmin} = useIsSuperAdmin();
   if (loading) return <p>Comprobando acceso…</p>;
-  if (!isSuperAdmin) return <p>Solo para la dirección de ClinicNova.</p>;
+  if (!isSuperAdmin || isDoctorMode) return <p>Solo para la dirección de ClinicNova.</p>;
   return <Bandeja fuente={fuente} />;
 }

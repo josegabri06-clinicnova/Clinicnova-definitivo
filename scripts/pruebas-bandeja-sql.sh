@@ -62,5 +62,19 @@ do $$
 begin
   assert (select fase='excluida' and revision=2 from public.leads_web where id=2);
 end $$;
+\i scripts/sql/resultado-comercial.sql
+\i scripts/sql/resultado-comercial.sql
+set role service_role;
+do $$
+begin
+  assert (select fase='excluida' from public.leads_web where id=2);
+  update public.leads_web set fase='ganada' where id=1;
+  update public.leads_web set fase='perdida' where id=1;
+  begin
+    update public.leads_web set fase='ganada', proxima_at=now() where id=1;
+    raise exception 'Se guardó una venta cerrada con seguimiento';
+  exception when check_violation then null; end;
+end $$;
+reset role;
 select id,nombre,fase,revision from leads_web order by id;
 SQL

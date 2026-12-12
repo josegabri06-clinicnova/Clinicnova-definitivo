@@ -14,10 +14,11 @@ const transpile = (path, imports) => {
   })
   return exports
 }
-function simulate({blocked=false,error=null}={}) {
-  const rows=[]
+function simulate({blocked=false,error=null,avisos=false}={}) {
+  const rows=[], entregas=[]
   const api=transpile('src/app/api/leads/route.ts',{
-    'next/server': { NextResponse: Response },
+    'next/server': { NextResponse: Response,after:fn=>fn() },
+    '@/lib/avisos-demo':{canalesDemo:()=>({email:avisos,whatsapp:false}),avisarDemo:()=>entregas.push(rows.length)},
     '@/lib/origen-demo':transpile('src/lib/origen-demo.ts',{}),
     '@/lib/legal-info':{LEGAL:{email:'demo@example.invalid',version:'prueba'}},
     '@/lib/rate-limit':{limitarPorIp:async()=>blocked?Response.json({},{status:429}):null},
@@ -27,7 +28,7 @@ function simulate({blocked=false,error=null}={}) {
     }})}
   })
   const body={name:'Clínica de ejemplo',email:'  DEMO@example.invalid ',phone:'000000000',privacy:true,page:'/clinicas-dentales',source:'socio',campaign:'taller'}
-  return {rows,post:changes=>api.POST(new Request('https://example.invalid/api/leads',{method:'POST',body:JSON.stringify({...body,...changes})}))}
+  return {rows,entregas,post:changes=>api.POST(new Request('https://example.invalid/api/leads',{method:'POST',body:JSON.stringify({...body,...changes})}))}
 }
 test('inserta una solicitud normalizada y con versión', async()=>{
   const {rows,post}=simulate()
@@ -70,4 +71,14 @@ test('la guía descarta datos libres del presupuesto y de la procedencia', async
   assert.equal(res.status,200)
   assert.equal(rows[0].origen,'comparativa/sin_fuente/general')
   assert.ok(!('margin' in rows[0]))
+})
+test('solo avisa al guardar, nunca ante spam, datos incompletos o errores',async()=>{
+  const e=simulate({avisos:true})
+  await e.post({privacy:false});await e.post({website:'spam'})
+  assert.deepEqual(e.entregas,[])
+  await e.post({})
+  assert.deepEqual(e.entregas,[1])
+  const fallo=simulate({avisos:true,error:{message:'simulado'}})
+  await fallo.post({})
+  assert.deepEqual(fallo.entregas,[])
 })

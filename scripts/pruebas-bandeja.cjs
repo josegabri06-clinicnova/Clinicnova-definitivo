@@ -14,6 +14,7 @@ function cargar(path,mods){
   });
   return exports;
 }
+const avisos={"@/lib/avisos-demo":{canalesDemo:()=>({email:false,whatsapp:false})}};
 const core=cargar("src/lib/solicitudes-demo.ts",{luxon:require("luxon")});
 function entorno(superadmin=true){
   const llamadas=[];
@@ -26,6 +27,12 @@ function entorno(superadmin=true){
       const q=Object.fromEntries(u.searchParams);
       const body=init.body && JSON.parse(init.body);
       llamadas.push({method:init.method,q,body});
+      if(init.method==="HEAD"){
+        const coincide=fila && (q.fase==="eq.pendiente" ? fila.fase==="pendiente" :
+          q.fase==="in.(seguimiento,reservada,realizada)" && q.proxima_at?.startsWith("lte.") &&
+          fila.proxima_at && fila.proxima_at<=q.proxima_at.slice(4));
+        return new Response(null,{headers:{"Content-Range":coincide?"0-0/1":"*/0"}});
+      }
       if(init.method==="POST"){
         fila={...body,id:1,fase:"pendiente",proxima_at:null,revision:0,creado_at:new Date().toISOString()};
         return new Response(null,{status:201});
@@ -37,8 +44,9 @@ function entorno(superadmin=true){
         Object.assign(fila,body);
         return responde({id:1});
       }
-      if(q.origen && (q.origen!=="like.comparativa/%" || !fila.origen.startsWith("comparativa/")))return responde([]);
-      if(q.fase==="not.in.(cerrada,excluida)"&&["cerrada","excluida"].includes(fila.fase))return responde([]);
+      if(q.origen==="like.comparativa/%" && !fila.origen.startsWith("comparativa/"))return responde([]);
+      if(q.origen==="like.%/google\\_ads/%" && !fila.origen.includes("/google_ads/"))return responde([]);
+      if(q.fase==="not.in.(cerrada,excluida,ganada,perdida)"&&core.finalizada(fila.fase))return responde([]);
       return responde([Object.fromEntries(q.select.split(",").map(k=>[k,fila[k]]))]);
     }}
   });
@@ -46,15 +54,15 @@ function entorno(superadmin=true){
   const auth={requireClinicUser:async()=>({isSuperAdmin:superadmin,userId:"responsable-test"}),AuthError,
     authErrorResponse:e=>Response.json({error:e.message},{status:e.status||500}),getServiceClient:()=>db};
   const api=cargar("src/app/api/admin/solicitudes/route.ts",{
-    "@/lib/solicitudes-demo":core,"@/lib/server-auth":auth});
+    ...avisos,"@/lib/solicitudes-demo":core,"@/lib/server-auth":auth});
   const entrada=cargar("src/app/api/leads/route.ts",{
-    "next/server":{NextResponse:Response},"@/lib/server-auth":auth,
+    ...avisos,"next/server":{NextResponse:Response},"@/lib/server-auth":auth,
     "@/lib/legal-info":{LEGAL:{email:"demo@example.invalid",version:"prueba"}},
     "@/lib/rate-limit":{limitarPorIp:async()=>null},
     "@/lib/origen-demo":cargar("src/lib/origen-demo.ts",{})
   });
   const peticion=(method,datos)=>new Request("https://prueba.invalid",{method,body:JSON.stringify(datos)});
-  return {llamadas,
+  return {llamadas,vencer:()=>{fila.proxima_at="2025-01-01T10:00:00Z"},
     get:(qs="")=>api.GET(new Request("https://prueba.invalid/?"+qs)),
     patch:body=>api.PATCH(peticion("PATCH",body)),
     web:(changes={})=>entrada.POST(peticion("POST",{name:"Empresa ficticia",email:"a@example.invalid",phone:"000000000",
@@ -113,3 +121,30 @@ test("comparativa dental en la bandeja de dirección, con o sin campaña",async(
   }
   assert.equal((await entorno(false).get(filtro)).status,403);
 });
+test("resumen privado, sin datos de contacto y con horas vencidas",async()=>{
+  assert.equal((await entorno(false).get("resumen=1")).status,403);
+  const e=entorno();await e.web();
+  const resumen=async()=>(await e.get("resumen=1")).json();
+  assert.deepEqual(await resumen(),{pendientes:1,vencidas:0,canales:{email:false,whatsapp:false}});
+  await e.patch(cambio);
+  assert.equal((await resumen()).vencidas,0);
+  e.vencer();
+  assert.equal((await resumen()).vencidas,1);
+  await e.get("filtro=revisar");
+  assert.match(e.llamadas.at(-1).q.proxima_at,/^lte\./);
+});
+test("la bandeja reconoce Ads sin confundirlo con Google sin etiqueta",async()=>{
+  const e=entorno();await e.web({source:"google"});
+  assert.equal((await (await e.get("filtro=ads")).json()).filas.length,0);
+  await e.web({source:"google_ads",campaign:"huecos"});
+  const data=await (await e.get("filtro=ads")).json();
+  assert.equal(data.filas[0].origen,"dental/google_ads/huecos");
+});
+for(const fase of ["ganada","perdida","cerrada"]){
+  test("cierra sin exponer contacto ni aceptar hora en "+fase,async()=>{
+    const e=entorno();await e.web();
+    assert.equal((await e.patch({...cambio,fase})).status,400);
+    assert.equal((await e.patch({...cambio,fase,hora:""})).status,200);
+    assert.equal((await e.get("id=1")).status,404);
+  });
+}
