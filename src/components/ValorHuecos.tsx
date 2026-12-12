@@ -32,6 +32,7 @@ export default function ValorHuecos({ informe }: { informe?: Informe }) {
     ["ROI mensual estimado", tasa(resultado.roi)],
   ] : [];
   const umbral = resultado?.umbral;
+  const maxVisitas = Math.min(100000, Math.max(20, (umbral ?? 0) * 2, Number.isInteger(n) ? n : 0));
   const equilibrio = umbral ? "Para cubrir el coste necesitas " + umbral + (umbral === 1 ? " visita adicional." : " visitas adicionales.")
     : "Con ese margen por visita no se cubre el coste.";
   function descargar() {
@@ -79,6 +80,12 @@ export default function ValorHuecos({ informe }: { informe?: Informe }) {
       {informe ? <label>Coste total del mes (€)<input inputMode="decimal" placeholder="Cuota, alta y extras" className={campo} value={costeReal} onChange={e => setCosteReal(e.target.value)}/></label>
         : <label>Otros costes del mes (€)<input inputMode="decimal" className={campo} value={extras} onChange={e => setExtras(e.target.value)}/></label>}
     </div>
+    {!informe && <div className="cn-range">
+      <label htmlFor="cn-visitas">Simular visitas adicionales <strong>{Number.isInteger(n) && n <= 100000 ? n : "—"}</strong></label>
+      <input id="cn-visitas" type="range" min="0" max={maxVisitas} step="1" value={Number.isInteger(n) ? n : 0}
+        onChange={event => setVisitas(event.target.value)} />
+      <div><span>0</span>{umbral && umbral <= maxVisitas ? <span>Coste cubierto desde {umbral}</span> : null}<span>{maxVisitas}</span></div>
+    </div>}
     <div aria-live="polite" className="rounded-2xl bg-slate-950 text-white mt-5 p-5">
       {resultado ? <>
         <p className="text-xs text-slate-300">Coste del mes · {euros(coste)} {!informe && "sin IVA, a tarifa estándar"}</p>

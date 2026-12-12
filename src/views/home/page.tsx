@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Navbar from './components/Navbar';
+import Navigation from './components/Navigation';
+import './nova.css';
 import Calculadora from './components/Calculadora';
 import Hero from './components/Hero';
 import Benefits from './components/Benefits';
@@ -14,10 +15,28 @@ export default function HomePage({ dental = false }: { dental?: boolean }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(items => {
+      for (const entry of items) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('cn-in');
+          observer.unobserve(entry.target);
+        }
+      }
+    }, { rootMargin: '0px 0px -5% 0px' });
+    document.querySelectorAll('.nova .cn-demo-copy, .nova .cn-phone, .nova main > section > div, .nova #pricing .grid > div')
+      .forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
   // Detectar tokens de Supabase en la URL (reset de contraseña / invitación)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const hash = window.location.hash;
+    if (['#funciona','#benefits','#calculo','#pricing','#faq','#contact'].includes(hash)) {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+    }
     if (hash && (hash.includes('type=recovery') || hash.includes('type=invite'))) {
       navigate('/admin/nueva-contrasena' + hash, { replace: true });
     }
@@ -29,19 +48,21 @@ export default function HomePage({ dental = false }: { dental?: boolean }) {
       setIsScrolled(window.scrollY > 40);
     };
 
+    handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#000000] text-neutral-100 font-sans selection:bg-blue-600 selection:text-white antialiased">
-      <Navbar isScrolled={isScrolled} />
+    <div className="nova">
+      <Navigation scrolled={isScrolled} />
+      <main>
 
       <Hero dental={dental} alProbar={() => marcar(true)} />
 
-      <Calculadora alSolicitar={() => marcar(true)} />
-
       <Benefits />
+
+      <Calculadora alSolicitar={() => marcar(true)} />
 
       <Pricing />
 
@@ -49,7 +70,8 @@ export default function HomePage({ dental = false }: { dental?: boolean }) {
 
       <FinalCTA huecos={dental || probado} />
 
-      <Footer />
+      </main>
+      <Footer light />
     </div>
   );
 }

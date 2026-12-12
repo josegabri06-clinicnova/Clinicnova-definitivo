@@ -1,0 +1,238 @@
+/* La portada comparte componentes con las páginas de especialidad. Solo esta vista usa el tema claro. */
+.nova {
+  --ink:#0c2145; --blue:#145ffc; --muted:#48607c; --hair:#dbe5f3;
+  color:var(--ink); background:#fff; font-family:var(--font-inter),Arial,sans-serif;
+  letter-spacing:-.018em; overflow:clip; isolation:isolate;
+}
+.nova h1,.nova h2,.nova h3 { font-family:inherit; text-wrap:balance }
+.nova ::selection { background:#bbe3ff; color:#081c4d }
+.nova em { font-style:normal; color:var(--blue) }
+.nova button,.nova a { cursor:pointer; touch-action:manipulation }
+.nova :is(a,button):focus-visible { outline:3px solid #0064ff; outline-offset:4px }
+.cn-width { width:min(87%,1320px); margin-inline:auto }
+.cn-nav { position:fixed; top:0; left:0; width:100%; z-index:25; border-bottom:1px solid transparent; transition:background .3s,border .3s }
+.cn-nav.cn-glass { background:#ffffffed; border-color:#dfe9f8; backdrop-filter:blur(20px) }
+.cn-nav-row,.cn-actions,.cn-links,.cn-buttons,.cn-tools,.cn-tools>* { display:flex; align-items:center }
+.cn-nav-row { height:86px; justify-content:space-between; font-weight:550; font-size:14px; letter-spacing:-.025em }
+.cn-nav-row>a { display:flex; margin-left:-5px }
+.cn-nav-row>a>div { gap:8px }
+.cn-nav-row>a span { font-size:25px; letter-spacing:-.052em; font-weight:700 }
+.cn-links { gap:clamp(16px,2.4vw,40px) }
+.cn-actions { gap:24px }
+.cn-nav a:not(.cn-btn):hover,.cn-tools a:hover { color:var(--blue) }
+.cn-mobile { display:none }
+.nova .cn-btn { display:inline-flex; gap:13px; align-items:center; justify-content:center; border-radius:100px; font-size:15px; font-weight:600; padding:0 25px; height:56px; background:var(--blue); color:white; box-shadow:0 8px 26px #1162ec26,inset 0 1px 3px #ffffff38; transition:transform .25s,background .25s,box-shadow .25s }
+.nova .cn-btn:hover { background:#0b4ce1; transform:translateY(-3px); box-shadow:0 12px 30px #1162ec42 }
+.cn-nav .cn-btn { font-size:14px; height:44px; padding:0 21px; gap:9px }
+.nova .cn-ghost { background:#ffffffab; color:var(--ink); border:1px solid #cfddf0; box-shadow:0 4px 12px #22437a06; gap:10px }
+.nova .cn-ghost svg { color:var(--blue) }
+.nova .cn-ghost:hover { background:white; box-shadow:0 6px 22px #1e50aa16 }
+.cn-story { position:relative; isolation:isolate; background:linear-gradient(112deg,#fff 5%,#f2f8ff 48%,#e0efff 78%,#f3fcff) }
+.cn-scene { --cn-p:0; --cn-x:0px; --cn-y:0px; position:sticky; top:0; height:100svh; margin-bottom:-100svh; pointer-events:none; overflow:clip; z-index:-1 }
+.cn-field { position:relative; height:100%; display:flex; align-items:center; justify-content:flex-end; padding-top:56px }
+.cn-world { position:relative; width:min(53%,79svh); aspect-ratio:1; margin-right: -2%; transform:translate3d(0,0,0) }
+.cn-world::before { content:""; position:absolute; inset:-36%; background:radial-gradient(closest-side,#b9dbff 0%, #cfe7ff99 54%,transparent 100%); z-index:-1 }
+.cn-world::after { content:""; position:absolute; bottom:4%; left:23%; width:55%; height:7%; background:#2159b343; filter:blur(24px); border-radius:50%; transform:scale(calc(1 - var(--cn-p))) }
+.cn-orbit { position:absolute; border:1.2px solid #ffffffdb; border-radius:50%; inset:2%; transform:rotate(calc(var(--cn-p) * 55deg)) }
+.cn-orbit i,.cn-pearl { position:absolute; display:block; border-radius:50%; background:radial-gradient(circle at 30% 20%,white 2%,#9acedf 26%,#2383ff 70%); width:3%; aspect-ratio:1; box-shadow:0 7px 10px #0e4ea222 }
+.cn-inner { inset:11%; border-color:#ffffff94; transform:rotate(calc(var(--cn-p) * -60deg)) }
+.cn-inner i { top:0%; left:37%; width:1.7% }
+.cn-outer { inset:-8%; border-color:#ffffffb8 }
+.cn-outer i { left:3.1%; top:28%; width:1.6% }
+.cn-pearl { background:radial-gradient(circle at 30% 20%,white 6%,#f2f9ff 22%,#92bbff 76%,#5f99fc); transition:translate .5s ease-out; translate:var(--cn-x) var(--cn-y) }
+.cn-p1 { width:5%; left:86%; top:63%; transform:translateY(calc(-300% * var(--cn-p))) }
+.cn-p2 { width:3%; left:13%; bottom:13%; transform:translateY(calc(400% * var(--cn-p))) }
+.cn-book,.cn-piece,.cn-toast { position:absolute; transition:translate .45s ease-out; translate:var(--cn-x) var(--cn-y) }
+.cn-book { inset:5% 7% 7% 5%; transform:translate(calc(20% * var(--cn-p)), calc(-18% * var(--cn-p))) scale(calc(1 - var(--cn-p)*.33)); filter:drop-shadow(8px 32px 24px #2054aa38) }
+.cn-book canvas,.cn-book img { width:100%; position:absolute; inset:0 }
+.cn-book canvas:not(.cn-ready),.cn-book .cn-ready+img { visibility:hidden }
+.cn-piece { filter:drop-shadow(2px 18px 14px #143d8433); translate:calc(var(--cn-x) * -1.6) calc(var(--cn-y) * -1.6) }
+.cn-piece img { width:100%; animation:cn-bob 6s ease-in-out infinite alternate }
+.cn-mensaje { width:28%; top:8%; right:0; transform:translate(calc(-196% * var(--cn-p)),calc(-22% * var(--cn-p))) rotate(calc(-22deg * var(--cn-p))) scale(calc(1 - var(--cn-p)*.35)) }
+.cn-reloj { width:31%; left:0; top:57%; transform:translate(calc(-50% * var(--cn-p)),calc(-110% * var(--cn-p))) rotate(calc(-70deg * var(--cn-p))); opacity:clamp(0,1.3 - var(--cn-p)*2.5,1) }
+.cn-reloj img { animation-delay:-4s }
+.cn-cruz { width:11%; left:12%; top:8%; transform:translateY(calc(-170% * var(--cn-p))) rotate(calc(160deg * var(--cn-p))); opacity:calc(1 - var(--cn-p)) }
+.cn-cruz img { animation-delay:-2s }
+.cn-toast { z-index:1; bottom:15%; right:3%; display:flex; align-items:center; gap:13px; border-radius:21px; padding:16px 21px 16px 16px; background:linear-gradient(120deg,#fffe,#ffffffca); border:1.5px solid white; backdrop-filter:blur(20px); box-shadow:0 18px 40px #1a4a921d,inset 0 0 15px white; transform:translate(calc(64% * var(--cn-p)),calc(-120% * var(--cn-p))); opacity:clamp(0,1 - var(--cn-p)*2.3,1) }
+.cn-toast>span { border-radius:50%; background:#0bc28b; color:white; padding:8px; box-shadow:0 0 0 5px #0bc28b17 }
+.cn-toast strong,.cn-toast small { display:block }
+.cn-toast strong { font-size:16px; letter-spacing:-.03em }
+.cn-toast small { color:#506887; margin-top:1px; font-size:13px }
+.cn-lead,.cn-demo-stage { height:100svh; position:relative; display:flex; align-items:center; justify-content:space-between; padding-top:54px }
+.cn-lead { opacity:var(--cn-fade,1) }
+.cn-intro,.cn-demo-copy { width:51%; z-index:1 }
+.cn-eyebrow { color:#155bdc; display:flex; align-items:center; gap:11px; font-weight:600; font-size:14px; letter-spacing:-.015em }
+.cn-eyebrow span { background:var(--blue); width:8px; height:8px; border-radius:50%; box-shadow:0 0 0 5px #125eff13; margin-left:5px }
+.cn-intro h1 { font-weight:680; font-size:clamp(55px,min(6.16vw,11.8svh),96px); letter-spacing:-.062em; line-height:1.025; margin:26px 0; white-space:nowrap }
+.cn-intro em { background:linear-gradient(110deg,#124efc,#2283ff); background-clip:text; -webkit-text-fill-color:transparent }
+.cn-desc { max-width:475px; font-size:clamp(17px,1.38vw,21px); color:var(--muted); line-height:1.58; text-wrap:pretty; letter-spacing:-.02em }
+.cn-buttons { gap:13px; margin:32px 0 30px; flex-wrap:wrap }
+.cn-tools { gap:17px; color:#4d627e; font-size:13px; font-weight:500 }
+.cn-tools>* { gap:7px }
+.cn-tools i { font-size:22px; color:#10b970; line-height:1 }
+.cn-tools span { height:16px; width:1px; background:#cfdded }
+.cn-down { position:absolute; bottom:4%; left:50%; border:1px solid #c9daee; color:#456aa3; padding:12px; border-radius:50%; background:#ffffffa8; transform:translateX(-50%) }
+.cn-down:hover { color:var(--blue); background:white }
+.cn-demo-stage h2,.nova main section:not(.cn-demo-stage) h2 { font-size:clamp(38px,4.3vw,68px); font-weight:650; letter-spacing:-.052em; line-height:1.07 }
+.cn-demo-stage h2 { margin:22px 0 }
+.cn-slots { display:grid; gap:9px; max-width:425px; margin-top:24px }
+.cn-slots>div { background:#ffffffc9; border:1px solid white; border-radius:18px; padding:15px 19px; display:flex; gap:11px; align-items:center; transition:background .4s; font-variant-numeric:tabular-nums }
+.cn-slots svg { color:#4674a6 }
+.cn-slots span { margin-left:auto; color:#546b86; font-size:14px }
+.cn-slots .cn-reserved { background:#d5f7ea; border-color:#a9ebd2; color:#075441 }
+.cn-reserved svg,.cn-reserved span { color:#087958 }
+.cn-phone { position:relative; background:#f6fcf9eb; padding:23px; width:min(41%,412px); margin:9% 9% 0 0; border-radius:34px; border:1.5px solid white; box-shadow:0 22px 64px #22447924,0 6px 10px #23569209; backdrop-filter:blur(21px) }
+.cn-chathead { display:flex; align-items:center; gap:8px; font-weight:600; font-size:15px; color:#066346; padding:0 0 13px 3px }
+.cn-chathead i { font-size:24px; color:#00b374 }
+.cn-chat { padding:18px 18px 10px; background:white; font-size:15px; border-radius:5px 20px 20px; box-shadow:0 3px 8px #08245309; animation:cn-pop .35s ease-out }
+.cn-chat p { color:#364962; margin-top:5px; line-height:1.5 }
+.cn-chat small { display:flex; align-items:center; gap:4px; justify-content:flex-end; color:#5f748b }
+.cn-chat svg { color:var(--blue) }
+.cn-phone button,.cn-phone a { font-size:15px; font-weight:600; background:white; color:#037052; display:flex; align-items:center; justify-content:center; gap:8px; padding:13px; border-radius:16px; margin-top:8px; width:100%; transition:background .2s }
+.cn-phone button:first-of-type:not(:last-of-type),.cn-phone a { background:#047a59; color:white }
+.cn-phone :is(a,button):hover { filter:brightness(.94) }
+.cn-explain { margin:17px 5px 0; font-size:12px; line-height:1.5; color:#536b78 }
+@keyframes cn-pop { from { opacity:0; transform:translateY(12px) } }
+@keyframes cn-bob { from { transform:translateY(-3%) rotate(-2deg) } to { transform:translateY(3%) rotate(2deg) } }
+
+.nova main>section { scroll-margin-top:72px }
+.cn-benefits { padding-block:clamp(72px,9vw,138px) }
+.cn-tabs { display:flex; gap:6px; justify-content:center; padding:6px; width:fit-content; margin:0 auto 54px; background:#edf4fc; border-radius:40px }
+.cn-tabs button { display:flex; align-items:center; gap:8px; padding:12px 21px; border-radius:30px; color:#445977; font-size:15px; font-weight:550; transition:background .3s }
+.cn-tabs button[aria-pressed=true] { background:white; box-shadow:0 3px 10px #36537c18; color:var(--blue) }
+.cn-showcase { display:grid; grid-template-columns:1fr 1fr; gap:8%; align-items:center; animation:cn-pop .5s ease-out }
+.cn-showcase h2 { margin-bottom:22px }
+.cn-showcase a { display:inline-flex; align-items:center; gap:6px; font-weight:600; color:var(--blue); margin-top:23px }
+.cn-preview { display:grid; place-items:center; position:relative; border-radius:40px; padding:70px 9%; background:radial-gradient(ellipse at 87% 90%,#abe3ff,transparent 58%),linear-gradient(140deg,#d9eaff,#bbd8ff 60%,#9fbdf8); overflow:hidden }
+.cn-preview>div { width:95%; padding:8px 7% 26px; border-radius:25px; background:#ffffffe8; box-shadow:0 25px 55px #1c42861f; transform:rotate(-4deg); transition:transform .4s }
+.cn-preview:hover>div { transform:rotate(0) scale(1.02) }
+.cn-preview>div>div,.cn-preview strong { padding:15px; display:flex; gap:10px; align-items:center; font-size:15px }
+.cn-preview-title { font-weight:650; margin:8px 0 14px; border-bottom:1px solid var(--hair) }
+.cn-preview-title svg { color:var(--blue) }
+.cn-preview small,.cn-preview span { color:var(--muted); margin-left:auto; font-size:13px }
+.cn-preview .cn-active { background:#e2eeff; border-radius:14px; color:var(--blue) }
+.cn-preview strong { position:absolute; bottom:11%; right:7%; background:#fff; border-radius:17px; font-weight:550; color:#047553; box-shadow:0 8px 30px #22416f22; animation:cn-pop .6s .15s backwards }
+.nova #calculo .bg-slate-950 { background:#edf5ff; color:var(--ink) }
+.nova #calculo .bg-slate-950 p { color:var(--ink); border-color:#cddff1 }
+.nova #calculo .bg-slate-950 button { color:var(--blue) }
+.nova #faq { background:#f7faff }
+.nova #contact { color:var(--ink); background:linear-gradient(145deg,#fff,#deecff 68%,#d1f6ff) }
+.nova #contact .text-white,.nova footer .text-white { color:var(--ink); font-family:inherit }
+.nova #contact :is(p,label,span,strong),.nova footer :is(p,ul,ul a,ul button) { color:var(--muted); font-family:inherit }
+.nova #contact form label { font-size:13px; font-weight:500; text-transform:none; letter-spacing:0 }
+.nova #contact form input:not([type=checkbox]) { border-color:#ccd9ed; background:white }
+.nova #contact form input:focus { border-color:var(--blue) }
+.nova #contact form button { background:var(--blue); color:white }
+.nova #contact form button:hover { background:#0b4ce1 }
+.nova #contact [role=alert] { color:#b02045 }
+.nova #contact .max-w-2xl:not(p),.nova #contact .max-w-xl { background:#ffffffec; box-shadow:0 16px 54px #24589b15 }
+.nova #contact form>div:has(input[type=checkbox]) { background:#f4f8ff; font-size:12px }
+.nova footer { background:#fff; color:var(--muted) }
+.nova footer .grid { border-color:var(--hair) }
+.nova footer :is(a,button):hover { color:var(--blue) }
+.nova footer span.font-mono { color:var(--muted) }
+@media (prefers-reduced-motion:no-preference) {
+  html:has(.nova) { scroll-behavior:smooth }
+  .nova .cn-in { animation:cn-in .76s cubic-bezier(.16,.76,.26,1) backwards }
+  .nova .cn-phone.cn-in,.nova #pricing .grid>div:nth-child(2) { animation-delay:.1s }
+  .nova #pricing .grid>div:nth-child(3) { animation-delay:.2s }
+  .cn-intro,.cn-world { animation:cn-pop .7s ease-out backwards }
+  .cn-toast { animation:cn-in .8s .25s backwards }
+  @keyframes cn-in { from { opacity:0; translate:0 44px } }
+}
+@media(min-width:900px) and (max-width:1160px) {
+  .cn-width { width:92% }
+  .cn-links,.cn-actions { gap:13px }
+  .cn-nav-row { font-size:13px }
+  .nova .cn-btn { font-size:13px; padding-inline:17px; height:46px; gap:8px }
+  .cn-desc { max-width:95% }
+  .cn-phone { margin-right:4% }
+}
+@media(max-width:899px) {
+  .cn-nav-row { height:68px }
+  .cn-nav-row>a span { font-size:21px }
+  .cn-nav-row>a>div { gap:4px }
+  .cn-nav-row>a svg { width:31px }
+  .cn-width { width:90% }
+  .cn-links,.cn-actions>a:not(.cn-btn) { display:none }
+  .cn-mobile { display:flex }
+  .cn-links.cn-open { position:absolute; left:0; top:100%; width:100%; display:grid; gap:0; padding:10px 6% 20px; background:#fff; box-shadow:0 22px 35px #0e2d5715; max-height:80svh; overflow:auto }
+  .cn-links a { padding:13px 0; border-top:1px solid var(--hair) }
+  .cn-actions { gap:12px }
+  .cn-nav .cn-btn { height:38px; padding:0 14px; gap:5px; font-size:13px }
+  .cn-story { display:flex; flex-direction:column; background:linear-gradient(170deg,white,#ebf5ff 32%,#dfefff 67%,#f2fcff) }
+  .cn-lead { order:-1; text-align:center; padding:106px 0 0; height:auto }
+  .cn-lead { opacity:var(--cn-fade,1) }
+.cn-intro,.cn-demo-copy { width:100% }
+  .cn-intro h1 { font-size:clamp(42px,12.4vw,82px); margin-block:18px }
+  .cn-intro .cn-desc { margin:auto; max-width:490px; font-size:clamp(16px,3vw,19px) }
+  .cn-eyebrow,.cn-buttons,.cn-tools { justify-content:center }
+  .cn-eyebrow { font-size:13px }
+  .cn-buttons { margin:22px auto 19px; gap:9px }
+  .cn-buttons .cn-btn { gap:7px; padding:0 15px; font-size:13px; height:46px }
+  .cn-tools { gap:11px; font-size:12px }
+  .cn-down { display:none }
+  .cn-field { justify-content:center; padding-top:0 }
+  .cn-world { width:96%; max-width:535px; margin:0 }
+  .cn-scene { position:relative; height:auto; margin:12px 0 0; overflow:visible }
+  .cn-toast { padding:10px 13px; gap:10px; bottom:11%; border-radius:16px }
+  .cn-toast strong { font-size:13px }
+  .cn-toast small { font-size:11px }
+  .cn-toast>span { padding:5px }
+  .cn-toast svg { width:16px; height:16px }
+  .cn-demo-stage { height:auto; display:grid; padding:90px 0 65px; gap:24px; justify-content:center }
+  .cn-demo-copy { max-width:480px; text-align:center }
+  .cn-demo-stage h2 { font-size:clamp(33px,8.5vw,50px); margin:14px 0 }
+  .cn-demo-stage .cn-desc { font-size:16px }
+  .cn-slots { margin:20px auto 0 }
+  .cn-slots>div { padding:11px 16px; font-size:14px }
+  .cn-phone { width:100%; max-width:425px; margin:auto; padding:18px; border-radius:24px }
+  .cn-showcase { grid-template-columns:1fr; gap:32px }
+  .cn-preview { padding:55px 6% }
+  .cn-tabs { margin-bottom:32px; width:100%; max-width:460px; gap:1px; border-radius:18px }
+  .cn-tabs button { flex:1; font-size:12px; padding:9px 3px; flex-direction:column; border-radius:14px }
+  .cn-preview>div>div,.cn-preview strong { font-size:13px; padding:12px 8px }
+  .nova main section:not(.cn-demo-stage) h2 { font-size:clamp(34px,8vw,48px) }
+  .nova #contact .max-w-2xl:not(p) { padding:20px }
+}
+@media(max-height:640px) and (min-width:900px) {
+  .cn-lead,.cn-demo-stage { height:auto; min-height:650px }
+  .cn-scene { height:650px; margin-bottom:-650px }
+  .cn-world { width:min(49%,490px) }
+}
+@media(max-width:374px) {
+  .cn-buttons .cn-btn { padding-inline:10px; font-size:12px }
+  .cn-nav-row>a span { font-size:18px }
+  .cn-nav .cn-btn svg { display:none }
+  .cn-tools { font-size:11px; gap:7px }
+  .cn-tools svg { width:16px }
+  .cn-tabs button { font-size:11px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .nova * { animation:none!important; transition:none!important }
+  .nova .cn-scene { position:relative; top:0 }
+  .nova .cn-lead { opacity:1 }
+}
+.cn-range { margin:20px 0 0; padding:16px; border:1px solid var(--hair); border-radius:18px }
+.cn-range label,.cn-range div { display:flex; align-items:center; justify-content:space-between; gap:5px }
+.cn-range strong { font-size:19px; color:var(--blue) }
+.cn-range input { display:block; accent-color:var(--blue); cursor:pointer; width:100%; margin:8px 0; height:24px }
+.cn-range div { font-size:12px; color:var(--muted) }
+.nova #contact { padding:clamp(54px,7vw,114px) 0 }
+.nova #contact .max-w-4xl>p { margin-bottom:30px }
+.nova #contact :is(p,label) { text-wrap:pretty }
+.nova #contact form input { font-size:16px }
+.nova #pricing .grid>div { transition:transform .35s ease }
+.nova #pricing .grid>div:hover { transform:translateY(-7px) }
+@media(min-width:1000px) {
+  .nova #contact .max-w-4xl { width:min(87%,1240px); max-width:none; padding:0; text-align:left; display:grid; grid-template-columns:42% 52%; justify-content:space-between; align-items:center }
+  .nova #contact .max-w-4xl>span { align-self:end; color:var(--blue) }
+  .nova #contact .max-w-4xl>p { align-self:start }
+  .nova #contact .max-w-4xl>div { grid-column:2; grid-row:1/4; width:100%; padding:32px }
+  .nova #contact .max-w-4xl>h2 { text-wrap:pretty }
+}
+@media(min-width:900px) and (max-width:1070px) {
+  .cn-toast { right:0; padding:11px 15px }
+  .cn-toast strong { font-size:14px }
+  .cn-toast small { font-size:12px }
+}

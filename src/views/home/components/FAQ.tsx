@@ -16,42 +16,42 @@ export default function FAQ() {
   };
 
   return (
-    <section id="faq" className="py-28 md:py-36 bg-[#000000] text-white border-t border-white/[0.08]">
+    <section id="faq" className="py-28 md:py-36 bg-white text-[#0c2145] border-t border-slate-200">
       <div className="max-w-4xl mx-auto px-6">
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-20">
-          <span className="text-xs uppercase tracking-[0.2em] text-neutral-500 font-mono mb-4 block">
-            Preguntas Frecuentes
+          <span className="text-xs uppercase tracking-[0.2em] text-slate-600 font-medium mb-4 block">
+            Antes de empezar
           </span>
-          <h2 className="text-4xl sm:text-6xl font-semibold tracking-[-0.035em] text-white leading-[1.08] mb-6">
-            Claridad en cada detalle.
+          <h2 className="text-4xl sm:text-6xl font-semibold tracking-[-0.035em] text-[#0c2145] leading-[1.08] mb-6">
+            Preguntas frecuentes
           </h2>
-          <p className="text-lg text-neutral-400 font-normal leading-relaxed">
-            Todo lo que necesitas saber antes de implementar la automatización en tu consulta.
+          <p className="text-lg text-slate-600 font-normal leading-relaxed">
+            Resolvemos las dudas más habituales de recepción y dirección.
           </p>
         </div>
 
         {/* Minimalist Accordion */}
-        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+        <div className="divide-y divide-slate-200 border-y border-slate-200">
           {faqs.map((faq, index) => {
             const isOpen = openIndex === index;
             return (
               <div key={index} className="py-6">
                 <button
                   onClick={() => toggle(index)}
-                  className="w-full flex items-center justify-between text-left group cursor-pointer focus:outline-none"
+                  className="w-full flex items-center justify-between text-left group cursor-pointer pr-2"
                   aria-expanded={isOpen}
                 >
                   <span
                     className={`text-lg sm:text-xl font-normal transition-colors pr-6 ${
-                      isOpen ? 'text-white' : 'text-neutral-300 group-hover:text-white'
+                      isOpen ? 'text-[#0c2145]' : 'text-slate-700 group-hover:text-[#0c2145]'
                     }`}
                   >
                     {faq.question}
                   </span>
                   <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs text-neutral-400 border border-white/10 transition-transform duration-200 flex-shrink-0 ${
-                      isOpen ? 'rotate-45 text-white border-white/30' : 'group-hover:border-white/20'
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs text-slate-600 border border-blue-200 transition-transform duration-200 flex-shrink-0 ${
+                      isOpen ? 'rotate-45 text-[#0c2145] border-blue-300' : 'group-hover:border-blue-400'
                     }`}
                   >
                     +
@@ -59,7 +59,7 @@ export default function FAQ() {
                 </button>
 
                 {isOpen && (
-                  <div className="pt-4 pr-12 text-sm sm:text-base text-neutral-400 font-normal leading-relaxed">
+                  <div className="pt-4 pr-12 text-sm sm:text-base text-slate-600 font-normal leading-relaxed">
                     {faq.answer}
                   </div>
                 )}

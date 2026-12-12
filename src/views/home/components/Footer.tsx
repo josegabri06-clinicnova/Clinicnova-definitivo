@@ -2,13 +2,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import ClinicNovaLogo from '../../../components/ClinicNovaLogo';
 import { openCookieSettings } from '../../../utils/cookie-consent';
 
-export default function Footer() {
+export default function Footer({ light = false }: { light?: boolean }) {
   const navigate = useNavigate();
 
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   };
 
@@ -19,7 +19,7 @@ export default function Footer() {
           {/* Brand Column */}
           <div className="md:col-span-5 pr-0 md:pr-10">
             <div className="mb-5">
-              <ClinicNovaLogo variant="dark" size="md" />
+              <ClinicNovaLogo variant={light ? 'light' : 'dark'} size="md" />
             </div>
             <p className="text-neutral-500 font-normal leading-relaxed mb-6 max-w-sm">
               Plataforma de automatización inteligente y gestión de citas para clínicas privadas con integración oficial de Meta Cloud API.
