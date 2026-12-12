@@ -295,7 +295,6 @@ export default function AppointmentModal({
     if (normalized === formData.estado && !isChangingStatus) return;
 
     setIsChangingStatus(normalized);
-    setFormData((prev) => ({ ...prev, estado: normalized }));
 
     try {
       if (appointment && onStatusChange) {
@@ -305,6 +304,9 @@ export default function AppointmentModal({
           ...formData,
           estado: normalized,
         });
+      }
+      if (prevAppointmentIdRef.current === appointment?.id) {
+        setFormData((prev) => ({ ...prev, estado: normalized }));
       }
     } catch (err) {
       console.error('Error al actualizar estado:', err);
@@ -599,7 +601,7 @@ export default function AppointmentModal({
               )}
 
               {/* Si ya confirmó asistencia por WhatsApp */}
-              {hasConfirmedAttendance && (
+              {hasConfirmedAttendance && !isCancelled && !isNoShow && (
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">

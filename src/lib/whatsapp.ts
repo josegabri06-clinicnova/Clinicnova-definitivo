@@ -857,19 +857,20 @@ export async function sendOfficialReviewTemplate({
   });
 }
 
-/** Mismo contrato que la plantilla registrada en whatsapp-service. */
+/** Las versiones de siete parámetros añaden la fecha y hora originales. */
 export async function sendOfficialSlotRecoveryTemplate({
-  to, patientName, clinicName, doctorName, newDate, newTime, offerId, phoneNumberId,
+  to, patientName, clinicName, doctorName, newDate, newTime, offerId, phoneNumberId, idioma = "es", original,
 }: {
   to: string; patientName: string; clinicName: string; doctorName: string;
+  idioma?: string; original?: [string, string];
   newDate: string; newTime: string; offerId: string; phoneNumberId: string;
 }) {
   return sendTemplateMessage({
-    to, templateName: "adelanto_cita_prioritaria", languageCode: "es", phoneNumberId,
+    to, templateName: "adelanto_cita_prioritaria", languageCode: idioma, phoneNumberId,
     components: [
       {
         type: "body",
-        parameters: [patientName, clinicName, doctorName, newDate, newTime]
+        parameters: [patientName, clinicName, doctorName, newDate, newTime, ...(original || [])]
           .map(text => ({ type: "text", text: text.replace(/\s+/g, " ").trim() })),
       },
       ...["yes", "no"].map((action, index) => ({

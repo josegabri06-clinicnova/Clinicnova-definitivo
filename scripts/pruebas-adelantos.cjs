@@ -18,6 +18,7 @@ const crypto = require('node:crypto');
 const luxon = require('luxon');
 const oferta = 'cf5deea2-26a6-4385-b489-cc0256f6a846';
 const telefono = '34600000002';
+const plantilla = cargar('src/lib/plantilla-adelanto.ts', {});
 const adelanto = cargar('src/lib/adelanto.ts', {});
 const inicio = '2099-01-15T08:00:00Z';
 const anterior = '2099-01-17T08:00:00Z';
@@ -91,10 +92,10 @@ function entorno({abierta=true, baja=false, ocupado=false, fallo=false, meta=tru
     return meta ? {messages:[{id:'m1'}]} : null;
   };
   const servicio=cargar('src/lib/slot-recovery.ts',{
-    'node:crypto':crypto, luxon,'./adelanto':adelanto,
+    'node:crypto':crypto, luxon,'./adelanto':adelanto, './plantilla-adelanto':plantilla,
     './server-auth':{getServiceClient:()=>db},
     './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>!baja,PIE_BAJA:' BAJA'},
-    './google-calendar':{clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async(id,event,a,b,i,f)=>{
+    './google-calendar':{ErrorAgenda:class extends Error{},clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async(id,event,a,b,i,f)=>{
       assert.deepEqual([id,event,a,b,i,f],['agenda','event',anterior,anterior_fin,inicio,'2099-01-15T08:45:00.000Z']);
       if(ocupado)throw Error('ocupado');
       return async()=>{if(fallo)throw Error('sin conexión')};
@@ -173,10 +174,10 @@ test('Google comprueba el intervalo y actualiza solo el evento verificado con su
     googleapis:{google:{calendar:()=>client,auth:{JWT:class {}}}}});
   const fin='2099-01-15T08:45:00.000Z';
   const mover=await cal.comprobarCalendarioAdelanto('a','evt',anterior,anterior_fin,inicio,fin);
-  assert.deepEqual(operaciones,[{timeMin:inicio,timeMax:fin,items:[{id:'a'}]}]);
+  assert.deepEqual(operaciones,[{timeMin:new Date(inicio).toISOString(),timeMax:fin,items:[{id:'a'}]}]);
   await mover();
   assert.deepEqual(operaciones[1],[{calendarId:'a',eventId:'evt',requestBody:{start:{dateTime:inicio},end:{dateTime:fin}}},{'If-Match':'v1'}]);
-  await assert.rejects(cal.comprobarCalendarioAdelanto('a','evt',inicio,anterior_fin,inicio,fin),/cambió/);
+  await assert.rejects(cal.comprobarCalendarioAdelanto('a','evt',inicio,anterior_fin,inicio,fin),/difiere/);
   client.freebusy.query=async()=>({data:{calendars:{a:{busy:[{start:inicio,end:fin}]}}}});
   await assert.rejects(cal.comprobarCalendarioAdelanto('a','evt',anterior,anterior_fin,inicio,fin),/ocupado/);
 });
@@ -202,4 +203,137 @@ test('el webhook procesa varios botones y un fallo de entrega en un mismo lote f
   assert.equal((await api.POST(req(signature))).status,200);
   assert.deepEqual(recibidos,[button,interactive]);
   assert.deepEqual(fallos,[[7,'m1']]);
+});
+
+function plantillaEjemplo(n=5) {
+  return {name:'adelanto_cita_prioritaria', status:'APPROVED',language:'es',components:[
+    {type:'BODY', text:Array.from({length:n},(_,i)=>'{{'+(i+1)+'}}').join(' ')},
+    {type:'BUTTONS', buttons:['Sí, adelantar cita','Mantener mi cita'].map(text=>({type:'QUICK_REPLY',text}))},
+  ]};
+}
+test('distingue formatos de cinco y siete variables, idioma, orden de botones y aprobación',()=>{
+  assert.equal(plantilla.revisarFormato([plantillaEjemplo()]).variables,5);
+  const siete = {...plantillaEjemplo(7),language:'es_ES'};
+  assert.equal(plantilla.revisarFormato([siete]).idioma,'es_ES');
+  assert.equal(plantilla.revisarFormato([siete]).variables,7);
+  assert.equal(plantilla.revisarFormato([plantillaEjemplo(6)]).compatible,false);
+  assert.equal(plantilla.revisarFormato([{...siete,status:'PAUSED'}]).compatible,false);
+  siete.components[1].buttons.reverse();
+  assert.equal(plantilla.revisarFormato([siete]).compatible,false);
+});
+test('la plantilla histórica de siete campos conserva la fecha y hora originales y los payloads',async t=>{
+  const wa=cargar('src/lib/whatsapp.ts',{'./enlaces-firmados':{},'./supabase':{},'./chat-store':{recordChatMessage:async()=>{}}});
+  let datos;
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    datos=JSON.parse(init.body).template;
+    return Response.json({messages:[{id:'m'}]});
+  });
+  await wa.sendOfficialSlotRecoveryTemplate({to:telefono, patientName:'Ana',clinicName:'Prueba',doctorName:'Doctor',
+    newDate:'14/12/2099',newTime:'09:00',original:['16/12/2099','10:00'],idioma:'es_ES',offerId:oferta,phoneNumberId:'123'});
+  assert.equal(datos.language.code,'es_ES');
+  assert.deepEqual(datos.components[0].parameters.map(p=>p.text),['Ana','Prueba','Doctor','14/12/2099','09:00','16/12/2099','10:00']);
+  assert.equal(datos.components[1].parameters[0].payload,'rec_yes_'+oferta);
+});
+test('calendario predeterminado de creación, disponibilidad retrasada y evento verificado', async()=>{
+  delete process.env.GOOGLE_CALENDAR_ID;
+  let consultas=0, id;
+  const client={
+    freebusy:{query: async args=>{
+      assert.equal(args.requestBody.items[0].id,id);
+      return {data:{calendars:{[id]:{busy:++consultas===1?[{start:inicio}]:[]}}}};
+    }},
+    events:{get:async args=>{
+      id=args.calendarId;
+      return {data:{id:'evento',etag:'v',start:{dateTime:anterior},end:{dateTime:anterior_fin}}};
+    }},
+  };
+  const cal=cargar('src/lib/google-calendar.ts',{luxon,'./supabase':{},
+    googleapis:{google:{calendar:()=>client,auth:{JWT:class {}}}}});
+  const comprobar=()=>cal.comprobarCalendarioAdelanto(null,'evento',anterior,anterior_fin,inicio,'2099-01-15T08:45:00Z');
+  assert.equal(typeof await comprobar(),'function');
+  assert.equal(consultas,2);
+  client.freebusy.query=async()=>{throw {code:403}};
+  client.events.list=async args=>({data:{items:args.calendarId===id?[]:[{}]}});
+  assert.equal(typeof await comprobar(),'function');
+  client.events.list=async()=>({data:{items:[],nextPageToken:'mas'}});
+  await assert.rejects(comprobar(),/incompleta/);
+  client.events.list=async()=>({data:{items:[{status:'confirmed'}]}});
+  await assert.rejects(comprobar(),/ocupado/);
+  client.events.get=async()=>{throw {code:404}};
+  await assert.rejects(comprobar(),/evento de la cita posterior/);
+});
+function escenarioReintento({cambio=false,otraCita=false,errGoogle=false}={}) {
+  const huella='\\x'+crypto.createHash('sha256').update(telefono).digest('hex');
+  const h={id_cita:20,estado:'Cancelada',fecha:inicio,fecha_fin:'2099-01-15T09:00:00Z',telefono:'34600000001',id_trabajador:2};
+  const c={id_cita:21,estado:'Confirmada',fecha:anterior,fecha_fin:anterior_fin,telefono:cambio?'34600000004':telefono,
+    id_trabajador:2,id_googlecalendar:'evento',nombre_cliente:'Ana'};
+  const o={id:oferta,origen:20,destino:21,inicio,fin:h.fecha_fin,anterior,anterior_fin,id_trabajador:2,
+    huella,estado:'fallida',calendario:'revisar',vence:inicio,mensaje_id:null};
+  const cambios=[], mensajes=[];
+  const db=createClient('https://prueba.invalid','prueba',{auth:{persistSession:false,autoRefreshToken:false},
+    global:{fetch:async(url,init)=>{
+      const u=new URL(url),q=Object.fromEntries(u.searchParams);
+      if(q.id_clinica!=='eq.7')return Response.json([]);
+      const ruta=u.pathname.split('/').pop();
+      if(ruta==='clinicas')return Response.json([{phone_number_id:'123',whatsapp_waba_id:'555'}]);
+      if(ruta==='trabajadores_v2')return Response.json([{id_calendario_google:'agenda',nombre:'Especialista'}]);
+      if(ruta==='citas_generadas_v2')return Response.json(q.id_cita?[h,c]:otraCita?[{id_trabajador:2,estado:'Confirmada'}]:[]);
+      if(ruta!=='ofertas_adelanto')throw Error('Ruta inesperada');
+      if(init.method==='PATCH'){
+        if(q.id!=='eq.'+oferta||q.estado!=='eq.'+o.estado)return Response.json([]);
+        const body=JSON.parse(init.body);
+        if(body.estado==='preparada'&&(q.mensaje_id!=='is.null'||q.calendario!=='eq.revisar'||!q.vence))return Response.json([]);
+        cambios.push(body.estado);
+        Object.assign(o,body);
+        return Response.json([{id:o.id}]);
+      }
+      if(q.estado==='eq.aceptada')return Response.json([]);
+      return Response.json(q.origen==='eq.20'&&q.destino==='eq.21'?[o]:[]);
+    }}});
+  class ErrorAgenda extends Error {}
+  const servicio=cargar('src/lib/slot-recovery.ts',{
+    'node:crypto':crypto,luxon,'./adelanto':adelanto,'./server-auth':{getServiceClient:()=>db},
+    './plantilla-adelanto':{verificarPlantilla:async()=>plantilla.revisarFormato([plantillaEjemplo(7)])},
+    './google-calendar':{ErrorAgenda,comprobarCalendarioAdelanto:async()=>{if(errGoogle) throw new ErrorAgenda('Google ocupado')}},
+    './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>true},
+    './recordatorios-cita':{},'./whatsapp':{isCustomer24hWindowOpen:async()=>false,
+      sendOfficialSlotRecoveryTemplate:async p=>{mensajes.push(p);return {messages:[{id:'m1'}]}}},
+  });
+  return {servicio,cambios,mensajes,o};
+}
+test('verificar una incidencia no escribe ni envía y dos peticiones simultáneas solo envían una oferta',async()=>{
+  const {servicio,cambios,mensajes}=escenarioReintento();
+  const verificar=enviar=>servicio.revisarOferta(7,20,21,enviar);
+  assert.equal((await verificar(false)).disponible,true);
+  assert.equal(cambios.length+mensajes.length,0);
+  await Promise.all([verificar(true),verificar(true)]);
+  assert.deepEqual(cambios,['preparada','enviada']);
+  assert.equal(mensajes.length,1);
+  assert.deepEqual(mensajes[0].original,['17/01/2099','09:00']);
+  assert.equal(mensajes[0].to,telefono);
+});
+test('reintento bloqueado por ocupación, teléfono cambiado, error de agenda, entrega previa, caducidad u otra clínica',async()=>{
+  for(const config of [{otraCita:true},{cambio:true},{errGoogle:true},{enviada:true},{caducada:true},{otraClinica:true}]) {
+    const {servicio,cambios,mensajes,o}=escenarioReintento(config);
+    if(config.enviada)o.mensaje_id='anterior';
+    if(config.caducada)o.vence='2000-01-01T10:00:00Z';
+    const res=await servicio.revisarOferta(config.otraClinica?8:7,20,21,true);
+    assert.equal(res.disponible,false);
+    assert.equal(cambios.length+mensajes.length,0);
+  }
+});
+test('solo dirección puede enviar y hace falta confirmación explícita',async()=>{
+  let director=false, llamadas=0;
+  const api=cargar('src/app/api/citas/adelantos/route.ts',{
+    '@/lib/server-auth':{requireClinicUser:async()=>({clinicId:7}),exigirDireccion:()=>{if(!director)throw Error()},
+      authErrorResponse:()=>Response.json({}, {status:403})},
+    '@/lib/slot-recovery':{revisarOferta:async()=>{llamadas++;return {enviado:true}}},'@/lib/audit':{writeAudit:async()=>{}},
+  });
+  const peticion=confirmar=>new Request('https://prueba.invalid/',{method:'POST',body:JSON.stringify({origen:20,destino:21,confirmar})});
+  assert.equal((await api.POST(peticion(true))).status,403);
+  director=true;
+  assert.equal((await api.POST(peticion(false))).status,400);
+  assert.equal(llamadas,0);
+  assert.equal((await api.POST(peticion(true))).status,200);
+  assert.equal(llamadas,1);
 });

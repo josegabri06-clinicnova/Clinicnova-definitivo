@@ -1,8 +1,9 @@
+import { verificarPlantilla, type Revision } from "./plantilla-adelanto";
 import { createHash } from "node:crypto";
 import { DateTime } from "luxon";
 import { respuestaAdelanto } from "./adelanto";
 import { getServiceClient } from "./server-auth";
-import { clearSlotsCache, comprobarCalendarioAdelanto } from "./google-calendar";
+import { clearSlotsCache, comprobarCalendarioAdelanto, ErrorAgenda } from "./google-calendar";
 import { normalizarTelefono, puedeRecibirOpcionales, PIE_BAJA } from "./privacidad-paciente";
 import { reservaHaceDeRecordatorio } from "./recordatorios-cita";
 import { sendInteractiveButtons, sendTextMessage, sendOfficialSlotRecoveryTemplate, isCustomer24hWindowOpen } from "./whatsapp";
@@ -27,7 +28,7 @@ async function emisor(clinicId: number) {
     .eq("id_clinica", clinicId).eq("activo", true).maybeSingle();
   const phone = String(data?.whatsapp_phone_number_id || data?.phone_number_id || "").trim();
   if (!data || !/^\d+$/.test(phone) || data.automation_enabled === false) return null;
-  return { phone, nombre: data.nombre_clinica || "la clínica", zona: data.timezone || "Europe/Madrid" };
+  return { phone, waba: String(data.whatsapp_waba_id || data.waba_id || "").trim(), nombre: data.nombre_clinica || "la clínica", zona: data.timezone || "Europe/Madrid" };
 }
 
 async function profesional(clinicId: number, workerId: number) {
@@ -57,39 +58,55 @@ export async function triggerSlotRecovery({ clinicId, cancelledAppointmentId }: 
     if (error) throw error;
     const ofertas = (data || []) as Propuesta[];
     if (!ofertas.length) return;
-    await Promise.allSettled(ofertas.map(async o => {
-      let mensaje: string | null = null;
-      let calendario: string | null = "revisar";
-      try {
-        const doctor = await profesional(clinicId, o.profesional);
-        await comprobarCalendarioAdelanto(doctor.calendario, o.evento, o.anterior, o.anterior_fin, o.inicio, fin(o));
-        calendario = null;
-        const fecha = DateTime.fromISO(o.inicio, { zone: clinica.zona });
-        if (!fecha.isValid || fecha.toMillis() <= Date.now() ||
-            !await puedeRecibirOpcionales(o.telefono, clinicId)) return;
-        const newDate = fecha.toFormat("dd/MM/yyyy");
-        const newTime = fecha.toFormat("HH:mm");
-        const patientName = o.paciente?.trim() || "paciente";
-        const abierta = await isCustomer24hWindowOpen(o.telefono, clinica.phone);
-        const respuesta = abierta ? await sendInteractiveButtons(o.telefono,
-          `Hola, ${patientName}. En ${clinica.nombre} se ha liberado el ${newDate} a las ${newTime} con ${doctor.nombre}. ` +
-          `¿Quieres adelantar tu cita del ${DateTime.fromISO(o.anterior, { zone: clinica.zona }).toFormat("dd/MM 'a las' HH:mm")}? ` +
-          "Espera la confirmación antes de cambiar tus planes." + PIE_BAJA,
-          [{ id: "rec_yes_" + o.oferta, title: "Sí, adelantar cita" },
-           { id: "rec_no_" + o.oferta, title: "Mantener mi cita" }], undefined, undefined, clinica.phone) : null;
-        // No reintentar un envío de resultado incierto. Meta puede haberlo recibido.
-        mensaje = !abierta || respuesta?.error ? enviado(await sendOfficialSlotRecoveryTemplate({
-          to: o.telefono, patientName, clinicName: clinica.nombre, doctorName: doctor.nombre,
-          newDate, newTime, offerId: o.oferta, phoneNumberId: clinica.phone,
-        })) : enviado(respuesta);
-      } finally {
-        await registrar(clinicId, o.oferta, {
-          estado: mensaje ? "enviada" : "fallida", mensaje_id: mensaje, calendario,
-        }, "preparada");
-      }
-    }));
+    let revision: Promise<Revision> | undefined;
+    const consultar = () => revision ??= verificarPlantilla(clinica.waba);
+    await Promise.allSettled(ofertas.map(o => enviarOferta(clinicId, clinica, o, consultar)));
   } catch (e: any) {
     console.error("[Adelantos] No se pudo preparar el hueco", e?.code || "configuración");
+  }
+}
+
+async function enviarOferta(clinicId: number, clinica: NonNullable<Awaited<ReturnType<typeof emisor>>>, o: Propuesta, consultar: () => Promise<Revision>) {
+  let mensaje: string | null = null;
+  let calendario: string | null = "revisar";
+  try {
+    const doctor = await profesional(clinicId, o.profesional);
+    await comprobarCalendarioAdelanto(doctor.calendario, o.evento, o.anterior, o.anterior_fin, o.inicio, fin(o));
+    calendario = null;
+    const fecha = DateTime.fromISO(o.inicio, { zone: clinica.zona });
+    if (!fecha.isValid || fecha.toMillis() <= Date.now() ||
+        !await puedeRecibirOpcionales(o.telefono, clinicId)) return false;
+    const newDate = fecha.toFormat("dd/MM/yyyy");
+    const newTime = fecha.toFormat("HH:mm");
+    const patientName = o.paciente?.trim() || "paciente";
+    const abierta = await isCustomer24hWindowOpen(o.telefono, clinica.phone);
+    const respuesta = abierta ? await sendInteractiveButtons(o.telefono,
+      `Hola, ${patientName}. En ${clinica.nombre} se ha liberado el ${newDate} a las ${newTime} con ${doctor.nombre}. ` +
+      `¿Quieres adelantar tu cita del ${DateTime.fromISO(o.anterior, { zone: clinica.zona }).toFormat("dd/MM 'a las' HH:mm")}? ` +
+      "Espera la confirmación antes de cambiar tus planes." + PIE_BAJA,
+      [{ id: "rec_yes_" + o.oferta, title: "Sí, adelantar cita" },
+       { id: "rec_no_" + o.oferta, title: "Mantener mi cita" }], undefined, undefined, clinica.phone) : null;
+    // No reintentar un envío de resultado incierto. Meta puede haberlo recibido.
+    if (!abierta || respuesta?.error) {
+      const plantilla = await consultar();
+      if (plantilla.compatible === false) return false;
+      const anterior = DateTime.fromISO(o.anterior, { zone: clinica.zona });
+      mensaje = enviado(await sendOfficialSlotRecoveryTemplate({
+        to: o.telefono, patientName, clinicName: clinica.nombre, doctorName: doctor.nombre,
+        newDate, newTime, offerId: o.oferta, phoneNumberId: clinica.phone, idioma: plantilla.idioma,
+        original: plantilla.variables === 7 ? [anterior.toFormat("dd/MM/yyyy"), anterior.toFormat("HH:mm")] : undefined,
+      }));
+    } else {
+      mensaje = enviado(respuesta);
+    }
+    return !!mensaje;
+  } catch (e) {
+    if (calendario) console.warn("[Adelantos]", e instanceof ErrorAgenda ? e.message : "No se pudo verificar el profesional");
+    return false;
+  } finally {
+    await registrar(clinicId, o.oferta, {
+      estado: mensaje ? "enviada" : "fallida", mensaje_id: mensaje, calendario,
+    }, "preparada");
   }
 }
 
@@ -181,7 +198,78 @@ export async function actividadAdelantos(clinicId: number) {
       (o.estado === "fallida" && !o.calendario) || (o.estado === "preparada" && Date.now() - Date.parse(o.creada) > 120000)
         ? "Oferta sin envío confirmado" : "",
     ].filter(Boolean).join(" · ");
-    return { profesional: o.id_trabajador, cita: aceptada ? o.destino : o.origen, aceptada, activa, revisar };
+    const verificable = o.estado === "fallida";
+    return { destino: o.destino, verificable, profesional: o.id_trabajador, cita: aceptada ? o.destino : o.origen, aceptada, activa, revisar };
   });
   return { motivo, filas, zona: clinica?.zona || "Europe/Madrid" };
+}
+
+/** Revisar sin enviar. Solo el POST confirmado puede reservar un reintento individual. */
+export async function revisarOferta(clinicId: number, origen: number, destino: number, enviar: boolean) {
+  const db = getServiceClient();
+  const clinica = await emisor(clinicId);
+  if (!clinica || !habilitado(clinicId) || !process.env.META_APP_SECRET || !process.env.META_WA_ACCESS_TOKEN)
+    return { disponible: false, detalle: "Comprueba la conexión y la activación de la clínica." };
+  const { data: o, error } = await db.from(tabla).select("*").eq("id_clinica", clinicId)
+    .eq("origen", origen).eq("destino", destino).order("creada", { ascending: false }).limit(1).maybeSingle();
+  if (error || !o) return { disponible: false, detalle: "No se encontró la oferta en esta clínica." };
+  const plantilla = await verificarPlantilla(clinica.waba);
+  const cerrar = (detalle: string) => ({ disponible: false, detalle, plantilla: plantilla.detalle });
+  if (o.estado !== "fallida") return cerrar("Esta oferta ya no está pendiente de revisión.");
+  if (o.mensaje_id) return cerrar("Meta aceptó el mensaje y después notificó un fallo de entrega. No se volverá a enviar.");
+  if (o.calendario !== "revisar") return cerrar("No consta un envío confirmado. Para evitar duplicados, el reintento está bloqueado.");
+  if (!(Date.parse(o.vence) > Date.now())) return cerrar("La oferta ya ha caducado.");
+  const { data: citas, error: fallo } = await db.from("citas_generadas_v2").select("*")
+    .eq("id_clinica", clinicId).in("id_cita", [origen, destino]);
+  const h = citas?.find(c => Number(c.id_cita) === origen);
+  const c = citas?.find(c => Number(c.id_cita) === destino);
+  if (fallo || !h || !c || !["cancelada", "cancelled"].includes(h.estado?.toLowerCase()) ||
+      !["confirmada", "pendiente"].includes(c.estado?.toLowerCase()) ||
+      [h,c].some(x => Number(x.id_trabajador) !== Number(o.id_trabajador) ||
+        String(x.id_gabinete ?? "") !== String(o.gabinete ?? "")) ||
+      String(c.id_cliente ?? "") !== String(o.cliente ?? "") ||
+      Date.parse(h.fecha) !== Date.parse(o.inicio) || Date.parse(h.fecha_fin) !== Date.parse(o.fin) ||
+      Date.parse(c.fecha) !== Date.parse(o.anterior) || Date.parse(c.fecha_fin) !== Date.parse(o.anterior_fin))
+    return cerrar("Las citas ya no coinciden con la oferta original.");
+  const numero = (t: unknown) => normalizarTelefono(String(t || "").replace(/\D/g, "").replace(/^00/, ""));
+  const telefono = numero(c.telefono);
+  if (!telefono || numero(h.telefono) === telefono ||
+      o.huella !== "\\x" + createHash("sha256").update(telefono).digest("hex") ||
+      !await puedeRecibirOpcionales(telefono, clinicId))
+    return cerrar("El destinatario ha cambiado o no se pueden enviar avisos opcionales.");
+  const { data: ocupacion, error: agenda } = await db.from("citas_generadas_v2").select("*")
+    .eq("id_clinica", clinicId).lt("fecha", fin(o))
+    .or("fecha_fin.gt." + new Date(o.inicio).toISOString() + ",and(fecha_fin.is.null,fecha.gt." +
+      new Date(Date.parse(o.inicio) - 3600000).toISOString() + ")").limit(100);
+  if (agenda || !ocupacion || ocupacion.length >= 100) return cerrar("No se pudo verificar la agenda de ClinicNova.");
+  if (ocupacion.some(x => !["cancelada","cancelled"].includes(x.estado?.toLowerCase()) &&
+      (Number(x.id_trabajador) === Number(o.id_trabajador) || numero(x.telefono) === telefono ||
+       (o.gabinete != null && String(x.id_gabinete) === o.gabinete))))
+    return cerrar("El intervalo ya está ocupado en ClinicNova.");
+
+  const candidato: Propuesta = { oferta: o.id, telefono, paciente: c.nombre_cliente,
+    inicio: o.inicio, anterior: o.anterior, anterior_fin: o.anterior_fin, profesional: o.id_trabajador,
+    evento: c.id_googlecalendar || null };
+  try {
+    const doctor = await profesional(clinicId, o.id_trabajador);
+    await comprobarCalendarioAdelanto(doctor.calendario, candidato.evento, o.anterior, o.anterior_fin, o.inicio, fin(o));
+  } catch (e) {
+    return cerrar(e instanceof ErrorAgenda ? e.message : "No se pudo verificar el profesional y su calendario.");
+  }
+  const abierta = await isCustomer24hWindowOpen(telefono, clinica.phone);
+  if (!abierta && plantilla.compatible === false) return cerrar("El hueco está libre. La plantilla requiere revisión.");
+  if (!enviar) return { disponible: true, plantilla: plantilla.detalle,
+    detalle: "Hueco libre y citas verificadas. " + (abierta ? "Se intentarán botones interactivos." : "Se usará la plantilla de WhatsApp.") };
+
+  // El cambio condicional impide dos envíos por doble clic o peticiones concurrentes.
+  const { data: ganadora, error: errorGanadora } = await db.from(tabla).select("id")
+    .eq("id_clinica", clinicId).eq("origen", origen).eq("inicio", o.inicio).eq("estado","aceptada").maybeSingle();
+  if (ganadora || errorGanadora) return cerrar("El hueco ya está adjudicado o no se pudo comprobar.");
+  const { data: turno, error: bloqueo } = await db.from(tabla).update({ estado: "preparada", calendario: null })
+    .eq("id_clinica",clinicId).eq("id",o.id).eq("estado","fallida").eq("calendario","revisar")
+    .is("mensaje_id",null).gt("vence",new Date().toISOString()).select("id").maybeSingle();
+  if (bloqueo || !turno) return cerrar("El reintento ya se ha procesado o la oferta ha caducado.");
+  const ok = await enviarOferta(clinicId, clinica, candidato, async () => plantilla);
+  return { ...cerrar(ok ? "Meta ha aceptado el envío. Falta confirmar la entrega." :
+    "No se ha podido confirmar el envío. Actualiza la agenda antes de volver a intentarlo."), enviado: ok };
 }

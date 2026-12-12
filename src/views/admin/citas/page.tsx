@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { ESTADOS_CITA, getEstadoCita, isAsistenciaSinConfirmar, AVISOS_ASISTENCIA } from '@/lib/estados-cita';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import { useDoctorSession } from '../../../context/DoctorSessionContext';
+import RevisionAdelanto from './components/RevisionAdelanto';
 import AppointmentModal from './components/AppointmentModal';
 import ImportAppointmentsModal from './components/ImportAppointmentsModal';
 import CalendarView from './components/CalendarView';
@@ -16,7 +17,7 @@ import EstadosGuide from './components/EstadosGuide';
 type Actividad = {
   zona: string;
   motivo: string | null;
-  filas: { profesional: number; cita: number; aceptada: boolean; activa: boolean; revisar: string }[];
+  filas: { destino: number; verificable: boolean; profesional: number; cita: number; aceptada: boolean; activa: boolean; revisar: string }[];
 };
 
 function horaLocal(raw: string, zona = 'Europe/Madrid') {
@@ -365,15 +366,6 @@ export default function CitasPage() {
       const apt = appointments.find(a => a.id === appointmentId);
       const action = newStatus === 'Cancelada' ? 'cancel' : 'status_change';
 
-      // 1. Actualización optimista inmediata en appointments y en selectedAppointment
-      setAppointments(prev =>
-        prev.map(a => (a.id === appointmentId ? { ...a, estado: newStatus } : a))
-      );
-      setSelectedAppointment((prev: any) =>
-        prev && prev.id === appointmentId ? { ...prev, estado: newStatus } : prev
-      );
-
-      // 2. Llamada directa con ruta relativa sin problemas de CORS ni hostnames
       const res = await apiFetch('/api/citas/manage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -394,9 +386,19 @@ export default function CitasPage() {
         throw new Error(result.error || 'Error al actualizar estado en el servidor');
       }
 
+      // Mostrar la cancelación solo después de recibir confirmación del servidor.
+      setAppointments(prev =>
+        prev.map(a => (a.id === appointmentId ? { ...a, estado: newStatus } : a))
+      );
+      setSelectedAppointment((prev: any) =>
+        prev && prev.id === appointmentId ? { ...prev, estado: newStatus } : prev
+      );
+
       if (result.whatsappSent) {
         setNotificationToast({
-          message: `Estado actualizado a "${newStatus}". Notificación enviada por WhatsApp al ${apt?.telefono}.`,
+          message: action === 'cancel'
+            ? 'Cancelación notificada. Consulta el resultado de las ofertas en Recuperación de huecos.'
+            : `Estado actualizado a "${newStatus}". Notificación enviada por WhatsApp al ${apt?.telefono}.`,
           type: 'success'
         });
       } else {
@@ -412,6 +414,7 @@ export default function CitasPage() {
       console.error('Error al cambiar estado:', error);
       alert('Error al cambiar el estado: ' + (error.message || 'Error de conexión'));
       await loadAppointments();
+      throw error;
     }
   };
 
@@ -455,7 +458,7 @@ export default function CitasPage() {
   }
 
   const ofertas = actividad?.filas.filter(f => selectedDoctorFilter === 'all' || String(f.profesional) === selectedDoctorFilter) || [];
-  const pendientes = Array.from(new Map(ofertas.filter(f => f.revisar).map(f => [f.cita + f.revisar, f])).values());
+  const pendientes = Array.from(new Map(ofertas.filter(f => f.revisar).map(f => [f.cita + '-' + f.destino + f.revisar, f])).values());
 
   return (
     <div className="p-3 sm:p-4 md:p-6 space-y-4 relative max-w-[1600px] mx-auto">
@@ -539,8 +542,14 @@ export default function CitasPage() {
             <details className="mt-2 border-t border-slate-100 pt-2 text-amber-900">
               <summary className="cursor-pointer font-medium">Revisar en recepción ({pendientes.length})</summary>
               {pendientes.map(f => (
-                <button key={f.cita + f.revisar} type="button" onClick={() => openAppointmentById(f.cita)}
-                  className="block py-1 text-left underline underline-offset-2">Cita {f.cita} · {f.revisar}</button>
+                <div key={currentUser.id_clinica + '-' + f.cita + '-' + f.destino + f.revisar} className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <button type="button" onClick={() => openAppointmentById(f.cita)}
+                    className="block py-1 text-left underline underline-offset-2">Cita {f.cita} · {f.revisar}</button>
+                  {f.verificable && <RevisionAdelanto origen={f.cita} destino={f.destino} informar={(message, ok) => {
+                    setNotificationToast({ message, type: ok ? 'success' : 'info' });
+                    void loadAppointments();
+                  }} />}
+                </div>
               ))}
             </details>
           )}

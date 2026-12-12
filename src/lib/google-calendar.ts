@@ -6,7 +6,7 @@ import { supabase, getCalendarForWorker } from "./supabase";
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
 function getCalendarId(): string {
-  const envId = process.env.GOOGLE_CALENDAR_ID;
+  const envId = process.env.GOOGLE_CALENDAR_ID?.trim();
   if (envId && envId !== "primary") {
     return envId;
   }
@@ -306,7 +306,7 @@ export async function createCalendarAppointment({
   calendarId?: string;
 }): Promise<string | null> {
   const calendar = getCalendarClient();
-  const calendarId = calendarIdOverride || getCalendarId();
+  const calendarId = calendarIdOverride?.trim() || getCalendarId();
 
   if (!calendar) {
     console.warn("[Google Calendar] Creación simulada (sin credenciales configuradas)");
@@ -365,7 +365,7 @@ export async function updateCalendarAppointment(
   patchDetails?: { summary?: string; description?: string } | string
 ): Promise<boolean> {
   const calendar = getCalendarClient();
-  const calendarId = calendarIdOverride || getCalendarId();
+  const calendarId = calendarIdOverride?.trim() || getCalendarId();
   if (!calendar) return true;
 
   try {
@@ -401,7 +401,7 @@ export async function deleteCalendarAppointment(
   calendarIdOverride?: string
 ): Promise<boolean> {
   const calendar = getCalendarClient();
-  const calendarId = calendarIdOverride || getCalendarId();
+  const calendarId = calendarIdOverride?.trim() || getCalendarId();
   if (!calendar) return true;
 
   // 1. Intento directo por eventId
@@ -423,7 +423,62 @@ export async function deleteCalendarAppointment(
   return false;
 }
 
-/** Intervalo exacto, sin redondear a la cuadrícula ni reutilizar la caché de disponibilidad. */
+export class ErrorAgenda extends Error {}
+
+function errorGoogle(e: any, evento = false): ErrorAgenda {
+  if (e instanceof ErrorAgenda) return e;
+  const status = Number(e?.response?.status || e?.code);
+  if (status === 401) return new ErrorAgenda("Hay que renovar la conexión de Google Calendar.");
+  if (status === 403) return new ErrorAgenda("Google ha denegado la consulta. Revisa permisos y cuota.");
+  if (status === 404 || status === 410) return new ErrorAgenda(evento
+    ? "El evento de la cita posterior no aparece en el calendario asignado."
+    : "Google no encuentra el calendario asignado al profesional.");
+  return new ErrorAgenda("Google no ha permitido comprobar la disponibilidad. Vuelve a verificar.");
+}
+
+const opcionesGoogle = { timeout: 5000, retry: false };
+
+async function intervaloLibre(calendar: any, id: string, inicio: string, fin: string) {
+  // Google puede tardar en retirar del índice el evento recién cancelado.
+  // Una respuesta ocupada se vuelve a consultar, nunca se interpreta como libre.
+  const timeMin = new Date(inicio).toISOString();
+  const timeMax = new Date(fin).toISOString();
+  for (let intento = 0; intento < 2; intento++) {
+    try {
+      const { data } = await calendar.freebusy.query({
+        requestBody: { timeMin, timeMax, items: [{ id }] },
+      }, opcionesGoogle);
+      const agenda = data.calendars?.[id];
+      if (!agenda?.errors?.length && Array.isArray(agenda?.busy)) {
+        if (!agenda.busy.length) return;
+        if (!intento) {
+          await new Promise(resolve => setTimeout(resolve, 750));
+          continue;
+        }
+        throw new ErrorAgenda("Google sigue mostrando el intervalo ocupado.");
+      }
+    } catch (e: any) {
+      // Una cuenta con acceso a los eventos puede no tener el permiso FreeBusy.
+      if (e instanceof ErrorAgenda || Number(e?.response?.status || e?.code) !== 403) throw errorGoogle(e);
+    }
+
+    // Comprobar el mismo calendario por eventos. Una respuesta incompleta bloquea el envío.
+    try {
+      const { data } = await calendar.events.list({
+        calendarId: id, timeMin, timeMax, singleEvents: true, showDeleted: false,
+        fields: "nextPageToken,items(status,transparency)",
+      }, opcionesGoogle);
+      if (!Array.isArray(data.items) || data.nextPageToken)
+        throw new ErrorAgenda("Google devolvió una lista de eventos incompleta.");
+      if (data.items.some((item: any) => item.status !== "cancelled" && item.transparency !== "transparent"))
+        throw new ErrorAgenda("Google muestra un evento ocupado en ese intervalo.");
+      return;
+    } catch (e) { throw errorGoogle(e); }
+  }
+}
+
+/** El calendario del profesional tiene prioridad. Para eventos antiguos sin un
+ * calendario explícito solo se permite el de creación si se verifica el evento. */
 export async function comprobarCalendarioAdelanto(
   calendarId: string | null, eventId: string | null,
   anterior: string, anteriorFin: string, inicio: string, fin: string
@@ -431,28 +486,33 @@ export async function comprobarCalendarioAdelanto(
   const calendar = getCalendarClient();
   const real = eventId && !eventId.startsWith("simulated_") ? eventId : null;
   if (!calendar) {
-    if (real || calendarId || process.env.GOOGLE_CALENDAR_ID) throw new Error("Faltan credenciales");
+    if (real || calendarId || process.env.GOOGLE_CALENDAR_ID) throw new ErrorAgenda("Faltan las credenciales de Google.");
     return null;
   }
-  const id = calendarId || process.env.GOOGLE_CALENDAR_ID;
-  if (!id) throw new Error("Falta identificar el calendario de la clínica");
-  const opts = { timeout: 5000, retry: false };
-  const { data } = await calendar.freebusy.query({
-    requestBody: { timeMin: inicio, timeMax: fin, items: [{ id }] },
-  }, opts);
-  const agenda = data.calendars?.[id];
-  if (!agenda || agenda.errors?.length || !Array.isArray(agenda.busy)) throw new Error("Sin disponibilidad verificada");
-  if (agenda.busy.length) throw new Error("Intervalo ocupado");
+  const asignado = calendarId?.trim();
+  const id = asignado || getCalendarId();
+  if (!asignado && !real && (!process.env.GOOGLE_CALENDAR_ID || process.env.GOOGLE_CALENDAR_ID === "primary"))
+    throw new ErrorAgenda("Asigna un calendario al profesional para verificar el hueco.");
+  let version: string | undefined;
+  if (real) {
+    try {
+      const { data } = await calendar.events.get({
+        calendarId: id, eventId: real, fields: "id,etag,status,start,end",
+      }, opcionesGoogle);
+      if (!data.etag || data.status === "cancelled" || (data.id && data.id !== real))
+        throw new ErrorAgenda("El evento posterior se ha eliminado o no se puede validar.");
+      if (Date.parse(data.start?.dateTime || "") !== Date.parse(anterior) ||
+          Date.parse(data.end?.dateTime || "") !== Date.parse(anteriorFin))
+        throw new ErrorAgenda("La hora o duración de la cita posterior difiere entre Google y ClinicNova.");
+      version = data.etag;
+    } catch (e) { throw errorGoogle(e, true); }
+  }
+  await intervaloLibre(calendar, id, inicio, fin);
   if (!real) return null;
-  const { data: evento } = await calendar.events.get({ calendarId: id, eventId: real }, opts);
-  if (!evento.etag || evento.status === "cancelled" ||
-      Date.parse(evento.start?.dateTime || "") !== Date.parse(anterior) ||
-      Date.parse(evento.end?.dateTime || "") !== Date.parse(anteriorFin)) throw new Error("El evento cambió");
-  // No sobrescribir una edición manual posterior a la comprobación.
   return async () => {
     await calendar.events.patch({
       calendarId: id, eventId: real,
       requestBody: { start: { dateTime: inicio }, end: { dateTime: fin } },
-    }, { ...opts, headers: { "If-Match": evento.etag! } });
+    }, { ...opcionesGoogle, headers: { "If-Match": version } });
   };
 }
