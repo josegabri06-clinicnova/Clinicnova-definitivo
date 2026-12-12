@@ -21,10 +21,11 @@ export default function FinalCTA() {
     setError(null);
 
     try {
+      const query = new URLSearchParams(window.location.search);
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, privacy, origen: 'home_demo' }),
+        body: JSON.stringify({ ...formData, privacy, page: window.location.pathname, source: query.get('utm_source'), campaign: query.get('utm_campaign') }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
@@ -51,10 +52,10 @@ export default function FinalCTA() {
           Puesta en Marcha
         </span>
         <h2 className="text-4xl sm:text-6xl md:text-7xl font-semibold tracking-[-0.035em] text-white leading-[1.06] mb-6">
-          El futuro de tu consulta empieza hoy.
+          ¿Encaja con tu agenda?
         </h2>
         <p className="text-lg sm:text-xl text-neutral-400 font-normal leading-relaxed max-w-2xl mx-auto mb-16">
-          Solicita una demostración en vivo de 15 minutos. Verás el asistente interactuando en tiempo real con una agenda clínica.
+          Solicita una demo de 15 minutos con datos de ejemplo. No incluyas información de pacientes.
         </p>
 
         {submitted ? (
@@ -62,7 +63,7 @@ export default function FinalCTA() {
             <span className="text-3xl block mb-2">✓</span>
             <h3 className="text-xl font-medium text-white mb-2">Solicitud recibida con éxito</h3>
             <p className="text-sm text-neutral-400">
-              Nos pondremos en contacto contigo en las próximas horas laborables para coordinar la demostración personalizada.
+              Te contactaremos para acordar día y hora. Tu solicitud aún no tiene una hora reservada.
             </p>
           </div>
         ) : (
@@ -71,12 +72,12 @@ export default function FinalCTA() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono text-neutral-400 uppercase tracking-wider mb-2">
-                    Nombre o Clínica
+                    Nombre de la clínica
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Ej. Clínica Dental Sonrisa"
+                    aria-label="Nombre de la clínica" placeholder="Ej. Clínica Dental Sonrisa"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="w-full bg-white/[0.03] border border-white/[0.08] focus:border-white/30 rounded-2xl px-4 py-3 text-sm text-white placeholder-neutral-600 focus:outline-none transition-all"
@@ -85,10 +86,10 @@ export default function FinalCTA() {
 
                 <div>
                   <label className="block text-xs font-mono text-neutral-400 uppercase tracking-wider mb-2">
-                    Teléfono / WhatsApp
+                    Teléfono profesional
                   </label>
                   <input
-                    type="tel"
+                    aria-label="Teléfono profesional" type="tel"
                     required
                     placeholder="+34 600 000 000"
                     value={formData.phone}
@@ -103,7 +104,7 @@ export default function FinalCTA() {
                   Correo Electrónico
                 </label>
                 <input
-                  type="email"
+                  aria-label="Correo electrónico" type="email"
                   required
                   placeholder="contacto@clinicasonrisa.es"
                   value={formData.email}

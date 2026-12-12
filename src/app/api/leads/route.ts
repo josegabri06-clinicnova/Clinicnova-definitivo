@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/server-auth";
+import { origenDemo } from "@/lib/origen-demo";
 import { LEGAL } from "@/lib/legal-info";
 import { limitarPorIp } from "@/lib/rate-limit";
 
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
     nombre,
     email,
     telefono,
-    origen: String(body.origen || "web").slice(0, 40),
+    origen: body.origen === "home_demo" ? "home_demo" : origenDemo(body.page, body.source, body.campaign),
     version_privacidad: LEGAL.version,
   });
   if (error) {
