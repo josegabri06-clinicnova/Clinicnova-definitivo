@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import ClinicNovaLogo from '../../../components/ClinicNovaLogo';
+import { openCookieSettings } from '../../../utils/cookie-consent';
 
 export default function Footer() {
   const navigate = useNavigate();
@@ -112,18 +113,38 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/privacidad" className="hover:text-white transition-colors">
-                  Privacidad y RGPD
+                <Link to="/politica-de-privacidad" className="hover:text-white transition-colors">
+                  Privacidad
                 </Link>
               </li>
               <li>
                 <Link to="/aviso-legal" className="hover:text-white transition-colors">
-                  Aviso Legal
+                  Aviso legal
                 </Link>
               </li>
               <li>
-                <Link to="/cookies" className="hover:text-white transition-colors">
+                <Link to="/terminos-de-uso" className="hover:text-white transition-colors">
+                  Condiciones
+                </Link>
+              </li>
+              <li>
+                <Link to="/contrato-encargado-tratamiento" className="hover:text-white transition-colors">
+                  Contrato de encargado (RGPD)
+                </Link>
+              </li>
+              <li>
+                <Link to="/politica-de-cookies" className="hover:text-white transition-colors">
                   Cookies
+                </Link>
+              </li>
+              <li>
+                <button type="button" onClick={openCookieSettings} className="hover:text-white transition-colors cursor-pointer">
+                  Configurar cookies
+                </button>
+              </li>
+              <li>
+                <Link to="/privacidad-pacientes" className="hover:text-white transition-colors">
+                  Soy paciente
                 </Link>
               </li>
             </ul>

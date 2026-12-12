@@ -1,5 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+// Iconos y tipografía servidos desde nuestro propio dominio: la web no envía la IP del visitante
+// a Google Fonts ni a jsDelivr (transferencias de datos sin base legitimadora).
+import "remixicon/fonts/remixicon.css";
+import { Inter } from "next/font/google";
+
+const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
 const siteUrl = "https://clinic-nova.com";
 
@@ -152,7 +158,7 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="es" className="h-full antialiased scroll-smooth">
+    <html lang="es" className={`${inter.variable} h-full antialiased scroll-smooth`}>
       <head>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261012_orig" />
@@ -164,70 +170,15 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="ClinicNova" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-        <link
-          rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css"
-        />
         {/* Datos Estructurados JSON-LD Inmediatos para Googlebot, Bingbot e IAs */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
         />
-        {/* Meta / Facebook JavaScript SDK Oficial */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              function statusChangeCallback(response) {
-                console.log('[Meta Login] statusChangeCallback:', response);
-                if (response && response.status === 'connected') {
-                  window.dispatchEvent(new CustomEvent('meta-auth-success', { detail: response }));
-                }
-              }
-
-              function checkLoginState() {
-                if (typeof FB !== 'undefined') {
-                  FB.getLoginStatus(function(response) {
-                    statusChangeCallback(response);
-                  });
-                }
-              }
-
-              window.checkLoginState = checkLoginState;
-              window.statusChangeCallback = statusChangeCallback;
-
-              window.fbAsyncInit = function() {
-                FB.init({
-                  appId      : '1914226022812919',
-                  cookie     : true,
-                  xfbml      : true,
-                  version    : 'v21.0'
-                });
-                FB.AppEvents.logPageView();   
-
-                FB.getLoginStatus(function(response) {
-                  statusChangeCallback(response);
-                });
-              };
-
-              (function(d, s, id){
-                 var js, fjs = d.getElementsByTagName(s)[0];
-                 if (d.getElementById(id)) {return;}
-                 js = d.createElement(s); js.id = id;
-                 js.src = "https://connect.facebook.net/en_US/sdk.js";
-                 fjs.parentNode.insertBefore(js, fjs);
-               }(document, 'script', 'facebook-jssdk'));
-            `,
-          }}
-        />
+        {/* El SDK de Meta ya no se carga en todas las páginas: lo pide bajo demanda el botón de
+            conexión de WhatsApp del panel (MetaConnectButton), sin cookies ni medición en la web pública. */}
       </head>
       <body className="min-h-full flex flex-col bg-black text-neutral-100 font-sans antialiased selection:bg-blue-600 selection:text-white">
-        <div id="fb-root"></div>
         {children}
       </body>
     </html>

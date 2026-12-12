@@ -55,6 +55,17 @@ import {
 } from "./slot-recovery";
 import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
 import { toggleChatTakeover } from "./chat-store";
+import {
+  avisoPrimerContacto,
+  esPeticionAlta,
+  esPeticionBaja,
+  esPeticionPersona,
+  registrarAlta,
+  registrarBaja,
+  URL_PRIVACIDAD_PACIENTES,
+  puedeRecibirOpcionales,
+  PIE_BAJA,
+} from "./privacidad-paciente";
 import { fechaCitaLegible } from "./recordatorios-cita";
 import { urlPortal } from "./enlaces-firmados";
 
@@ -114,6 +125,48 @@ export async function processIncomingMessage({
   }
   const clinic = await getClinicByPhoneOrId(phoneNumberId);
   const targetPhoneId = phoneNumberId || clinic.phone_number_id;
+
+  // ── Privacidad y transparencia (RGPD art. 13, Reglamento de IA art. 50, LSSI art. 21) ──
+  const nombreClinicaAviso = clinic.nombre_clinica || "la clínica";
+  if (!buttonId && !nfmReplyJson && text) {
+    // «BAJA»: deja de recibir mensajes opcionales (revisiones, reseñas). Los avisos de sus citas siguen llegando.
+    if (esPeticionBaja(text)) {
+      await registrarBaja(from, clinic.id_clinica);
+      return sendTextMessage(
+        from,
+        `✅ Hecho. No recibirá más recordatorios de revisión ni otros mensajes opcionales de *${nombreClinicaAviso}*.\n\n` +
+          `Seguirá recibiendo solo los avisos de las citas que usted pida. Si cambia de opinión, escriba *ALTA*.\n` +
+          `Más información: ${URL_PRIVACIDAD_PACIENTES}`,
+        targetPhoneId
+      );
+    }
+    if (esPeticionAlta(text)) {
+      await registrarAlta(from, clinic.id_clinica);
+      return sendTextMessage(
+        from,
+        `✅ De acuerdo, volverá a recibir los recordatorios de revisión de *${nombreClinicaAviso}*. Puede escribir *BAJA* cuando quiera.`,
+        targetPhoneId
+      );
+    }
+    // «RECEPCIÓN»: derecho a hablar con una persona en lugar del asistente automático.
+    if (esPeticionPersona(text)) {
+      await toggleChatTakeover(from, true, 240, clinic.id_clinica);
+      const tel = (clinic as any).telefono || "";
+      return sendTextMessage(
+        from,
+        `🤝 De acuerdo, una persona de recepción de *${nombreClinicaAviso}* le contestará por aquí lo antes posible.` +
+          (tel ? `\n\nSi es urgente, llame al ${tel}.` : ""),
+        targetPhoneId
+      );
+    }
+  }
+  // Primer contacto con esta clínica: aviso breve de privacidad y de que habla con un asistente automático.
+  try {
+    const aviso = await avisoPrimerContacto(from, clinic.id_clinica, nombreClinicaAviso);
+    if (aviso) await sendTextMessage(from, aviso, targetPhoneId);
+  } catch (err) {
+    console.warn("[Bot Engine] No se pudo enviar el aviso de privacidad:", err);
+  }
 
   // 0. Si el usuario responde a una oferta del Motor Anti-Huecos (rec_yes_ / rec_no_ o botones de plantilla Meta)
   // Las palabras "adelantar" / "mantener" escritas a mano solo cuentan como respuesta a una oferta
@@ -828,7 +881,17 @@ export async function sendUpcomingAppointmentReminder(appt: AppointmentRecord) {
 export async function sendPostVisitReviewRequest(appt: AppointmentRecord) {
   const clinic = await getClinicByPhoneOrId(appt.id_clinica);
   const paciente = appt.patient_name || "Paciente";
-  const reviewUrl = clinic.maps || "https://maps.app.goo.gl/SSq6mbeb1fefePz76";
+  // Sin enlace propio de la clínica no se pide reseña (antes se enviaba un enlace de Google Maps fijo de otro negocio).
+  const reviewUrl = clinic.maps || "";
+  if (!reviewUrl) {
+    console.log(`[Bot Engine] Reseña omitida: la clínica ${clinic.id_clinica} no tiene enlace de Google Maps configurado.`);
+    return null;
+  }
+  // Mensaje opcional: no se envía si el paciente pidió BAJA (art. 21 LSSI-CE, política de WhatsApp Business).
+  if (!(await puedeRecibirOpcionales(appt.patient_phone, clinic.id_clinica))) {
+    console.log(`[Bot Engine] Reseña omitida: el paciente ${appt.patient_phone} está de baja de mensajes opcionales (o no se pudo comprobar).`);
+    return null;
+  }
 
   // 1. Intentar primero con la plantilla oficial aprobada en Meta
   try {
@@ -851,7 +914,8 @@ export async function sendPostVisitReviewRequest(appt: AppointmentRecord) {
     `👋 ¡Hola *${paciente}*! Esperamos que tu consulta de hoy en *${clinic.nombre_clinica}* haya sido excelente y te sientas muy bien. 🦷✨\n\n` +
     `Tu opinión es fundamental para nosotros y ayuda a que nuevos pacientes confíen en nuestro equipo. ¿Nos regalarías 30 segundos con una reseña en Google? ⭐⭐⭐⭐⭐\n\n` +
     `👉 *Dejar mi reseña:* ${reviewUrl}\n\n` +
-    `¡Muchísimas gracias por tu confianza y que tengas un excelente día!`;
+    `¡Muchísimas gracias por tu confianza y que tengas un excelente día!` +
+    PIE_BAJA;
 
   console.log(`[Bot Engine] ⭐ Enviando solicitud directa de reseña en Google a ${appt.patient_phone} (${clinic.nombre_clinica})`);
 
@@ -864,6 +928,11 @@ export async function sendPostVisitReviewRequest(appt: AppointmentRecord) {
 export async function send3MonthRecall(appt: AppointmentRecord) {
   const clinic = await getClinicByPhoneOrId(appt.id_clinica);
   const paciente = appt.patient_name || "Paciente";
+  // Recordatorio de revisión = comunicación opcional: respeta la BAJA del paciente.
+  if (!(await puedeRecibirOpcionales(appt.patient_phone, clinic.id_clinica))) {
+    console.log(`[Bot Engine] Recall omitido: el paciente ${appt.patient_phone} está de baja de mensajes opcionales (o no se pudo comprobar).`);
+    return null;
+  }
   const clientFlow = await getClientFlow(clinic.id_clinica || 1, "appointment_booking");
   const targetFlowId = clientFlow?.meta_flow_id || BOOKING_FLOW_ID;
 
@@ -884,7 +953,7 @@ export async function send3MonthRecall(appt: AppointmentRecord) {
       flowToken: `recall3m_${clinic.id_clinica}_${appt.patient_phone}`,
       headerText,
       bodyText,
-      footerText: `Revisión trimestral de control`,
+      footerText: `Responda BAJA para no recibir estos avisos`,
       phoneNumberId: clinic.phone_number_id,
     });
     if (res && !res.error) return res;
@@ -895,7 +964,7 @@ export async function send3MonthRecall(appt: AppointmentRecord) {
   // Fallback a texto
   return sendTextMessage(
     appt.patient_phone,
-    `${bodyText}\n\nEscribe *CITA* o *RESERVAR* para agendar en este momento.`,
+    `${bodyText}\n\nEscribe *CITA* o *RESERVAR* para agendar en este momento.${PIE_BAJA}`,
     clinic.phone_number_id
   );
 }

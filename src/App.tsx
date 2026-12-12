@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes } from './router';
 import SplashLoader from './components/SplashLoader';
 import { DoctorSessionProvider } from './context/DoctorSessionContext';
+import CookieConsent from './components/legal/CookieConsent';
 
 export default function App() {
   const [mounted, setMounted] = useState(false);
@@ -21,6 +22,7 @@ export default function App() {
     <BrowserRouter>
       <DoctorSessionProvider>
         <AppRoutes />
+        <CookieConsent />
       </DoctorSessionProvider>
     </BrowserRouter>
   );

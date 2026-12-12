@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { launchWhatsAppSignup, WhatsAppLaunchResult } from '@/utils/whatsappEmbeddedSignup';
+import { launchWhatsAppSignup, loadFacebookSdk, WhatsAppLaunchResult } from '@/utils/whatsappEmbeddedSignup';
 
 interface MetaConnectButtonProps {
   clinicId?: number | null;
@@ -30,8 +30,20 @@ export default function MetaConnectButton({
   const xfbmlContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // 1. Verificar si el SDK oficial de Facebook ya está listo en window
+    // 1. Cargar el SDK oficial de Facebook solo aquí (panel de configuración), nunca en la web pública.
     if (typeof window !== 'undefined') {
+      const w = window as any;
+      if (!w.checkLoginState) {
+        w.checkLoginState = () => {
+          w.FB?.getLoginStatus((response: any) => {
+            if (response?.status === 'connected') {
+              window.dispatchEvent(new CustomEvent('meta-auth-success', { detail: response }));
+            }
+          });
+        };
+      }
+      loadFacebookSdk().catch((err) => console.warn('[MetaConnectButton] No se pudo cargar el SDK de Meta:', err));
+
       const initCheck = () => {
         if ((window as any).FB) {
           setSdkReady(true);
@@ -91,15 +103,6 @@ export default function MetaConnectButton({
     setErrorMessage(null);
 
     try {
-      // 1. Si FB está disponible, registrar evento en AppEvents
-      if (typeof window !== 'undefined' && (window as any).FB?.AppEvents) {
-        try {
-          (window as any).FB.AppEvents.logEvent('InitiatedMetaWhatsAppOnboarding');
-        } catch {
-          // Ignorar error de tracking
-        }
-      }
-
       // 2. Lanzar el flujo oficial de Meta WhatsApp Embedded Signup con FB.login
       const result = await launchWhatsAppSignup(clinicId);
 

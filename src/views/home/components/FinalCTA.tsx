@@ -1,11 +1,16 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { LEGAL } from '../../../lib/legal-info';
 
 export default function FinalCTA() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
+    website: '', // campo trampa anti-bots (oculto)
   });
+  const [privacy, setPrivacy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -13,17 +18,24 @@ export default function FinalCTA() {
     e.preventDefault();
     setIsSubmitting(true);
 
+    setError(null);
+
     try {
-      await fetch('/api/leads', {
+      const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      }).catch(() => null);
-
+        body: JSON.stringify({ ...formData, privacy, origen: 'home_demo' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setError(data?.error || `No hemos podido enviar tu solicitud. Escríbenos a ${LEGAL.email}.`);
+        return;
+      }
       setSubmitted(true);
-      setFormData({ name: '', email: '', phone: '' });
+      setFormData({ name: '', email: '', phone: '', website: '' });
+      setPrivacy(false);
     } catch {
-      setSubmitted(true);
+      setError(`No hemos podido enviar tu solicitud. Escríbenos a ${LEGAL.email}.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -100,6 +112,41 @@ export default function FinalCTA() {
                 />
               </div>
 
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={formData.website}
+                onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                className="hidden"
+              />
+
+              <div className="text-[11px] leading-relaxed text-neutral-500 bg-white/[0.02] border border-white/[0.06] rounded-2xl p-4">
+                <p>
+                  <strong className="text-neutral-300">Información básica de protección de datos.</strong> Responsable: {LEGAL.razonSocial || LEGAL.marca}.
+                  Finalidad: atender tu solicitud y organizar la demostración. Legitimación: tu petición (medidas precontractuales).
+                  Destinatarios: nadie, salvo nuestros proveedores tecnológicos. Derechos: acceso, rectificación, supresión y demás, en {LEGAL.emailPrivacidad}.
+                  Más información en la{' '}
+                  <Link to="/politica-de-privacidad" className="underline hover:text-white">política de privacidad</Link>.
+                </p>
+                <label className="flex items-start gap-2 mt-3 cursor-pointer text-neutral-400">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={privacy}
+                    onChange={(e) => setPrivacy(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>He leído la información de protección de datos.</span>
+                </label>
+              </div>
+
+              {error && (
+                <p role="alert" className="text-sm text-rose-400 text-center">{error}</p>
+              )}
+
               <div className="pt-4">
                 <button
                   type="submit"
@@ -111,7 +158,7 @@ export default function FinalCTA() {
               </div>
 
               <p className="text-[11px] text-center text-neutral-500 pt-2">
-                Sin compromiso. Respetamos tu privacidad y cumplimos con el RGPD.
+                Sin compromiso.
               </p>
             </form>
           </div>
