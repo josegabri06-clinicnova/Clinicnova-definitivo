@@ -1,0 +1,59 @@
+// Adaptador de prueba local de la ruta Next. Sin credenciales ni conexiones externas.
+const { readFileSync } = require('node:fs')
+const ts = require('typescript')
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const transpile = (path, imports) => {
+  const result = ts.transpileModule(readFileSync(path,'utf8'), {
+    compilerOptions:{ target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.CommonJS }
+  })
+  const exports = {}
+  new Function('exports','require',result.outputText)(exports,name=>{
+    if (!Object.hasOwn(imports,name)) throw Error('Dependencia sin simular: '+name)
+    return imports[name]
+  })
+  return exports
+}
+function simulate({blocked=false,error=null}={}) {
+  const rows=[]
+  const api=transpile('src/app/api/leads/route.ts',{
+    'next/server': { NextResponse: Response },
+    '@/lib/origen-demo':transpile('src/lib/origen-demo.ts',{}),
+    '@/lib/legal-info':{LEGAL:{email:'demo@example.invalid',version:'prueba'}},
+    '@/lib/rate-limit':{limitarPorIp:async()=>blocked?Response.json({},{status:429}):null},
+    '@/lib/server-auth':{getServiceClient:()=>({from:name=>{
+      assert.equal(name,'leads_web')
+      return { insert: async row=>{if (!error)rows.push(row);return {error}} }
+    }})}
+  })
+  const body={name:'Clínica de ejemplo',email:'  DEMO@example.invalid ',phone:'000000000',privacy:true,page:'/clinicas-dentales',source:'socio',campaign:'taller'}
+  return {rows,post:changes=>api.POST(new Request('https://example.invalid/api/leads',{method:'POST',body:JSON.stringify({...body,...changes})}))}
+}
+test('inserta una solicitud normalizada y con versión', async()=>{
+  const {rows,post}=simulate()
+  assert.equal((await (await post({})).json()).success,true)
+  assert.deepEqual(rows,[{nombre:'Clínica de ejemplo',telefono:'000000000',email:'demo@example.invalid',origen:'dental/socio/taller',version_privacidad:'prueba'}])
+})
+for (const changes of [{privacy:false},{email:'incorrecto'},{phone:'123'},{name:' '}]) {
+  test('rechaza '+Object.keys(changes)[0],async()=>{
+    const {rows,post}=simulate()
+    assert.equal((await post(changes)).status,400)
+    assert.equal(rows.length,0)
+  })
+}
+test('campo trampa evita inserción',async()=>{
+  const {rows,post}=simulate()
+  await post({website:'robot'})
+  assert.equal(rows.length,0)
+})
+test('límite de frecuencia',async()=>{
+  const {rows,post}=simulate({blocked:true})
+  assert.equal((await post({})).status,429)
+  assert.equal(rows.length,0)
+})
+test('fallo de persistencia no devuelve éxito',async()=>{
+  const {post}=simulate({error:{message:'simulado'}})
+  const res=await post({})
+  assert.equal(res.status,500)
+  assert.equal((await res.json()).success,false)
+})

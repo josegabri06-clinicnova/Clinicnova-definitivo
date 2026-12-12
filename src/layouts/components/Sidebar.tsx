@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { isSuperAdminEmail } from '@/utils/superadmin';
+import { useIsSuperAdmin } from '@/hooks/useIsSuperAdmin';
 import ClinicNovaLogo from '../../components/ClinicNovaLogo';
 import { useDoctorSession } from '@/context/DoctorSessionContext';
 
@@ -31,6 +31,7 @@ interface MenuGroup {
 
 /** Accesos directos siempre visibles, fuera de los grupos */
 const topItems: MenuItem[] = [
+  { name: 'Solicitudes de demo', path: '/admin/solicitudes', icon: 'ri-inbox-2-line', superAdminOnly: true },
   { name: 'Dashboard', path: '/admin/dashboard', icon: 'ri-dashboard-line' },
 ];
 
@@ -94,7 +95,7 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
   const { isDoctorMode, activeDoctor, exitDoctorMode } = useDoctorSession();
 
   // Check if user is superadmin
-  const isSuperAdmin = isSuperAdminEmail(userEmail);
+  const { isSuperAdmin } = useIsSuperAdmin();
 
   // Grupos abiertos/cerrados (se recuerda en este navegador)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readOpenGroups);

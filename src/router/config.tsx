@@ -85,6 +85,7 @@ const Equipo = React.lazy(() => import("../views/admin/equipo/page"));
 const AdminLogin = React.lazy(() => import("../views/admin/login/page"));
 const ProcesarFactura = React.lazy(() => import("../views/admin/procesar-factura/page"));
 const NuevaContrasena = React.lazy(() => import("../views/admin/nueva-contrasena/page"));
+const Solicitudes = React.lazy(() => import("../views/admin/solicitudes/page"));
 const Clinicas = React.lazy(() => import("../views/admin/clinicas/page"));
 const NuevaClinica = React.lazy(() => import("../views/admin/clinicas/nueva/page"));
 const Perfil = React.lazy(() => import("../views/admin/perfil/page"));
@@ -191,6 +192,7 @@ const routes: RouteObject[] = [
   { path: "/admin", element: <AdminRoutes />, children: [
     { path: "dashboard", element: (<Suspense fallback={<LazyFallback />}><Dashboard /></Suspense>) },
     { path: "equipo", element: (<Suspense fallback={<LazyFallback />}><Equipo /></Suspense>) },
+    { path: "solicitudes", element: (<Suspense fallback={<LazyFallback />}><Solicitudes /></Suspense>) },
     { path: "clinicas", element: (<Suspense fallback={<LazyFallback />}><Clinicas /></Suspense>) },
     { path: "clinicas/nueva", element: (<Suspense fallback={<LazyFallback />}><NuevaClinica /></Suspense>) },
     { path: "pacientes", element: (<Suspense fallback={<LazyFallback />}><Pacientes /></Suspense>) },
