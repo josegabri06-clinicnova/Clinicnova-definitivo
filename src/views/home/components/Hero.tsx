@@ -10,13 +10,6 @@ export default function Hero() {
     }
   };
 
-  const scrollToPricing = () => {
-    const element = document.getElementById('pricing');
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
   return (
     <header className="relative min-h-[92vh] flex flex-col items-center justify-center overflow-hidden bg-[#000000] text-white pt-32 pb-24 md:pt-44 md:pb-32">
       {/* Subtle, refined ambient lighting */}
@@ -31,15 +24,15 @@ export default function Hero() {
 
         {/* Apple Headline: Large, confident, uncluttered */}
         <h1 className="text-5xl sm:text-7xl md:text-8xl font-semibold tracking-[-0.035em] text-white leading-[1.04] max-w-4xl mx-auto">
-          Tu clínica.
+          Citas por WhatsApp.
           <span className="block text-neutral-400 font-normal mt-2 sm:mt-3">
-            En piloto automático.
+            Tu equipo decide.
           </span>
         </h1>
 
         {/* Airy, breathable subtitle */}
         <p className="text-lg sm:text-xl text-neutral-400 max-w-2xl mx-auto font-normal leading-relaxed mt-6 sm:mt-8">
-          Captación de citas por WhatsApp 24/7, agenda sincronizada en tiempo real y rescate de citas canceladas para clínicas privadas.
+          El paciente puede reservar, confirmar o cambiar su cita. En 15 minutos te enseñamos el recorrido y comprobamos si encaja con tu agenda.
         </p>
 
         {/* Apple-style Pill Actions */}
@@ -48,7 +41,7 @@ export default function Hero() {
             onClick={scrollToContact}
             className="w-full sm:w-auto px-7 py-3 rounded-full bg-white hover:bg-neutral-200 text-black font-medium text-sm transition-all shadow-sm cursor-pointer"
           >
-            Solicitar demo gratuita
+            Solicitar demo de 15 minutos
           </button>
 
           <button
@@ -80,10 +73,10 @@ export default function Hero() {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <span className="text-xs text-neutral-400 uppercase tracking-wider block">Agenda de Hoy</span>
-                  <h4 className="text-base font-medium text-white">Dentok Murcia</h4>
+                  <h4 className="text-base font-medium text-white">Clínica de ejemplo</h4>
                 </div>
                 <span className="text-xs text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                  98% Ocupación
+                  Simulación
                 </span>
               </div>
 
@@ -116,10 +109,10 @@ export default function Hero() {
                     <span className="text-xs font-mono text-emerald-400">11:00</span>
                     <div>
                       <span className="text-xs font-medium text-white block">Carlos Martínez</span>
-                      <span className="text-[11px] text-emerald-400">⚡ Rescatado de Lista de Espera</span>
+                      <span className="text-[11px] text-emerald-400">⚡ Cambio de hora</span>
                     </div>
                   </div>
-                  <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Rescatada</span>
+                  <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Modificada</span>
                 </div>
               </div>
             </div>
@@ -136,7 +129,7 @@ export default function Hero() {
                   <div className="bg-emerald-950/40 text-emerald-200 border border-emerald-500/20 rounded-xl p-3">
                     <p className="font-medium mb-1">🎉 ¡Cita confirmada con éxito!</p>
                     <p className="text-[11px] text-neutral-300">• Martes, 10:00 h</p>
-                    <p className="text-[11px] text-neutral-300">• Dr. Luis Carlos</p>
+                    <p className="text-[11px] text-neutral-300">• Dra. Ana</p>
                     <div className="mt-2 pt-2 border-t border-emerald-500/20 flex gap-2">
                       <span className="text-[10px] text-sky-400 underline">Añadir a Apple Cal</span>
                       <span className="text-[10px] text-sky-400 underline">Google Cal</span>
@@ -146,50 +139,12 @@ export default function Hero() {
               </div>
 
               <div className="mt-3 pt-2 text-center text-[11px] text-neutral-400">
-                Sincronización instantánea con agenda
+                Ejemplo con datos ficticios
               </div>
             </div>
           </div>
         </div>
 
-        {/* Minimalist Metrics Strip */}
-        <div className="pt-16 grid grid-cols-2 sm:grid-cols-4 gap-8 max-w-3xl mx-auto text-center">
-          <div>
-            <span className="block text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-              +50
-            </span>
-            <span className="text-xs text-neutral-400 font-normal mt-1 block">
-              Clínicas activas
-            </span>
-          </div>
-
-          <div>
-            <span className="block text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-              −85%
-            </span>
-            <span className="text-xs text-neutral-400 font-normal mt-1 block">
-              Cancelaciones vacías
-            </span>
-          </div>
-
-          <div>
-            <span className="block text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-              24/7
-            </span>
-            <span className="text-xs text-neutral-400 font-normal mt-1 block">
-              Atención inmediata
-            </span>
-          </div>
-
-          <div>
-            <span className="block text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-              100%
-            </span>
-            <span className="text-xs text-neutral-400 font-normal mt-1 block">
-              Meta Cloud API oficial
-            </span>
-          </div>
-        </div>
       </div>
     </header>
   );

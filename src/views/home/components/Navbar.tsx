@@ -26,7 +26,7 @@ export default function Navbar({ isScrolled }: NavbarProps) {
 
   const handleNavigation = (sectionId: string) => {
     setMenuOpen(false);
-    if (location.pathname === '/' || location.pathname === '') {
+    if (document.getElementById(sectionId)) {
       const element = document.getElementById(sectionId);
       if (element) {
         element.scrollIntoView({ behavior: 'smooth' });

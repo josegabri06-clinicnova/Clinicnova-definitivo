@@ -1,36 +1,11 @@
 import { useState } from 'react';
 
 const faqs = [
-  {
-    question: '¿Cómo funciona la gestión automatizada por WhatsApp?',
-    answer:
-      'ClinicNova se conecta oficialmente a la API de WhatsApp de Meta y comprende el lenguaje natural de los pacientes. Es capaz de agendar citas, consultar huecos libres, resolver dudas frecuentes de tratamientos, enviar recordatorios y gestionar cancelaciones o reprogramaciones al instante.',
-  },
-  {
-    question: '¿Cuánto tiempo tarda la puesta en marcha?',
-    answer:
-      'En menos de 72 horas tu clínica queda totalmente configurada y operativa. Nuestro equipo parametriza tus doctores, duraciones de consulta, tratamientos y entrena a la IA con las normas específicas de tu clínica.',
-  },
-  {
-    question: '¿Qué ocurre si un paciente cancela o anula su cita?',
-    answer:
-      'El sistema actualiza de inmediato el calendario, libera el hueco y activa automáticamente el protocolo de rescate: ofrece la vacante a los pacientes de la lista de espera con mayor prioridad, garantizando que el sillón no quede desocupado.',
-  },
-  {
-    question: '¿Se sincroniza con el calendario de la clínica?',
-    answer:
-      'Sí, la sincronización es bidireccional y en tiempo real con Google Calendar y sistemas de gestión de clínica. Cualquier cita agendada, movida o anulada por el doctor se refleja instantáneamente en el asistente de WhatsApp y viceversa.',
-  },
-  {
-    question: '¿Cumple con el RGPD y normativas sanitarias?',
-    answer:
-      'Sí. Usamos la API oficial de WhatsApp Business de Meta, conexiones cifradas, verificación en dos pasos y registro de accesos a cada ficha. Firmamos con cada clínica un contrato de encargado del tratamiento (art. 28 RGPD), publicamos la lista de proveedores y el asistente informa a los pacientes de su privacidad y les permite darse de baja o hablar con una persona.',
-  },
-  {
-    question: '¿Existe algún tipo de permanencia obligatoria?',
-    answer:
-      'No. No hay permanencia ni compromisos forzados. Puedes cancelar tu suscripción en cualquier momento. Además, cuentas con 14 días de garantía de satisfacción desde la puesta en marcha.',
-  },
+  { question: '¿Sustituye a mi programa de gestión?', answer: 'Primero revisamos dónde se anotan las citas. Podemos consultar disponibilidad y gestionar eventos en Google Calendar. Otras conexiones requieren validación previa.' },
+  { question: '¿Qué pasa si el paciente cancela?', answer: 'La cita cambia de estado. Revisamos con recepción si es posible ofrecer un adelanto a otra persona. El resultado depende de la disponibilidad y la aceptación.' },
+  { question: '¿Qué hace la IA?', answer: 'El asistente opcional responde dudas administrativas y puede derivar la conversación a recepción. Las decisiones clínicas corresponden al equipo sanitario.' },
+  { question: '¿Qué necesitamos para empezar?', answer: 'Validamos el número de WhatsApp Business, las plantillas, la agenda y los permisos. Acordamos el calendario de activación tras revisar estos requisitos y el contrato de tratamiento de datos.' },
+  { question: '¿Hay permanencia?', answer: 'La suscripción es mensual sin permanencia. La garantía de 14 días desde la activación cubre la primera cuota mensual. El alta tiene condiciones específicas que puedes consultar en el apartado 6 de las condiciones.' },
 ];
 
 export default function FAQ() {

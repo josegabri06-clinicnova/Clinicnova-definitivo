@@ -26,7 +26,7 @@ export default function Footer() {
             </p>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              <span className="text-[12px] text-neutral-400 font-mono">Sistemas 100% operativos</span>
+              <span className="text-[12px] text-neutral-400 font-mono">Gestión de citas por WhatsApp</span>
             </div>
           </div>
 

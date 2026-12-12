@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: "%s | ClinicNova",
   },
   description:
-    "Automatiza la captación de citas, recordatorios interactivos y rescate de cancelaciones por WhatsApp 24/7 en tu clínica médica, dental o estética con IA oficial de Meta.",
+    "Automatiza la captación de citas, recordatorios interactivos y rescate de cancelaciones por WhatsApp 24/7 en tu clínica médica, dental o estética con WhatsApp Business.",
   applicationName: "ClinicNova",
   authors: [{ name: "ClinicNova Technologies", url: siteUrl }],
   creator: "ClinicNova",
@@ -116,8 +116,7 @@ export default function RootLayout({
     url: siteUrl,
     logo: `${siteUrl}/original-icon.png`,
     description:
-      "Software de gestión médica con IA para clínicas dentales, estéticas y médicas. WhatsApp oficial 24/7 y sincronización en tiempo real.",
-    foundingDate: "2024",
+      "Software de gestión médica con IA para clínicas dentales, estéticas y médicas. WhatsApp Business y Google Calendar.",
     address: {
       "@type": "PostalAddress",
       addressCountry: "ES",
@@ -137,7 +136,7 @@ export default function RootLayout({
     name: "ClinicNova",
     applicationCategory: "HealthcareApplication",
     applicationSubCategory: "Medical Practice Management Software",
-    operatingSystem: "Web, Cloud, iOS, Android",
+    operatingSystem: "Web",
     url: siteUrl,
     offers: {
       "@type": "AggregateOffer",
@@ -148,12 +147,11 @@ export default function RootLayout({
       availability: "https://schema.org/InStock",
     },
     featureList: [
-      "Agente Oficial de WhatsApp verificado con Meta Cloud API",
-      "Sincronización bidireccional con Google Calendar",
-      "Recordatorios interactivos 48h y 24h anti-ausencias",
-      "Rescate automático de huecos cancelados",
+      "Gestión de citas mediante WhatsApp Cloud API",
+      "Consulta de disponibilidad y gestión de eventos en Google Calendar",
+      "Recordatorios interactivos de citas",
+      "Gestión de cancelaciones",
       "Gestión multidoctor y gabinetes independientes",
-      "Cumplimiento RGPD Sanitario",
     ],
   };
 

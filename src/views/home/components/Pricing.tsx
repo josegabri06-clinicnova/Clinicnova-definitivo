@@ -19,10 +19,10 @@ const PLANS: Plan[] = [
     priceUnit: '/ mes',
     setup: '290 € de alta',
     features: [
-      'Asistente oficial de WhatsApp con IA (Meta Cloud API)',
+      'WhatsApp Business con asistente de IA opcional',
       'Recordatorios con botones para confirmar, cambiar o anular',
       'Portal del paciente para reservar y gestionar sus citas',
-      'Recuperación automática de huecos cancelados',
+      'Gestión de cancelaciones y cambios de cita',
       'Sincronización con Google Calendar',
     ],
   },
@@ -76,7 +76,7 @@ export default function Pricing() {
             Tarifas Transparentes
           </span>
           <h2 className="text-4xl sm:text-6xl font-semibold tracking-[-0.035em] text-white leading-[1.08] mb-6">
-            Inversión clara. Retorno desde el primer mes.
+            Elige según tu equipo y tu agenda.
           </h2>
           <p className="text-lg sm:text-xl text-neutral-400 font-normal leading-relaxed">
             Sin comisiones por cita y sin permanencia. Cada sede incluye 2.000 mensajes de WhatsApp al mes;
@@ -90,7 +90,7 @@ export default function Pricing() {
             Primeras clínicas
           </span>
           <span className="text-sm text-neutral-300">
-            30 % de descuento durante los 6 primeros meses a cambio de tu testimonio y de compartir los resultados.
+            Consulta la promoción del 30 % sobre la cuota durante los primeros 6 meses. Documentaremos los resultados de forma agregada. Cualquier testimonio será voluntario.
           </span>
         </div>
 
@@ -107,7 +107,7 @@ export default function Pricing() {
             >
               {plan.highlighted && (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-[11px] font-mono uppercase tracking-wider text-black bg-emerald-400 px-3 py-1 rounded-full whitespace-nowrap">
-                  El más elegido
+                  Con presupuestos
                 </span>
               )}
 

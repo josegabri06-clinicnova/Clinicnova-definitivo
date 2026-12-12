@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../home/components/Navbar';
 import Footer from '../home/components/Footer';
-import { generateDemoPageSchema, generateOrganizationSchema } from '../../utils/seo';
+import FinalCTA from '../home/components/FinalCTA';
 
 const steps = [
   {
@@ -10,13 +10,13 @@ const steps = [
     color: 'text-[#10B981]',
     bg: 'bg-[#10B981]/10',
     title: 'El paciente escribe por WhatsApp',
-    description: 'El paciente contacta a la clínica a cualquier hora. La IA responde al instante, sin esperas ni llamadas perdidas.',
+    description: 'El paciente contacta a la clínica a cualquier hora. El asistente ofrece las opciones configuradas por la clínica.',
   },
   {
     icon: 'ri-robot-2-line',
     color: 'text-[#4A9FFF]',
     bg: 'bg-[#4A9FFF]/10',
-    title: 'La IA gestiona la conversación',
+    title: 'El paciente elige horario',
     description: 'Entiende la intención del paciente, recoge los datos necesarios y propone los horarios disponibles en tiempo real.',
   },
   {
@@ -77,20 +77,6 @@ export default function DemoPage() {
     }
     canonical.href = `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://clinic-nova.com') || 'https://clinic-nova.com'}/demo`;
 
-    const schemas = [generateDemoPageSchema(), generateOrganizationSchema()];
-    const scriptEls: HTMLScriptElement[] = [];
-    schemas.forEach((schema, i) => {
-      const script = document.createElement('script');
-      script.type = 'application/ld+json';
-      script.text = JSON.stringify(schema);
-      script.id = `demo-schema-${i}`;
-      document.head.appendChild(script);
-      scriptEls.push(script);
-    });
-
-    return () => {
-      scriptEls.forEach(s => s.parentNode?.removeChild(s));
-    };
   }, []);
 
   return (
@@ -100,7 +86,7 @@ export default function DemoPage() {
       {/* Hero de la página */}
       <div className="pt-32 pb-16 px-6 text-center">
         <span className="inline-block bg-[#2B7FFF]/15 text-[#4A9FFF] text-sm font-semibold px-4 py-1.5 rounded-full mb-4 tracking-wide uppercase">
-          Demo en vivo
+          Vídeo de demostración
         </span>
         <h1
           className="text-4xl md:text-5xl font-bold text-white mb-5"
@@ -109,7 +95,7 @@ export default function DemoPage() {
           Mira cómo funciona <span className="text-[#4A9FFF]">ClinicNova</span>
         </h1>
         <p className="text-lg text-[#B8C5D6] max-w-2xl mx-auto leading-relaxed">
-          En menos de 3 minutos verás cómo una clínica real automatiza su gestión de citas, WhatsApp y recordatorios con IA.
+          Mira un ejemplo de gestión de citas y solicita una sesión para revisar tu agenda.
         </p>
       </div>
 
@@ -159,10 +145,10 @@ export default function DemoPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <button
-              onClick={() => navigate('/admin/login')}
+              onClick={() => document.getElementById('contact')?.scrollIntoView()}
               className="bg-[#2B7FFF] text-white px-8 py-3 rounded-full font-semibold text-sm hover:bg-[#1E6FEF] transition-all shadow-lg hover:shadow-xl whitespace-nowrap cursor-pointer"
             >
-              Acceder al panel
+              Solicitar demo de 15 minutos
             </button>
             <button
               onClick={() => navigate('/')}
@@ -174,6 +160,7 @@ export default function DemoPage() {
         </div>
       </div>
 
+      <FinalCTA />
       <Footer />
     </div>
   );
