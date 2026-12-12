@@ -111,3 +111,37 @@ begin
  assert not exists(select from ofertas_adelanto where origen=20 and estado='aceptada');
 end $$;
 SQL
+# Tablas antiguas con horas de pared. PostgreSQL materializa esas horas en UTC
+# en ofertas_adelanto y vuelve a escribir la hora local al adjudicar la cita.
+psql -X -v ON_ERROR_STOP=1 -h "$tmp" -d postgres <<'SQL'
+create database agenda_local;
+\connect agenda_local
+set time zone 'UTC';
+create table trabajadores_v2 (id_clinica bigint,id_trabajador bigint,activo boolean);
+insert into trabajadores_v2 values (1,1,true);
+create table citas_generadas_v2 (
+ id_cita bigint primary key, id_clinica bigint default 1, id_trabajador bigint default 1,
+ telefono text, nombre_cliente text default 'Ejemplo', fecha timestamp without time zone, fecha_fin timestamp without time zone,
+ estado text default 'Confirmada', id_googlecalendar text, id_gabinete int,
+ recordatorio_enviado boolean default true, notas text default 'Nota [24h_sent]', updated_at timestamp without time zone
+);
+grant select,insert,update on citas_generadas_v2,trabajadores_v2 to service_role;
+\i supabase/migrations/20261212115712_recuperacion_huecos.sql
+\i supabase/migrations/20261212115712_recuperacion_huecos.sql
+insert into trabajadores_v2 values (9,9,true);
+set role service_role;
+insert into citas_generadas_v2(id_cita,id_clinica,id_trabajador,telefono,fecha,fecha_fin,estado) values
+ (41,9,9,'600000011','2099-12-14T09:00:00+01:00','2099-12-14T10:00:00+01:00','Cancelada'),
+ (42,9,9,'600000012','2099-12-16T10:00:00+01:00','2099-12-16T11:00:00+01:00','Confirmada');
+do $$
+declare o record;
+begin
+ select * into strict o from public.preparar_adelantos(9,41);
+ assert o.anterior='2099-12-16T10:00:00Z'::timestamptz;
+ assert o.anterior<>'2099-12-16T10:00:00+01:00'::timestamptz;
+ update ofertas_adelanto set estado='enviada' where id=o.oferta;
+ assert responder_adelanto(9,o.oferta,'600000012',true,null,false)='aceptada';
+ assert (select fecha=timestamp '2099-12-14 09:00' and fecha_fin=timestamp '2099-12-14 10:00'
+   from citas_generadas_v2 where id_cita=42);
+end $$;
+SQL

@@ -81,9 +81,13 @@ function entorno({abierta=true, baja=false, ocupado=false, fallo=false, meta=tru
       }
       if(ruta==='clinicas')return Response.json([{phone_number_id:'123',nombre_clinica:'Pruebas'}]);
       if(ruta==='trabajadores_v2')return Response.json([{id_calendario_google:'agenda',nombre:'Especialista'}]);
-      if(ruta==='citas_generadas_v2')return Response.json([{id_googlecalendar:'event',telefono}]);
+      if(ruta==='citas_generadas_v2')return Response.json([
+        {id_cita:30,id_trabajador:2,estado:'Cancelada',fecha:inicio,fecha_fin:'2099-01-15T09:00:00Z'},
+        {id_cita:3,id_trabajador:2,estado:'Confirmada',fecha:anterior,fecha_fin:anterior_fin,id_googlecalendar:'event',telefono}]);
+      if(ruta==='ofertas_adelanto' && q.estado==='eq.preparada')
+        return Response.json([{id:oferta,origen:30,destino:3,fin:'2099-01-15T09:00:00Z'}]);
       if(ruta==='ofertas_adelanto' && q.huella==='eq.\\x'+crypto.createHash('sha256').update(telefono).digest('hex'))
-        return Response.json([{estado:'enviada',vence:inicio,destino:3,id_trabajador:2,inicio,anterior,anterior_fin}]);
+        return Response.json([{estado:'enviada',vence:inicio,origen:30,destino:3,id_trabajador:2,inicio,fin:'2099-01-15T09:00:00Z',anterior,anterior_fin}]);
       return Response.json([]);
     }}
   });
@@ -96,7 +100,7 @@ function entorno({abierta=true, baja=false, ocupado=false, fallo=false, meta=tru
     './server-auth':{getServiceClient:()=>db},
     './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>!baja,PIE_BAJA:' BAJA'},
     './google-calendar':{ErrorAgenda:class extends Error{},clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async(id,event,a,b,i,f)=>{
-      assert.deepEqual([id,event,a,b,i,f],['agenda','event',anterior,anterior_fin,inicio,'2099-01-15T08:45:00.000Z']);
+      assert.deepEqual([id,event,...[a,b,i,f].map(Date.parse)],['agenda','event',...[anterior,anterior_fin,inicio,'2099-01-15T08:45:00.000Z'].map(Date.parse)]);
       if(ocupado)throw Error('ocupado');
       return async()=>{if(fallo)throw Error('sin conexión')};
     }},
@@ -262,14 +266,19 @@ test('calendario predeterminado de creación, disponibilidad retrasada y evento 
   client.events.get=async()=>{throw {code:404}};
   await assert.rejects(comprobar(),/evento de la cita posterior/);
 });
-function escenarioReintento({cambio=false,otraCita=false,errGoogle=false}={}) {
+function escenarioReintento({cambio=false,otraCita=false,errGoogle=false,local=false}={}) {
   const huella='\\x'+crypto.createHash('sha256').update(telefono).digest('hex');
   const h={id_cita:20,estado:'Cancelada',fecha:inicio,fecha_fin:'2099-01-15T09:00:00Z',telefono:'34600000001',id_trabajador:2};
   const c={id_cita:21,estado:'Confirmada',fecha:anterior,fecha_fin:anterior_fin,telefono:cambio?'34600000004':telefono,
     id_trabajador:2,id_googlecalendar:'evento',nombre_cliente:'Ana'};
   const o={id:oferta,origen:20,destino:21,inicio,fin:h.fecha_fin,anterior,anterior_fin,id_trabajador:2,
     huella,estado:'fallida',calendario:'revisar',vence:inicio,mensaje_id:null};
-  const cambios=[], mensajes=[];
+  if(local) {
+    Object.assign(h,{fecha:'2099-12-14T09:00:00',fecha_fin:'2099-12-14T10:00:00'});
+    Object.assign(c,{fecha:'2099-12-16T10:00:00',fecha_fin:'2099-12-16T11:00:00'});
+    Object.assign(o,{inicio:h.fecha+'Z',fin:h.fecha_fin+'Z',anterior:c.fecha+'Z',anterior_fin:c.fecha_fin+'Z'});
+  }
+  const cambios=[], mensajes=[], horarios=[];
   const db=createClient('https://prueba.invalid','prueba',{auth:{persistSession:false,autoRefreshToken:false},
     global:{fetch:async(url,init)=>{
       const u=new URL(url),q=Object.fromEntries(u.searchParams);
@@ -294,12 +303,12 @@ function escenarioReintento({cambio=false,otraCita=false,errGoogle=false}={}) {
   const servicio=cargar('src/lib/slot-recovery.ts',{
     'node:crypto':crypto,luxon,'./adelanto':adelanto,'./server-auth':{getServiceClient:()=>db},
     './plantilla-adelanto':{verificarPlantilla:async()=>plantilla.revisarFormato([plantillaEjemplo(7)])},
-    './google-calendar':{ErrorAgenda,comprobarCalendarioAdelanto:async()=>{if(errGoogle) throw new ErrorAgenda('Google ocupado')}},
+    './google-calendar':{ErrorAgenda,comprobarCalendarioAdelanto:async(id,evt,...fechas)=>{horarios.push(fechas);if(errGoogle) throw new ErrorAgenda('Google ocupado')}},
     './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>true},
     './recordatorios-cita':{},'./whatsapp':{isCustomer24hWindowOpen:async()=>false,
       sendOfficialSlotRecoveryTemplate:async p=>{mensajes.push(p);return {messages:[{id:'m1'}]}}},
   });
-  return {servicio,cambios,mensajes,o};
+  return {servicio,cambios,mensajes,o,horarios};
 }
 test('verificar una incidencia no escribe ni envía y dos peticiones simultáneas solo envían una oferta',async()=>{
   const {servicio,cambios,mensajes}=escenarioReintento();
@@ -336,4 +345,38 @@ test('solo dirección puede enviar y hace falta confirmación explícita',async(
   assert.equal(llamadas,0);
   assert.equal((await api.POST(peticion(true))).status,200);
   assert.equal(llamadas,1);
+});
+test('hora peninsular del hueco y de la cita sin zona, incluso si el servidor trabaja en UTC',()=>{
+  const {servicio}=entorno();
+  for(const [mes,offset] of [['12',1],['07',2]]) {
+    const h={fecha:'2099-'+mes+'-14T09:00:00',fecha_fin:'2099-'+mes+'-14T10:00:00'};
+    const c={fecha:'2099-'+mes+'-16T10:00:00',fecha_fin:'2099-'+mes+'-16T11:00:00'};
+    const oferta={inicio:h.fecha+'Z',fin:h.fecha_fin+'Z',anterior:c.fecha+'Z',anterior_fin:c.fecha_fin+'Z'};
+    const real=servicio.horasDeAgenda(oferta,h,c,'Europe/Madrid');
+    assert.equal(Date.parse(real.inicio),Date.parse(h.fecha+'Z')-offset*3600000);
+    assert.equal(Date.parse(real.anterior),Date.parse(c.fecha+'Z')-offset*3600000);
+    assert.equal(Date.parse(real.anterior_fin)-Date.parse(real.anterior),3600000);
+    assert.equal(servicio.horasDeAgenda(oferta,h,{...c,fecha:c.fecha.replace('10:00','10:15')},'Europe/Madrid'),null);
+  }
+});
+test('la hora con desplazamiento explícito no se convierte dos veces',()=>{
+  const {servicio}=entorno();
+  const h={fecha:'2099-12-14T09:00:00+01:00',fecha_fin:'2099-12-14T10:00:00+01:00'};
+  const c={fecha:'2099-12-16T10:00:00+01:00',fecha_fin:'2099-12-16T11:00:00+01:00'};
+  const o={inicio:'2099-12-14T08:00:00Z',fin:'2099-12-14T09:00:00Z',anterior:'2099-12-16T09:00:00Z',anterior_fin:'2099-12-16T10:00:00Z'};
+  const real=servicio.horasDeAgenda(o,h,c,'Europe/Madrid');
+  assert.equal(real.inicio,'2099-12-14T08:00:00.000Z');
+  assert.equal(real.anterior,'2099-12-16T09:00:00.000Z');
+  assert.equal(servicio.horasDeAgenda(o,h,{...c,fecha:'2099-12-16T10:00:00Z'},'Europe/Madrid'),null);
+});
+test('el diagnóstico, Google y la plantilla de siete variables respetan los dos horarios de diciembre',async()=>{
+  const {servicio,mensajes,horarios}=escenarioReintento({local:true});
+  const revision=await servicio.revisarOferta(7,20,21,false);
+  assert.match(revision.detalle,/16\/12 10:00 → 14\/12 09:00/);
+  assert.equal(mensajes.length,0);
+  await servicio.revisarOferta(7,20,21,true);
+  assert.deepEqual(horarios[0],['2099-12-16T09:00:00.000Z','2099-12-16T10:00:00.000Z','2099-12-14T08:00:00.000Z','2099-12-14T09:00:00.000Z']);
+  assert.deepEqual(horarios.at(-1),horarios[0]);
+  assert.equal(mensajes[0].newTime,'09:00');
+  assert.deepEqual(mensajes[0].original,['16/12/2099','10:00']);
 });

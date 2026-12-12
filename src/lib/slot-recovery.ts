@@ -23,6 +23,51 @@ const enviado = (r: any): string | null => !r?.error && r?.messages?.[0]?.id || 
 const fin = (o: Pick<Propuesta, "inicio" | "anterior" | "anterior_fin">) =>
   new Date(Date.parse(o.inicio) + (Date.parse(o.anterior_fin) - Date.parse(o.anterior))).toISOString();
 
+type IntervaloGuardado = { inicio: string; fin: string; anterior: string; anterior_fin: string };
+type Horario = { fecha: string; fecha_fin: string };
+
+// En algunas instalaciones las citas son timestamp sin zona y las ofertas
+// son timestamptz. Conservar la instantánea SQL para los bloqueos y utilizar
+// los instantes reales de la agenda para Calendar y los mensajes.
+export function horasDeAgenda(o: IntervaloGuardado, hueco: Horario, cita: Horario, zona: string) {
+  function fecha(raw: string, guardada: string) {
+    const local = DateTime.fromISO(raw, { zone: zona });
+    const instante = DateTime.fromISO(guardada, { zone: "utc" });
+    if (!local.isValid || !instante.isValid) return null;
+    const sinZona = !/(Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+    if (sinZona) {
+      const reloj = DateTime.fromISO(raw, { zone: "utc" });
+      // No adivinar la hora durante los cambios de horario ni aceptar ediciones.
+      if (local.getPossibleOffsets().length !== 1 || local.setZone("utc", { keepLocalTime: true }).toMillis() !== reloj.toMillis()) return null;
+      if (reloj.toMillis() !== instante.toMillis() && local.toMillis() !== instante.toMillis()) return null;
+    } else if (local.toMillis() !== instante.toMillis()) return null;
+    return local.toUTC().toISO();
+  }
+  const inicio = fecha(hueco.fecha, o.inicio);
+  const hasta = fecha(hueco.fecha_fin, o.fin);
+  const anterior = fecha(cita.fecha, o.anterior);
+  const anterior_fin = fecha(cita.fecha_fin, o.anterior_fin);
+  if (!inicio || !hasta || !anterior || !anterior_fin || Date.parse(inicio) <= Date.now()) return null;
+  const duracion = Date.parse(anterior_fin) - Date.parse(anterior);
+  if (duracion <= 0 || duracion > Date.parse(hasta) - Date.parse(inicio) ||
+      duracion !== Date.parse(o.anterior_fin) - Date.parse(o.anterior) ||
+      Date.parse(anterior) < Date.parse(hasta)) return null;
+  return { inicio, anterior, anterior_fin };
+}
+
+async function leerIntervalos(clinicId: number, origen: number, destino: number) {
+  const { data, error } = await getServiceClient().from("citas_generadas_v2")
+    .select("id_cita,fecha,fecha_fin,estado,telefono,id_googlecalendar,id_trabajador")
+    .eq("id_clinica", clinicId).in("id_cita", [origen, destino]);
+  if (error) throw new ErrorAgenda("No se pudieron leer los horarios originales.");
+  const hueco = data?.find(c => Number(c.id_cita) === origen);
+  const cita = data?.find(c => Number(c.id_cita) === destino);
+  if (!hueco || !cita || !["cancelada","cancelled"].includes(hueco.estado?.toLowerCase()) ||
+      !["confirmada","pendiente"].includes(cita.estado?.toLowerCase()) ||
+      !hueco.id_trabajador || hueco.id_trabajador !== cita.id_trabajador) return null;
+  return { hueco, cita };
+}
+
 async function emisor(clinicId: number) {
   const { data } = await getServiceClient().from("clinicas").select("*")
     .eq("id_clinica", clinicId).eq("activo", true).maybeSingle();
@@ -58,9 +103,25 @@ export async function triggerSlotRecovery({ clinicId, cancelledAppointmentId }: 
     if (error) throw error;
     const ofertas = (data || []) as Propuesta[];
     if (!ofertas.length) return;
+    const { data: filas, error: fallo } = await getServiceClient().from(tabla)
+      .select("id,origen,destino,fin").eq("id_clinica", clinicId).eq("estado","preparada")
+      .in("id", ofertas.map(o => o.oferta));
+    if (fallo) throw fallo;
     let revision: Promise<Revision> | undefined;
     const consultar = () => revision ??= verificarPlantilla(clinica.waba);
-    await Promise.allSettled(ofertas.map(o => enviarOferta(clinicId, clinica, o, consultar)));
+    await Promise.allSettled(ofertas.map(async o => {
+      const fila = filas?.find(f => f.id === o.oferta);
+      if (!fila) return;
+      const par = await leerIntervalos(clinicId, Number(fila.origen), Number(fila.destino));
+      const horas = par && horasDeAgenda({ ...o, fin: fila.fin }, par.hueco, par.cita, clinica.zona);
+      if (!horas || !par || Number(par.cita.id_trabajador) !== Number(o.profesional) ||
+          normalizarTelefono(String(par.cita.telefono).replace(/\D/g, "").replace(/^00/, "")) !== o.telefono ||
+          par.cita.id_googlecalendar !== o.evento) {
+        await registrar(clinicId, o.oferta, { estado: "caducada" }, "preparada");
+        return;
+      }
+      return enviarOferta(clinicId, clinica, { ...o, ...horas }, consultar);
+    }));
   } catch (e: any) {
     console.error("[Adelantos] No se pudo preparar el hueco", e?.code || "configuración");
   }
@@ -121,7 +182,7 @@ export async function responderAdelanto(button: string, from: string, clinicId: 
   const db = getServiceClient();
   const telefono = normalizarTelefono(from);
   const { data: o, error } = await db.from(tabla)
-    .select("destino,id_trabajador,inicio,anterior,anterior_fin,estado,vence")
+    .select("origen,destino,id_trabajador,inicio,fin,anterior,anterior_fin,estado,vence")
     .eq("id", accion.oferta).eq("id_clinica", clinicId)
     .eq("huella", "\\x" + createHash("sha256").update(telefono).digest("hex")).maybeSingle();
   if (error) return revisar();
@@ -129,15 +190,17 @@ export async function responderAdelanto(button: string, from: string, clinicId: 
 
   let mover: (() => Promise<void>) | null = null;
   let evento: string | null = null;
+  let inicio = o.inicio;
   if (accion.aceptar) {
-    const { data: cita, error: fallo } = await db.from("citas_generadas_v2")
-      .select("id_googlecalendar,telefono").eq("id_clinica", clinicId).eq("id_cita", o.destino).maybeSingle();
-    if (fallo) return revisar();
-    if (!cita || normalizarTelefono(String(cita.telefono).replace(/^00/, "")) !== telefono) return cerrada();
-    evento = cita.id_googlecalendar || null;
     try {
+      const par = await leerIntervalos(clinicId, Number(o.origen), Number(o.destino));
+      if (!par || normalizarTelefono(String(par.cita.telefono).replace(/\D/g, "").replace(/^00/, "")) !== telefono) return cerrada();
+      const horas = horasDeAgenda(o, par.hueco, par.cita, clinica.zona);
+      if (!horas) return cerrada();
+      inicio = horas.inicio;
+      evento = par.cita.id_googlecalendar || null;
       const doctor = await profesional(clinicId, o.id_trabajador);
-      mover = await comprobarCalendarioAdelanto(doctor.calendario, evento, o.anterior, o.anterior_fin, o.inicio, fin(o));
+      mover = await comprobarCalendarioAdelanto(doctor.calendario, evento, horas.anterior, horas.anterior_fin, inicio, fin(horas));
     } catch {
       await registrar(clinicId, accion.oferta, { calendario: "revisar" }, "enviada");
       return responder("No se ha podido comprobar el hueco en el calendario. No hemos adelantado la cita. Escribe RECEPCIÓN para consultarlo.");
@@ -145,14 +208,14 @@ export async function responderAdelanto(button: string, from: string, clinicId: 
   }
   const { data: estado, error: fallo } = await db.rpc("responder_adelanto", {
     p_clinica: clinicId, p_oferta: accion.oferta, p_telefono: telefono, p_aceptar: accion.aceptar,
-    p_evento: evento, p_recordatorio: reservaHaceDeRecordatorio(o.inicio, clinica.zona),
+    p_evento: evento, p_recordatorio: reservaHaceDeRecordatorio(inicio, clinica.zona),
   });
   if (fallo) return revisar();
   if (estado === "rechazada") return responder("De acuerdo, has rechazado este adelanto. No hemos cambiado tu cita.");
   if (estado !== "aceptada") return cerrada();
 
   clearSlotsCache();
-  const fecha = DateTime.fromISO(o.inicio, { zone: clinica.zona }).toFormat("dd/MM/yyyy 'a las' HH:mm");
+  const fecha = DateTime.fromISO(inicio, { zone: clinica.zona }).toFormat("dd/MM/yyyy 'a las' HH:mm");
   const [calendario, aviso] = await Promise.allSettled([
     mover ? mover() : Promise.resolve(),
     responder(`✅ Adelanto confirmado en ${clinica.nombre} para el ${fecha}. Esta hora sustituye a la cita anterior.`),
@@ -227,10 +290,10 @@ export async function revisarOferta(clinicId: number, origen: number, destino: n
       !["confirmada", "pendiente"].includes(c.estado?.toLowerCase()) ||
       [h,c].some(x => Number(x.id_trabajador) !== Number(o.id_trabajador) ||
         String(x.id_gabinete ?? "") !== String(o.gabinete ?? "")) ||
-      String(c.id_cliente ?? "") !== String(o.cliente ?? "") ||
-      Date.parse(h.fecha) !== Date.parse(o.inicio) || Date.parse(h.fecha_fin) !== Date.parse(o.fin) ||
-      Date.parse(c.fecha) !== Date.parse(o.anterior) || Date.parse(c.fecha_fin) !== Date.parse(o.anterior_fin))
+      String(c.id_cliente ?? "") !== String(o.cliente ?? ""))
     return cerrar("Las citas ya no coinciden con la oferta original.");
+  const horas = horasDeAgenda(o, h, c, clinica.zona);
+  if (!horas) return cerrar("El intervalo original ha cambiado, es ambiguo o ya pasó.");
   const numero = (t: unknown) => normalizarTelefono(String(t || "").replace(/\D/g, "").replace(/^00/, ""));
   const telefono = numero(c.telefono);
   if (!telefono || numero(h.telefono) === telefono ||
@@ -248,18 +311,20 @@ export async function revisarOferta(clinicId: number, origen: number, destino: n
     return cerrar("El intervalo ya está ocupado en ClinicNova.");
 
   const candidato: Propuesta = { oferta: o.id, telefono, paciente: c.nombre_cliente,
-    inicio: o.inicio, anterior: o.anterior, anterior_fin: o.anterior_fin, profesional: o.id_trabajador,
+    ...horas, profesional: o.id_trabajador,
     evento: c.id_googlecalendar || null };
   try {
     const doctor = await profesional(clinicId, o.id_trabajador);
-    await comprobarCalendarioAdelanto(doctor.calendario, candidato.evento, o.anterior, o.anterior_fin, o.inicio, fin(o));
+    await comprobarCalendarioAdelanto(doctor.calendario, candidato.evento, horas.anterior, horas.anterior_fin, horas.inicio, fin(horas));
   } catch (e) {
     return cerrar(e instanceof ErrorAgenda ? e.message : "No se pudo verificar el profesional y su calendario.");
   }
   const abierta = await isCustomer24hWindowOpen(telefono, clinica.phone);
   if (!abierta && plantilla.compatible === false) return cerrar("El hueco está libre. La plantilla requiere revisión.");
   if (!enviar) return { disponible: true, plantilla: plantilla.detalle,
-    detalle: "Hueco libre y citas verificadas. " + (abierta ? "Se intentarán botones interactivos." : "Se usará la plantilla de WhatsApp.") };
+    detalle: "Hueco libre y citas verificadas. " +
+      DateTime.fromISO(horas.anterior, { zone: clinica.zona }).toFormat("dd/MM HH:mm") + " → " +
+      DateTime.fromISO(horas.inicio, { zone: clinica.zona }).toFormat("dd/MM HH:mm") + ". " + (abierta ? "Se intentarán botones interactivos." : "Se usará la plantilla de WhatsApp.") };
 
   // El cambio condicional impide dos envíos por doble clic o peticiones concurrentes.
   const { data: ganadora, error: errorGanadora } = await db.from(tabla).select("id")

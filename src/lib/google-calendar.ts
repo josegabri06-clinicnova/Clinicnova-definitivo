@@ -501,9 +501,17 @@ export async function comprobarCalendarioAdelanto(
       }, opcionesGoogle);
       if (!data.etag || data.status === "cancelled" || (data.id && data.id !== real))
         throw new ErrorAgenda("El evento posterior se ha eliminado o no se puede validar.");
-      if (Date.parse(data.start?.dateTime || "") !== Date.parse(anterior) ||
-          Date.parse(data.end?.dateTime || "") !== Date.parse(anteriorFin))
-        throw new ErrorAgenda("La hora o duración de la cita posterior difiere entre Google y ClinicNova.");
+      const horaGoogle = (parte: {dateTime?: string; timeZone?: string}) =>
+        DateTime.fromISO(parte?.dateTime || "", { zone: parte?.timeZone || CLINIC_TIMEZONE });
+      const desde = horaGoogle(data.start);
+      const hasta = horaGoogle(data.end);
+      if (!desde.isValid || !hasta.isValid) throw new ErrorAgenda("Google no devuelve un intervalo válido para la cita posterior.");
+      if (desde.toMillis() !== Date.parse(anterior) || hasta.toMillis() !== Date.parse(anteriorFin)) {
+        const mostrar = (dt: DateTime) => dt.setZone(CLINIC_TIMEZONE).toFormat("dd/MM HH:mm");
+        throw new ErrorAgenda("La hora o duración difiere. Google " + mostrar(desde) + " – " + mostrar(hasta) +
+          " · ClinicNova " + mostrar(DateTime.fromISO(anterior)) + " – " + mostrar(DateTime.fromISO(anteriorFin)) +
+          " (" + CLINIC_TIMEZONE + ").");
+      }
       version = data.etag;
     } catch (e) { throw errorGoogle(e, true); }
   }

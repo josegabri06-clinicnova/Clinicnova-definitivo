@@ -239,13 +239,18 @@ Si deseas reagendarla para otro día o consultar nuevos huecos disponibles con n
     let newCalendarId = calendarEventId || null;
     try {
       if (action === "create" && date && hora) {
-        const startIso = `${date}T${hora}:00`;
-        const endDt = DateTime.fromISO(startIso).plus({ minutes: 30 });
+        const zone = clinic.timezone || "Europe/Madrid";
+        const inicio = DateTime.fromISO(dbApptRecord?.start_time || `${date}T${hora}`, { zone });
+        const finGuardado = DateTime.fromISO(dbApptRecord?.end_time || "", { zone });
+        const duracion = Number(body.duracion);
+        const fin = finGuardado.isValid && finGuardado > inicio ? finGuardado :
+          inicio.plus({ minutes: Number.isInteger(duracion) && duracion > 0 && duracion <= 1440 ? duracion : 30 });
+        if (!inicio.isValid || !fin.isValid) throw new Error("Horario de cita no válido");
         newCalendarId = await createCalendarAppointment({
           patientName: patientName || "Paciente",
           patientPhone: normalizedPhone || phone || "",
-          startIso: `${startIso}+02:00`,
-          endIso: `${endDt.toISODate()}T${endDt.toFormat("HH:mm:ss")}+02:00`,
+          startIso: inicio.toISO()!,
+          endIso: fin.toISO()!,
           notes: `Cita creada desde el panel de control: ${treatmentFormatted}`,
         });
       } else if (action === "cancel" && calendarEventId) {
