@@ -18,7 +18,7 @@ import {
   uploadAndRegisterPatientDocument,
 } from '../../../../lib/clinical-records';
 import OdontogramView from '../../../../components/clinical/OdontogramView';
-import { logAccess, apiFetch } from '@/utils/api-client';
+import { logAccess, apiFetch, abrirArchivoPrivado } from '@/utils/api-client';
 import BodyMapView from '../../../../components/clinical/BodyMapView';
 
 interface Patient360DrawerProps {
@@ -810,15 +810,14 @@ export default function Patient360Drawer({
                               )}
 
                               {doc.url ? (
-                                <a
-                                  href={doc.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1 shadow-2xs"
+                                <button
+                                  type="button"
+                                  onClick={() => abrirArchivoPrivado(doc.url)}
+                                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1 shadow-2xs cursor-pointer"
                                 >
                                   <i className="ri-download-line text-xs"></i>
                                   <span>Ver / Descargar</span>
-                                </a>
+                                </button>
                               ) : (
                                 <span className="text-xs text-slate-400">Sin archivo adjunto</span>
                               )}

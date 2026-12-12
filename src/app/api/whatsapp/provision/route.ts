@@ -3,7 +3,8 @@ import { requireClinicUser, exigirDireccion, clinicaPermitida, authErrorResponse
 import { provisionWhatsAppClient, syncTemplateStatuses } from "@/lib/whatsapp-service";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  // Solo la propia web (antes «*»: cualquier web podía llamar con el token de un usuario)
+  "Access-Control-Allow-Origin": process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };

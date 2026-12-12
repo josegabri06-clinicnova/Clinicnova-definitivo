@@ -1,3 +1,5 @@
+import { abrirArchivoPrivado } from '@/utils/api-client';
+
 interface Invoice {
   id: string;
   paciente: string;
@@ -18,16 +20,8 @@ interface InvoiceDetailModalProps {
   onClose: () => void;
 }
 
-const triggerDownload = (url: string, filename: string) => {
-  const downloadUrl = `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(filename)}`;
-  const a = document.createElement('a');
-  a.href = downloadUrl;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-};
+// El bucket es privado: se descarga con un enlace temporal del servidor
+const triggerDownload = (url: string, filename: string) => abrirArchivoPrivado(url, filename);
 
 export default function InvoiceDetailModal({ factura, onClose }: InvoiceDetailModalProps) {
   if (!factura) return null;
@@ -156,15 +150,14 @@ export default function InvoiceDetailModal({ factura, onClose }: InvoiceDetailMo
           </button>
           {factura?.pdfUrl ? (
             <>
-              <a
-                href={factura.pdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => abrirArchivoPrivado(factura.pdfUrl!)}
                 className="w-full md:w-auto px-4 py-3 md:py-2 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200 cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 min-h-[44px]"
               >
                 <i className="ri-external-link-line"></i>
                 Ver PDF
-              </a>
+              </button>
               <button
                 onClick={() => triggerDownload(factura.pdfUrl!, `${factura.id}.pdf`)}
                 className="w-full md:w-auto px-4 py-3 md:py-2 bg-teal-600 text-white rounded-lg text-sm font-medium hover:bg-teal-700 cursor-pointer whitespace-nowrap flex items-center justify-center gap-2 min-h-[44px]"

@@ -3,7 +3,8 @@ import { requireClinicUser, exigirDireccion, clinicaPermitida, authErrorResponse
 import { supabase } from "@/lib/supabase";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  // Solo la propia web (antes «*»: cualquier web podía llamar con el token de un usuario)
+  "Access-Control-Allow-Origin": process.env.NEXT_PUBLIC_SITE_URL || "https://clinic-nova.com",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
@@ -202,6 +203,26 @@ export async function POST(request: NextRequest) {
             targetClinicId = newClinic.id_clinica;
             console.log(`[Embedded Signup] 🏥 Nueva clínica creada en Supabase con ID #${targetClinicId}`);
           }
+        }
+      }
+
+      // Un número de WhatsApp solo puede pertenecer a una clínica: si ya lo tiene otra, no se reasigna
+      // (si no, los mensajes de sus pacientes podrían acabar en la clínica equivocada).
+      if (targetClinicId && resolvedPhoneNumberId) {
+        const idTel = String(resolvedPhoneNumberId).replace(/[^0-9]/g, "");
+        const { data: otra } = idTel
+          ? await supabase
+              .from("clinicas")
+              .select("id_clinica")
+              .neq("id_clinica", targetClinicId)
+              .or(`whatsapp_phone_number_id.eq.${idTel},phone_number_id.eq.${idTel}`)
+              .limit(1)
+          : { data: null };
+        if (otra?.length) {
+          return NextResponse.json(
+            { success: false, error: "Este número de WhatsApp ya está conectado a otra clínica. Escríbenos a soporte." },
+            { status: 409, headers: corsHeaders }
+          );
         }
       }
 
