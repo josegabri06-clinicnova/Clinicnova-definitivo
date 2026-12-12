@@ -45,40 +45,6 @@ export default function DemoPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  useEffect(() => {
-    document.title = 'Demo ClinicNova - Automatización con IA para Clínicas';
-
-    const setMeta = (name: string, content: string, isProperty = false) => {
-      const attr = isProperty ? 'property' : 'name';
-      let el = document.querySelector(`meta[${attr}="${name}"]`);
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute(attr, name);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', content);
-    };
-
-    setMeta('description', 'Mira en vídeo cómo ClinicNova automatiza la gestión de citas, WhatsApp y recordatorios en clínicas dentales, estéticas y médicas con inteligencia artificial.');
-    setMeta('keywords', 'demo ClinicNova, automatización clínicas IA, gestión citas WhatsApp, software clínicas privadas');
-    setMeta('robots', 'index, follow');
-    setMeta('og:title', 'Demo ClinicNova - Automatización con IA para Clínicas', true);
-    setMeta('og:description', 'Mira en vídeo cómo ClinicNova automatiza la gestión de citas, WhatsApp y recordatorios en clínicas dentales, estéticas y médicas con inteligencia artificial.', true);
-    setMeta('og:url', `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://clinic-nova.com') || 'https://clinic-nova.com'}/demo`, true);
-    setMeta('og:type', 'website', true);
-    setMeta('twitter:title', 'Demo ClinicNova - Automatización con IA para Clínicas');
-    setMeta('twitter:description', 'Mira en vídeo cómo ClinicNova automatiza la gestión de citas, WhatsApp y recordatorios con IA.');
-
-    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://clinic-nova.com') || 'https://clinic-nova.com'}/demo`;
-
-  }, []);
-
   return (
     <div className="min-h-screen bg-[#0f1419] flex flex-col">
       <Navbar isScrolled={isScrolled} />

@@ -1,95 +1,19 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { blogArticles } from '@/mocks/blog';
 import Navbar from '@/views/home/components/Navbar';
 import Footer from '@/views/home/components/Footer';
-import { generateBlogListingSchema, generateWebSiteSchema } from '@/utils/seo';
 
 const ALL_CATEGORIES = ['Todos', 'Automatización', 'Inteligencia Artificial', 'WhatsApp', 'Software', 'Estrategia', 'Negocio'];
 
 function formatDate(dateStr: string) {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = new Date(dateStr + 'T12:00:00Z');
+  return date.toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 export default function BlogPage() {
-  const navigate = useNavigate();
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeCategory, setActiveCategory] = useState('Todos');
   const [searchQuery, setSearchQuery] = useState('');
-
-  const siteUrl = 'https://clinic-nova.com';
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-
-    const blogUrl = `${siteUrl}/blog`;
-    const title = 'Blog ClinicNova | Automatización e IA para Clínicas Privadas';
-    const description = 'Artículos, guías y estrategias sobre automatización de clínicas privadas con IA, WhatsApp automatizado y gestión inteligente de citas. Aprende de los mejores.';
-    const ogImage = 'https://static.readdy.ai/image/0b264fabe3cbe6b589542eff2ec9fe25/621b1759ed850cfcc672c9512ba17789.png';
-
-    document.title = title;
-
-    const setMeta = (selector: string, attr: string, value: string) => {
-      let el = document.querySelector(selector) as HTMLMetaElement | null;
-      if (!el) {
-        el = document.createElement('meta');
-        const [attrName, attrVal] = attr.split('=');
-        el.setAttribute(attrName, attrVal ?? attr);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', value);
-    };
-
-    const setLink = (rel: string, href: string) => {
-      let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
-      if (!el) {
-        el = document.createElement('link');
-        el.setAttribute('rel', rel);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('href', href);
-    };
-
-    setMeta('meta[name="description"]', 'name=description', description);
-    setMeta('meta[name="keywords"]', 'name=keywords', 'blog automatización clínicas, IA clínicas privadas, WhatsApp automatizado clínicas, gestión citas médicas, software clínica dental');
-    setLink('canonical', blogUrl);
-
-    // Open Graph
-    setMeta('meta[property="og:title"]', 'property=og:title', title);
-    setMeta('meta[property="og:description"]', 'property=og:description', description);
-    setMeta('meta[property="og:url"]', 'property=og:url', blogUrl);
-    setMeta('meta[property="og:type"]', 'property=og:type', 'website');
-    setMeta('meta[property="og:image"]', 'property=og:image', ogImage);
-    setMeta('meta[property="og:image:alt"]', 'property=og:image:alt', 'Blog ClinicNova - Automatización e IA para Clínicas');
-
-    // Twitter Card
-    setMeta('meta[name="twitter:card"]', 'name=twitter:card', 'summary_large_image');
-    setMeta('meta[name="twitter:title"]', 'name=twitter:title', title);
-    setMeta('meta[name="twitter:description"]', 'name=twitter:description', description);
-    setMeta('meta[name="twitter:image"]', 'name=twitter:image', ogImage);
-
-    // JSON-LD schemas
-    const schemas = [
-      generateBlogListingSchema(blogArticles),
-      generateWebSiteSchema(),
-    ];
-
-    const scriptEls: HTMLScriptElement[] = [];
-    schemas.forEach((schema, i) => {
-      const script = document.createElement('script');
-      script.type = 'application/ld+json';
-      script.text = JSON.stringify(schema);
-      script.id = `blog-list-schema-${i}`;
-      document.head.appendChild(script);
-      scriptEls.push(script);
-    });
-
-    return () => {
-      scriptEls.forEach(s => s.parentNode?.removeChild(s));
-      setLink('canonical', siteUrl + '/');
-    };
-  }, []);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 50);
@@ -179,9 +103,9 @@ export default function BlogPage() {
             <h2 className="text-xs font-bold uppercase tracking-widest text-[#6B7280] mb-8">Artículos destacados</h2>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {featured.map(article => (
-                <article
+                <a
                   key={article.id}
-                  onClick={() => navigate(`/blog/${article.slug}`)}
+                  href={`/blog/${article.slug}`}
                   className="group cursor-pointer bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden hover:border-[#0A0F1A]/20 hover:shadow-lg transition-all duration-300"
                 >
                   <div className="relative overflow-hidden h-56">
@@ -205,7 +129,7 @@ export default function BlogPage() {
                         <img src={article.authorAvatar} alt={article.author} className="w-8 h-8 rounded-full object-cover object-top" />
                         <div>
                           <p className="text-xs font-semibold text-[#0A0F1A]">{article.author}</p>
-                          <p className="text-xs text-[#9CA3AF]">{formatDate(article.publishedAt)}</p>
+                          <p className="text-xs text-[#9CA3AF]">Actualizado el {formatDate(article.modifiedAt)}</p>
                         </div>
                       </div>
                       <span className="flex items-center gap-1 text-xs text-[#9CA3AF]">
@@ -214,7 +138,7 @@ export default function BlogPage() {
                       </span>
                     </div>
                   </div>
-                </article>
+                </a>
               ))}
             </div>
           </div>
@@ -228,9 +152,9 @@ export default function BlogPage() {
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {rest.map(article => (
-                <article
+                <a
                   key={article.id}
-                  onClick={() => navigate(`/blog/${article.slug}`)}
+                  href={`/blog/${article.slug}`}
                   className="group cursor-pointer bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden hover:border-[#0A0F1A]/20 hover:shadow-lg transition-all duration-300"
                 >
                   <div className="relative overflow-hidden h-44">
@@ -251,7 +175,7 @@ export default function BlogPage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <img src={article.authorAvatar} alt={article.author} className="w-7 h-7 rounded-full object-cover object-top" />
-                        <p className="text-xs text-[#6B7280]">{formatDate(article.publishedAt)}</p>
+                        <p className="text-xs text-[#6B7280]">Actualizado el {formatDate(article.modifiedAt)}</p>
                       </div>
                       <span className="flex items-center gap-1 text-xs text-[#9CA3AF]">
                         <i className="ri-time-line"></i>
@@ -259,7 +183,7 @@ export default function BlogPage() {
                       </span>
                     </div>
                   </div>
-                </article>
+                </a>
               ))}
             </div>
           </div>

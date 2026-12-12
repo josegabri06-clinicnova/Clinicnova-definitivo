@@ -32,13 +32,7 @@ export default function Navbar({ isScrolled }: NavbarProps) {
         element.scrollIntoView({ behavior: 'smooth' });
       }
     } else {
-      navigate('/');
-      setTimeout(() => {
-        const element = document.getElementById(sectionId);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth' });
-        }
-      }, 150);
+      navigate('/#' + sectionId);
     }
   };
 

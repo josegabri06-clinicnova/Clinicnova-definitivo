@@ -1,13 +1,4 @@
-"use client";
+'use client';
 
-import dynamic from "next/dynamic";
-import SplashLoader from "@/components/SplashLoader";
-
-const ClientApp = dynamic(() => import("@/App"), {
-  ssr: false,
-  loading: () => <SplashLoader />,
-});
-
-export default function ClientHome() {
-  return <ClientApp />;
-}
+import HomePage from '@/views/home/page';
+export default HomePage;

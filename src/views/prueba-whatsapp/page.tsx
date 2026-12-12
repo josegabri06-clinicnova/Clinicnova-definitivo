@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { generatePruebaWhatsAppSchema, generateOrganizationSchema } from '@/utils/seo';
 import ClinicNovaLogo from '@/components/ClinicNovaLogo';
 
 const WHATSAPP_NUMBER = '34618298911';
@@ -18,8 +17,8 @@ const steps = [
   {
     icon: 'ri-message-3-line',
     color: '#2B7FFF',
-    title: 'Escribe como paciente',
-    desc: 'Pide una cita, consulta horarios, pregunta por servicios... exactamente como lo haría un paciente real.',
+    title: 'Usa datos ficticios',
+    desc: 'Pregunta por horarios o simula una reserva. Evita compartir datos personales o de salud.',
   },
   {
     icon: 'ri-robot-line',
@@ -46,67 +45,6 @@ export default function PruebaWhatsApp() {
   useEffect(() => {
     const t = setTimeout(() => setVisible(true), 80);
     return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://clinic-nova.com') || 'https://clinic-nova.com';
-    const pageUrl = `${siteUrl}/prueba-whatsapp`;
-    const title = 'Prueba el Asistente IA de ClinicNova por WhatsApp | Demo Gratis';
-    const description = 'Prueba ahora mismo el asistente de inteligencia artificial de ClinicNova directamente por WhatsApp. Comprueba cómo gestiona citas, responde pacientes y funciona 24/7 en tu clínica.';
-    const keywords = 'prueba asistente IA clínica WhatsApp, demo ClinicNova WhatsApp, asistente virtual clínica gratis, automatización WhatsApp clínica demo';
-    const ogImage = 'https://static.readdy.ai/image/0b264fabe3cbe6b589542eff2ec9fe25/621b1759ed850cfcc672c9512ba17789.png';
-
-    document.title = title;
-
-    const setMeta = (selector: string, attr: string, value: string) => {
-      let el = document.querySelector(selector) as HTMLMetaElement | null;
-      if (!el) {
-        el = document.createElement('meta');
-        const [attrName, attrVal] = attr.split('=');
-        el.setAttribute(attrName, attrVal ?? attr);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', value);
-    };
-
-    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.setAttribute('rel', 'canonical');
-      document.head.appendChild(canonical);
-    }
-    canonical.href = pageUrl;
-
-    setMeta('meta[name="description"]', 'name=description', description);
-    setMeta('meta[name="keywords"]', 'name=keywords', keywords);
-    setMeta('meta[name="robots"]', 'name=robots', 'index, follow');
-
-    setMeta('meta[property="og:title"]', 'property=og:title', title);
-    setMeta('meta[property="og:description"]', 'property=og:description', description);
-    setMeta('meta[property="og:url"]', 'property=og:url', pageUrl);
-    setMeta('meta[property="og:type"]', 'property=og:type', 'website');
-    setMeta('meta[property="og:image"]', 'property=og:image', ogImage);
-    setMeta('meta[property="og:image:alt"]', 'property=og:image:alt', 'Prueba el asistente IA de ClinicNova por WhatsApp');
-
-    setMeta('meta[name="twitter:card"]', 'name=twitter:card', 'summary_large_image');
-    setMeta('meta[name="twitter:title"]', 'name=twitter:title', title);
-    setMeta('meta[name="twitter:description"]', 'name=twitter:description', description);
-    setMeta('meta[name="twitter:image"]', 'name=twitter:image', ogImage);
-
-    const schemas = [generatePruebaWhatsAppSchema(), generateOrganizationSchema()];
-    const scriptEls: HTMLScriptElement[] = [];
-    schemas.forEach((schema, i) => {
-      const script = document.createElement('script');
-      script.type = 'application/ld+json';
-      script.id = `schema-prueba-wa-${i}`;
-      script.text = JSON.stringify(schema);
-      document.head.appendChild(script);
-      scriptEls.push(script);
-    });
-
-    return () => {
-      scriptEls.forEach(s => s.parentNode?.removeChild(s));
-    };
   }, []);
 
   const handleOpenWhatsApp = () => {

@@ -24,12 +24,35 @@ const securityHeaders = [
   },
 ];
 
+const cities = ['madrid', 'barcelona', 'valencia', 'sevilla', 'malaga', 'bilbao',
+  'alicante', 'zaragoza', 'granada', 'murcia', 'valladolid'];
+const legacy = [
+  ['/software-gestion-clinica-dental-', '/clinicas-dentales'],
+  ['/software-gestion-clinica-estetica-', '/clinicas-esteticas'],
+  ['/software-gestion-clinica-medica-', '/clinicas-medicas'],
+  ['/blog-automatizacion-clinicas-', '/blog'],
+];
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   poweredByHeader: false,
+  async redirects() {
+    return [
+      ...legacy.flatMap(([prefix, destination]) => cities.map(city => ({
+        source: prefix + city, destination, statusCode: 301 as const,
+      }))),
+      { source: '/privacidad', destination: '/politica-de-privacidad', statusCode: 301 },
+      { source: '/cookies', destination: '/politica-de-cookies', statusCode: 301 },
+      { source: '/condiciones-de-contratacion', destination: '/terminos-de-uso', statusCode: 301 },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      ...['admin', 'doctor', 'presupuesto', 'citas', 'cal', 'api', 'webhook'].map(section => ({
+        source: '/' + section + '/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      })),
       // Datos de pacientes y del panel: que ningún navegador ni proxy los guarde en caché
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ];

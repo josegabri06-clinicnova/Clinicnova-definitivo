@@ -1,4 +1,4 @@
-import { useEffect, lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../views/home/components/Navbar';
 import { LEGAL } from '../../lib/legal-info';
@@ -25,36 +25,7 @@ interface LegalPageProps {
   noindex?: boolean;
 }
 
-function setMeta(name: string, content: string, isProperty = false) {
-  const attribute = isProperty ? 'property' : 'name';
-  let element = document.querySelector(`meta[${attribute}="${name}"]`);
-  if (!element) {
-    element = document.createElement('meta');
-    element.setAttribute(attribute, name);
-    document.head.appendChild(element);
-  }
-  element.setAttribute('content', content);
-}
-
-export default function LegalPage({ title, description, path, children, noindex }: LegalPageProps) {
-  useEffect(() => {
-    const fullTitle = `${title} - ClinicNova`;
-    document.title = fullTitle;
-    setMeta('description', description);
-    setMeta('robots', noindex ? 'noindex, follow' : 'index, follow');
-    setMeta('og:title', fullTitle, true);
-    setMeta('og:description', description, true);
-    setMeta('og:url', `${LEGAL.web}${path}`, true);
-    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = `${LEGAL.web}${path}`;
-    window.scrollTo(0, 0);
-  }, [title, description, path, noindex]);
-
+export default function LegalPage({ title, path, children }: LegalPageProps) {
   return (
     <div className="min-h-screen bg-white">
       <Navbar isScrolled={true} />

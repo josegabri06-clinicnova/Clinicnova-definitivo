@@ -93,6 +93,7 @@ export default function Footer({ light = false }: { light?: boolean }) {
                   Policlínicas Médicas
                 </Link>
               </li>
+              <li><Link to="/blog" className="hover:text-white transition-colors">Guías para clínicas</Link></li>
               <li>
                 <Link to="/demo" className="hover:text-white transition-colors">
                   Fisioterapia y Salud

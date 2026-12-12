@@ -3,7 +3,14 @@ import { ArrowRight, ArrowDown, Play, RotateCcw, CheckCheck, CalendarDays } from
 import { Link } from 'react-router-dom';
 import Scene from './Scene';
 
-export default function Hero({ dental = false, alProbar }: { dental?: boolean; alProbar: () => void }) {
+const intro = {
+  '': 'Si alguien cancela, ClinicNova ofrece el hueco por WhatsApp a pacientes con citas compatibles. En cuanto uno acepta, tu agenda se actualiza.',
+  dentales: 'Si se libera un sillón, ofrece la hora por WhatsApp a pacientes del mismo dentista cuya cita encaje en el tiempo disponible.',
+  estéticas: 'Una valoración de media hora y una sesión de una hora necesitan espacios distintos. Ofrece por WhatsApp solo las citas que caben en el hueco libre.',
+  médicas: 'Coordina las agendas de tu centro médico. Si se cancela una consulta, ofrece adelantar otra cita compatible con el mismo especialista.',
+};
+
+export default function Hero({ specialty, alProbar }: { specialty: keyof typeof intro; alProbar: () => void }) {
   const [paso, elegir] = useState<'oferta' | 'acepta' | 'mantiene'>('oferta');
   const acepta = paso === 'acepta';
   function responder(valor: typeof paso) {
@@ -14,9 +21,9 @@ export default function Hero({ dental = false, alProbar }: { dental?: boolean; a
     <Scene/>
     <header className="cn-width cn-lead">
       <div className="cn-intro">
-        <p className="cn-eyebrow"><span/> Automatización para clínicas{dental ? ' dentales' : ''}</p>
+        <p className="cn-eyebrow"><span/> Automatización para clínicas{specialty && ' ' + specialty}</p>
         <h1>Menos huecos.<br/><em>Más citas.</em></h1>
-        <p className="cn-desc">Si alguien cancela, ClinicNova ofrece el hueco por WhatsApp a pacientes con citas compatibles. En cuanto uno acepta, tu agenda se actualiza.</p>
+        <p className="cn-desc">{intro[specialty]}</p>
         <div className="cn-buttons">
           <a className="cn-btn" href="#contact" onClick={alProbar}>Solicitar demo <ArrowRight size={19}/></a>
           <a className="cn-btn cn-ghost" href="#funciona" onClick={alProbar}><Play size={15} fill="currentColor"/>Ver cómo funciona</a>

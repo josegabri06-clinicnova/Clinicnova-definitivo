@@ -10,7 +10,7 @@ import Pricing from './components/Pricing';
 import FAQ from './components/FAQ';
 import FinalCTA from './components/FinalCTA';
 import Footer from './components/Footer';
-export default function HomePage({ dental = false }: { dental?: boolean }) {
+export default function HomePage({ specialty = '' }: { specialty?: '' | 'dentales' | 'estéticas' | 'médicas' }) {
   const [probado, marcar] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const navigate = useNavigate();
@@ -58,9 +58,9 @@ export default function HomePage({ dental = false }: { dental?: boolean }) {
       <Navigation scrolled={isScrolled} />
       <main>
 
-      <Hero dental={dental} alProbar={() => marcar(true)} />
+      <Hero specialty={specialty} alProbar={() => marcar(true)} />
 
-      <Benefits />
+      <Benefits specialty={specialty} />
 
       <Calculadora alSolicitar={() => marcar(true)} />
 
@@ -68,7 +68,7 @@ export default function HomePage({ dental = false }: { dental?: boolean }) {
 
       <FAQ />
 
-      <FinalCTA huecos={dental || probado} />
+      <FinalCTA huecos={specialty === 'dentales' || probado} />
 
       </main>
       <Footer light />

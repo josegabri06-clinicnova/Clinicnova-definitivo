@@ -32,44 +32,6 @@ export const metadata: Metadata = {
     "cancelaciones citas medicas",
     "meta cloud api whatsapp clinica",
   ],
-  alternates: {
-    canonical: siteUrl,
-  },
-  openGraph: {
-    title: "ClinicNova | Software Clínico & Asistente IA para WhatsApp 24/7",
-    description:
-      "Automatiza citas, recordatorios y rescate de cancelaciones por WhatsApp 24/7 en tu clínica médica, dental o estética.",
-    url: siteUrl,
-    siteName: "ClinicNova",
-    locale: "es_ES",
-    type: "website",
-    images: [
-      {
-        url: "/original-icon.png",
-        width: 1024,
-        height: 1024,
-        alt: "ClinicNova Software Clínico & Asistente IA",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "ClinicNova | Software Clínico & Asistente IA 24/7",
-    description:
-      "Automatiza la captación de citas y rescate de cancelaciones por WhatsApp 24/7 en tu clínica.",
-    images: ["/original-icon.png"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
-  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -127,31 +89,6 @@ export default function RootLayout({
         contactType: "customer support",
         availableLanguage: ["es"],
       },
-    ],
-  };
-
-  const softwareSchema = {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "ClinicNova",
-    applicationCategory: "HealthcareApplication",
-    applicationSubCategory: "Medical Practice Management Software",
-    operatingSystem: "Web",
-    url: siteUrl,
-    offers: {
-      "@type": "AggregateOffer",
-      lowPrice: "190.00",
-      highPrice: "290.00",
-      offerCount: 3,
-      priceCurrency: "EUR",
-      availability: "https://schema.org/InStock",
-    },
-    featureList: [
-      "Gestión de citas mediante WhatsApp Cloud API",
-      "Consulta de disponibilidad y gestión de eventos en Google Calendar",
-      "Recordatorios interactivos de citas",
-      "Gestión de cancelaciones",
-      "Gestión multidoctor y gabinetes independientes",
     ],
   };
 

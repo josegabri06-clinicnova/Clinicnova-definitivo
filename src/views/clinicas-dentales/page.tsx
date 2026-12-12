@@ -1,5 +1,5 @@
 import HomePage from '../home/page';
 
-export default function DentalPage() {
-  return <HomePage dental />;
+export default function SpecialtyPage() {
+  return <HomePage specialty="dentales" />;
 }

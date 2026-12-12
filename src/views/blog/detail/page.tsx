@@ -3,15 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { blogArticles, BlogSection } from '@/mocks/blog';
 import Navbar from '@/views/home/components/Navbar';
 import Footer from '@/views/home/components/Footer';
-import {
-  generateBlogPostSchema,
-  generateArticleBreadcrumbSchema,
-  generateWebSiteSchema,
-} from '@/utils/seo';
-
 function formatDate(dateStr: string) {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = new Date(dateStr + 'T12:00:00Z');
+  return date.toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function ArticleContent({ sections }: { sections: BlogSection[] }) {
@@ -84,96 +78,7 @@ export default function BlogDetailPage() {
   const article = blogArticles.find(a => a.slug === slug);
   const related = blogArticles.filter(a => a.slug !== slug && (a.category === article?.category || a.featured)).slice(0, 3);
 
-  const siteUrl = 'https://clinic-nova.com';
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    if (!article) return;
-
-    const articleUrl = `${siteUrl}/blog/${article.slug}`;
-
-    // Title
-    document.title = `${article.title} | Blog ClinicNova`;
-
-    // Helper to set/create meta
-    const setMeta = (selector: string, attr: string, value: string) => {
-      let el = document.querySelector(selector) as HTMLMetaElement | null;
-      if (!el) {
-        el = document.createElement('meta');
-        const [attrName, attrVal] = attr.split('=');
-        el.setAttribute(attrName, attrVal ?? attr);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', value);
-    };
-
-    const setLink = (rel: string, href: string) => {
-      let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
-      if (!el) {
-        el = document.createElement('link');
-        el.setAttribute('rel', rel);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('href', href);
-    };
-
-    // Core meta
-    setMeta('meta[name="description"]', 'name=description', article.excerpt);
-    setMeta('meta[name="keywords"]', 'name=keywords', article.tags.join(', '));
-    setMeta('meta[name="author"]', 'name=author', article.author);
-    setLink('canonical', articleUrl);
-
-    // Open Graph
-    setMeta('meta[property="og:title"]', 'property=og:title', `${article.title} | ClinicNova`);
-    setMeta('meta[property="og:description"]', 'property=og:description', article.excerpt);
-    setMeta('meta[property="og:url"]', 'property=og:url', articleUrl);
-    setMeta('meta[property="og:type"]', 'property=og:type', 'article');
-    setMeta('meta[property="og:image"]', 'property=og:image', article.coverImage);
-    setMeta('meta[property="og:image:alt"]', 'property=og:image:alt', article.title);
-    setMeta('meta[property="article:published_time"]', 'property=article:published_time', article.publishedAt);
-    setMeta('meta[property="article:author"]', 'property=article:author', article.author);
-    setMeta('meta[property="article:section"]', 'property=article:section', article.category);
-    article.tags.forEach((tag, i) => {
-      let el = document.querySelector(`meta[property="article:tag"][data-idx="${i}"]`) as HTMLMetaElement | null;
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute('property', 'article:tag');
-        el.setAttribute('data-idx', String(i));
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', tag);
-    });
-
-    // Twitter Card
-    setMeta('meta[name="twitter:card"]', 'name=twitter:card', 'summary_large_image');
-    setMeta('meta[name="twitter:title"]', 'name=twitter:title', `${article.title} | ClinicNova`);
-    setMeta('meta[name="twitter:description"]', 'name=twitter:description', article.excerpt);
-    setMeta('meta[name="twitter:image"]', 'name=twitter:image', article.coverImage);
-    setMeta('meta[name="twitter:image:alt"]', 'name=twitter:image:alt', article.title);
-
-    // JSON-LD schemas
-    const schemas = [
-      generateBlogPostSchema(article),
-      generateArticleBreadcrumbSchema(article),
-      generateWebSiteSchema(),
-    ];
-
-    const scriptEls: HTMLScriptElement[] = [];
-    schemas.forEach((schema, i) => {
-      const script = document.createElement('script');
-      script.type = 'application/ld+json';
-      script.text = JSON.stringify(schema);
-      script.id = `blog-schema-${i}`;
-      document.head.appendChild(script);
-      scriptEls.push(script);
-    });
-
-    return () => {
-      scriptEls.forEach(s => s.parentNode?.removeChild(s));
-      // Restore canonical to homepage on unmount
-      setLink('canonical', siteUrl + '/');
-    };
-  }, [article]);
+  const articleUrl = 'https://clinic-nova.com/blog/' + slug;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -237,7 +142,7 @@ export default function BlogDetailPage() {
             </span>
             <span className="flex items-center gap-1.5 text-sm text-[#6B7280]">
               <i className="ri-calendar-line"></i>
-              {formatDate(article.publishedAt)}
+              Actualizado el {formatDate(article.modifiedAt)}
             </span>
           </div>
 
@@ -271,7 +176,7 @@ export default function BlogDetailPage() {
                 <i className="ri-link text-base"></i>
               </button>
               <a
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(window.location.href)}`}
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(articleUrl)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 flex items-center justify-center rounded-full border border-[#E5E7EB] text-[#6B7280] hover:border-[#0A0F1A] hover:text-[#0A0F1A] transition-all cursor-pointer"
@@ -280,7 +185,7 @@ export default function BlogDetailPage() {
                 <i className="ri-twitter-x-line text-base"></i>
               </a>
               <a
-                href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`}
+                href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(articleUrl)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 flex items-center justify-center rounded-full border border-[#E5E7EB] text-[#6B7280] hover:border-[#0A0F1A] hover:text-[#0A0F1A] transition-all cursor-pointer"
@@ -323,48 +228,11 @@ export default function BlogDetailPage() {
               </div>
             </div>
 
-            {/* Local SEO links */}
-            <div className="mt-10 pt-8 border-t border-[#F3F4F6]">
-              <p className="text-xs font-bold uppercase tracking-widest text-[#9CA3AF] mb-5">Software por ciudad</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-[#4A5568] mb-2 flex items-center gap-1">
-                    <i className="ri-tooth-line text-emerald-500"></i> Clínicas Dentales
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { city: 'Madrid', slug: 'madrid' },{ city: 'Barcelona', slug: 'barcelona' },{ city: 'Valencia', slug: 'valencia' },{ city: 'Sevilla', slug: 'sevilla' },{ city: 'Málaga', slug: 'malaga' },{ city: 'Bilbao', slug: 'bilbao' },{ city: 'Alicante', slug: 'alicante' },{ city: 'Zaragoza', slug: 'zaragoza' },{ city: 'Granada', slug: 'granada' },{ city: 'Murcia', slug: 'murcia' },{ city: 'Valladolid', slug: 'valladolid' },
-                    ].map(({ city, slug }) => (
-                      <button key={slug} onClick={() => { navigate(`/software-gestion-clinica-dental-${slug}`); window.scrollTo(0, 0); }} className="px-3 py-1 bg-emerald-50 text-emerald-700 text-xs rounded-full font-medium hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap">{city}</button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-[#4A5568] mb-2 flex items-center gap-1">
-                    <i className="ri-sparkling-line text-pink-500"></i> Clínicas Estéticas
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { city: 'Madrid', slug: 'madrid' },{ city: 'Barcelona', slug: 'barcelona' },{ city: 'Valencia', slug: 'valencia' },{ city: 'Sevilla', slug: 'sevilla' },{ city: 'Málaga', slug: 'malaga' },{ city: 'Bilbao', slug: 'bilbao' },{ city: 'Alicante', slug: 'alicante' },{ city: 'Zaragoza', slug: 'zaragoza' },{ city: 'Granada', slug: 'granada' },{ city: 'Murcia', slug: 'murcia' },{ city: 'Valladolid', slug: 'valladolid' },
-                    ].map(({ city, slug }) => (
-                      <button key={slug} onClick={() => { navigate(`/software-gestion-clinica-estetica-${slug}`); window.scrollTo(0, 0); }} className="px-3 py-1 bg-pink-50 text-pink-700 text-xs rounded-full font-medium hover:bg-pink-100 transition-colors cursor-pointer whitespace-nowrap">{city}</button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-[#4A5568] mb-2 flex items-center gap-1">
-                    <i className="ri-heart-pulse-line text-sky-500"></i> Clínicas Médicas
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { city: 'Madrid', slug: 'madrid' },{ city: 'Barcelona', slug: 'barcelona' },{ city: 'Valencia', slug: 'valencia' },{ city: 'Sevilla', slug: 'sevilla' },{ city: 'Málaga', slug: 'malaga' },{ city: 'Bilbao', slug: 'bilbao' },{ city: 'Alicante', slug: 'alicante' },{ city: 'Zaragoza', slug: 'zaragoza' },{ city: 'Granada', slug: 'granada' },{ city: 'Murcia', slug: 'murcia' },{ city: 'Valladolid', slug: 'valladolid' },
-                    ].map(({ city, slug }) => (
-                      <button key={slug} onClick={() => { navigate(`/software-gestion-clinica-medica-${slug}`); window.scrollTo(0, 0); }} className="px-3 py-1 bg-sky-50 text-sky-700 text-xs rounded-full font-medium hover:bg-sky-100 transition-colors cursor-pointer whitespace-nowrap">{city}</button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <nav aria-label="Guías por especialidad" className="mt-10 flex flex-wrap gap-5 text-blue-700 underline">
+              <a href="/clinicas-dentales">Clínicas dentales</a>
+              <a href="/clinicas-esteticas">Medicina estética</a>
+              <a href="/clinicas-medicas">Centros médicos</a>
+            </nav>
 
             {/* CTA */}
             <div className="mt-12 bg-gradient-to-br from-[#0A0F1A] to-[#1a2332] rounded-3xl p-8 md:p-10 text-center">
@@ -373,11 +241,11 @@ export default function BlogDetailPage() {
               </div>
               <h3 className="text-2xl font-bold text-white mb-3">¿Listo para automatizar tu clínica?</h3>
               <p className="text-[#9CA3AF] mb-7 text-base max-w-sm mx-auto">
-                Prueba ClinicNova 14 días gratis. Sin tarjeta de crédito, sin permanencia.
+                Simula una cancelación y comprueba qué sucede cuando un paciente acepta adelantar su cita.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <button
-                  onClick={() => { navigate('/'); setTimeout(() => document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }), 150); }}
+                  onClick={() => navigate('/#contact')}
                   className="bg-[#4A9FFF] text-white px-8 py-3.5 rounded-full font-semibold text-sm hover:bg-[#2B7FFF] transition-all whitespace-nowrap cursor-pointer"
                 >
                   Solicitar Demo Gratuita
@@ -428,7 +296,7 @@ export default function BlogDetailPage() {
                   </div>
                 </div>
                 <p className="text-xs text-[#6B7280] leading-relaxed">
-                  Experto en automatización de clínicas privadas con IA. Fundador de ClinicNova.
+                  Guías prácticas para los equipos de recepción y dirección de clínicas privadas.
                 </p>
               </div>
 
@@ -465,7 +333,7 @@ export default function BlogDetailPage() {
                 <p className="text-xs font-bold uppercase tracking-widest text-[#9CA3AF] mb-4">Compartir</p>
                 <div className="flex gap-2">
                   <a
-                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(window.location.href)}`}
+                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(articleUrl)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#E5E7EB] text-[#374151] text-xs font-semibold hover:bg-[#0A0F1A] hover:text-white transition-all cursor-pointer"
@@ -473,7 +341,7 @@ export default function BlogDetailPage() {
                     <i className="ri-twitter-x-line"></i> X
                   </a>
                   <a
-                    href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`}
+                    href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(articleUrl)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#E5E7EB] text-[#374151] text-xs font-semibold hover:bg-[#0A0F1A] hover:text-white transition-all cursor-pointer"
