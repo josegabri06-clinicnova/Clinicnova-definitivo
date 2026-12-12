@@ -10,6 +10,17 @@ psql -X -v ON_ERROR_STOP=1 -h "$tmp" -d postgres <<'SQL'
 create role anon;
 create role authenticated;
 create role service_role bypassrls;
+-- Instalación sin la migración anterior en otra base local desechable.
+create database bandeja_limpia;
+\connect bandeja_limpia
+\i supabase/migrations/20261212_solicitudes_demo.sql
+set role service_role;
+insert into public.leads_web (nombre,email,telefono) values ('Nueva','test@example.invalid','000000000');
+do $$
+begin
+  assert (select fase='pendiente' and revision=0 and proxima_at is null from public.leads_web where id=1);
+end $$;
+\connect postgres
 \i supabase/migrations/20261210_privacidad_pacientes.sql
 insert into leads_web(nombre,email,telefono) values ('Antigua','a@example.invalid','000000000');
 \i supabase/migrations/20261212_solicitudes_demo.sql
@@ -36,6 +47,12 @@ begin
   update leads_web set fase='pendiente' where id=2 and revision=2 and fase<>'excluida';
   assert not found;
   assert (select count(*)=1 from leads_web where fase='pendiente');
+end $$;
+reset role;
+\i supabase/migrations/20261212_solicitudes_demo.sql
+do $$
+begin
+  assert (select fase='excluida' and revision=2 from public.leads_web where id=2);
 end $$;
 select id,nombre,fase,revision from leads_web order by id;
 SQL
