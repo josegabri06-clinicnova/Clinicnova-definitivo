@@ -1,0 +1,108 @@
+.dc { --line:#dce7f3; font-size:16px; line-height:1.55 }
+.dc .dc-wrap { width:min(88%,1140px); margin-inline:auto }
+.dc :is(section,article) { scroll-margin-top:76px }
+.dc .dc-top { position:sticky; top:0; z-index:20; background:#ffffffef; backdrop-filter:blur(16px); border-bottom:1px solid var(--line) }
+.dc-top nav,.dc-top nav>div,.dc-actions,.dc-related,.dc-compare aside { display:flex; align-items:center; gap:30px }
+.dc-top nav { height:74px; justify-content:space-between; font-weight:550; font-size:14px }
+.dc .dc-cta,.dc .dc-link,.dc-related a,.dc-label,.dc-row h3 a,.dc-reset { display:inline-flex; align-items:center; gap:9px; font-size:15px; font-weight:600 }
+.dc .dc-cta { justify-content:center; flex-shrink:0; background:#145bf0; color:white; padding:15px 23px; border-radius:44px; transition:background .2s }
+.dc-top .dc-cta { padding:11px 20px; font-size:14px }
+.dc .dc-link,.dc-related a,.dc-label,.dc-reset { color:#154ecc }
+.dc .dc-link:hover,.dc a:not(.dc-cta):hover { text-decoration:underline; text-underline-offset:4px }
+.dc .dc-cta:hover,.dc-options button:first-child:hover { background:#093eba }
+.dc .dc-label { font-size:12px; text-transform:uppercase; font-weight:700; letter-spacing:.11em }
+.dc-label>span { background:#0da67d; width:8px; height:8px; border-radius:50% }
+.dc-hero { background:radial-gradient(ellipse at 87% 35%,#d1f6fc 0%,transparent 42%),linear-gradient(112deg,#f9fcff 14%,#dbe9ff); border-bottom:1px solid var(--line) }
+.dc-hero>.dc-wrap,.dc-sheet,.dc-tests { display:grid; grid-template-columns:1.08fr 1fr; align-items:center; gap:6%; padding-block:clamp(54px,6.2vw,100px) }
+.dc-hero .dc-copy h1 { font-size:clamp(42px,4.6vw,67px); line-height:1.04; letter-spacing:-.06em; font-weight:650; margin:21px 0 }
+.dc :is(.dc-copy,.dc-compare,.dc-sheet>div:first-child,.dc-tests>div)>p { color:#455c79; font-size:clamp(17px,1.35vw,20px); margin:16px 0 25px; max-width:740px; text-wrap:pretty }
+.dc .dc-actions { flex-wrap:wrap; gap:15px 23px; margin:32px 0 24px }
+.dc article small { color:#526883; font-size:13px; display:block; line-height:1.6 }
+.dc-preview { display:grid; place-items:center; position:relative }
+.dc-preview:before { content:""; position:absolute; width:92%; aspect-ratio:1; border-radius:50%; border:1px solid #fff; box-shadow:0 0 0 30px #ffffff38,0 0 0 64px #ffffff1f; background:radial-gradient(circle at 30% 10%,#cef5ff,#77aef7) }
+.dc-panel { position:relative; width:min(100%,405px); padding:32px; border:1px solid white; background:#fffffff5; border-radius:30px; box-shadow:0 25px 56px #14367422 }
+.dc .dc-bubble { position:absolute; width:112px; top:-40px; right:-22px; filter:drop-shadow(0 10px 12px #29519b33); pointer-events:none }
+.dc-panel .dc-label { color:#00745b; font-size:11px }
+.dc .dc-preview .dc-panel h2 { line-height:1.16; font-size:23px; font-weight:650; letter-spacing:-.035em; margin:18px 0 2px }
+.dc-panel>p { color:#48607c; font-size:15px; margin-bottom:19px }
+.dc-slot,.dc-outcome { display:flex; align-items:center; gap:10px; font-weight:550; font-size:15px }
+.dc-slot { padding:14px; border-radius:14px; margin:9px 0; background:#f0f5fb; color:#526883 }
+.dc-slot span { margin-left:auto; font-size:13px }
+.dc-slot.dc-busy { background:#dcf7ee; color:#05644c }
+.dc-options { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:21px }
+.dc-options button { background:#e9f1ff; color:#144aba; padding:13px 3px; border-radius:13px; font-weight:600; font-size:14px }
+.dc-options button:first-child { color:white; background:#145bf0 }
+.dc-outcome { font-size:14px; color:#076754; margin-top:14px; line-height:1.35 }
+.dc-outcome svg { flex:none }
+.dc-reset { margin-top:12px; font-size:14px }
+.dc .dc-panel small { font-size:12px; margin-top:15px }
+.dc-compare { padding:clamp(48px,5vw,86px) 0 }
+.dc article section.dc-compare h2,.dc article section.dc-tests h2,.dc article section.dc-sheet h2 { font-size:clamp(33px,3.8vw,52px); line-height:1.08; letter-spacing:-.05em; font-weight:630; margin-top:16px }
+.dc-table { margin:32px 0 15px; border-radius:21px; overflow:hidden; border:1px solid var(--line) }
+.dc-row,.dc-head { display:grid; grid-template-columns:24% 38% 38%; font-size:15px }
+.dc-row>*+*,.dc-head>*+* { border-left:1px solid var(--line) }
+.dc-head { color:#385474; font-weight:600; background:#f1f6fd; font-size:14px }
+.dc-head>* { padding:14px 22px }
+.dc-row>* { padding:25px 22px; border-top:1px solid var(--line) }
+.dc-row p { color:#394f6b }
+.dc-row b { display:none }
+.dc-row h3 a { font-size:21px; letter-spacing:-.03em; margin-bottom:4px }
+.dc-row p a { text-decoration:underline }
+.dc-compare aside { justify-content:space-between; background:#edf6ff; padding:28px 32px; border-radius:20px; margin-top:32px }
+.dc-compare aside p { max-width:690px }
+.dc-compare aside strong { display:block; margin-bottom:4px }
+.dc-sheet,.dc-tests { border-top:1px solid var(--line); grid-template-columns:.94fr 1fr; gap:9% }
+.dc-calc,.dc-tests fieldset { border-radius:21px; background:#f3f7fd; padding:30px; min-width:0 }
+.dc-calc label { display:grid; gap:6px; font-size:14px; font-weight:600; margin-bottom:16px }
+.dc-calc :is(input,select) { width:100%; min-width:0; border-radius:10px; background:white; border:1px solid #bacde5; font-size:16px; padding:12px; color:var(--ink); font-weight:450 }
+.dc-calc>div { background:#103567; color:white; padding:20px; border-radius:15px; margin:20px 0 13px; font-size:15px }
+.dc-calc strong { font-size:39px; color:#a0f4e4; letter-spacing:-.045em }
+.dc-tests legend { float:left; width:100%; margin-bottom:15px; font-size:20px; letter-spacing:-.03em; font-weight:650 }
+.dc-tests label { display:flex; clear:both; align-items:flex-start; gap:14px; padding:12px 0; border-top:1px solid #d5e0ee; cursor:pointer }
+.dc-tests input { flex:none; width:19px; height:19px; margin-top:3px; accent-color:#1661fa }
+.dc .dc-related { justify-content:center; flex-wrap:wrap; padding-block:25px }
+.dc #contact h2 { font-size:clamp(36px,4vw,59px) }
+.dc #contact { scroll-margin-top:62px }
+.dc #contact form input:not([type=checkbox]) { color:#102442 }
+@media (max-width:950px) {
+  .dc-top nav>div { display:none }
+  .dc .dc-wrap { width:90% }
+  .dc-hero>.dc-wrap,.dc-sheet,.dc-tests { grid-template-columns:1fr; gap:40px }
+  .dc-copy { max-width:640px }
+  .dc-preview { padding-block:18px }
+  .dc-preview:before { width:min(85%,420px) }
+  .dc-table { border:0; border-radius:0 }
+  .dc-row { grid-template-columns:1fr; gap:10px; border-top:1px solid var(--line); padding:20px 0 }
+  .dc-head { display:none }
+  .dc-row>* { border:0!important; padding:0 }
+  .dc-row b { display:block; margin:5px 0; color:var(--ink) }
+  .dc-compare aside { flex-direction:column; gap:18px; align-items:flex-start }
+}
+@media (max-width:560px) {
+  .dc .dc-top nav { gap:8px; height:63px }
+  .dc .dc-top .dc-cta { font-size:13px; padding:10px 14px; gap:4px }
+  .dc .dc-hero>.dc-wrap { padding-top:34px; gap:25px }
+  .dc-hero .dc-copy h1 { font-size:clamp(35px,10.4vw,48px) }
+  .dc .dc-actions { margin:20px 0; gap:12px }
+  .dc .dc-actions .dc-link { display:none }
+  .dc .dc-wrap { width:89% }
+  .dc-panel,.dc-compare aside,.dc-calc,.dc-tests fieldset { padding:20px }
+  .dc .dc-bubble { width:80px; right:-9px; top:-28px }
+  .dc-panel .dc-label { font-size:10px; letter-spacing:.055em }
+  .dc-options button,.dc-slot { font-size:13px }
+  .dc-slot { gap:6px; padding:12px 9px }
+  .dc .dc-related { align-items:flex-start; flex-direction:column; gap:12px }
+}
+@media print {
+  .dc :is(.dc-top,.dc-actions,.dc-preview,.dc-link,.dc-related,footer,#contact,aside) { display:none }
+  .dc,.dc .dc-wrap { width:100%; overflow:visible; background:white; color:black }
+  .dc .dc-wrap { padding:12px 0; display:block }
+  .dc .dc-copy h1,.dc article section.dc-wrap h2 { font-size:22pt; margin:10px 0 }
+  .dc article :is(p,label,small,.dc-label) { font-size:10pt!important; margin:4px 0!important; color:black!important }
+  .dc-row,.dc-calc,.dc-tests fieldset { break-inside:avoid; padding:12px }
+  .dc .dc-calc>div,.dc .dc-calc strong { background:white; color:black; padding:0; margin:0 }
+  .dc-sheet { break-before:page }
+  .dc-calc strong { font-size:20pt }
+  .dc-tests legend { float:none }
+  .dc article :is(select,input) { color:black; padding:4px }
+}

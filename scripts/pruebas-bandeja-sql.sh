@@ -13,18 +13,26 @@ create role service_role bypassrls;
 -- Instalación sin la migración anterior en otra base local desechable.
 create database bandeja_limpia;
 \connect bandeja_limpia
+\i scripts/sql/comprobar-bandeja-dental.sql
 \i supabase/migrations/20261212_solicitudes_demo.sql
+\i scripts/sql/comprobar-bandeja-dental.sql
+\i scripts/sql/medir-comparativa-dental.sql
 set role service_role;
 insert into public.leads_web (nombre,email,telefono) values ('Nueva','test@example.invalid','000000000');
 do $$
 begin
   assert (select fase='pendiente' and revision=0 and proxima_at is null from public.leads_web where id=1);
 end $$;
+insert into public.leads_web(nombre,email,telefono,origen)
+values ('Prueba','test@example.invalid','000000000','comparativa/google/huecos');
+\i scripts/sql/medir-comparativa-dental.sql
 \connect postgres
 \i supabase/migrations/20261210_privacidad_pacientes.sql
 insert into leads_web(nombre,email,telefono) values ('Antigua','a@example.invalid','000000000');
 \i supabase/migrations/20261212_solicitudes_demo.sql
 \i supabase/migrations/20261212_solicitudes_demo.sql
+\i scripts/sql/comprobar-bandeja-dental.sql
+\i scripts/sql/medir-comparativa-dental.sql
 set role service_role;
 insert into leads_web(nombre,email,telefono,origen,version_privacidad)
 values ('Ejemplo','ejemplo@example.invalid','000000000','dental/socio/taller','prueba');

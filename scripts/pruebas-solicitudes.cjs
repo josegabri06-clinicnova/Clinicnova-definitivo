@@ -64,3 +64,10 @@ test('campaña de huecos guarda la fuente sin cifras económicas',async()=>{
   assert.equal(rows[0].ticket,undefined)
   assert.equal(rows[0].visitas,undefined)
 })
+test('la guía descarta datos libres del presupuesto y de la procedencia', async()=>{
+  const {rows,post}=simulate()
+  const res=await post({page:'/blog/software-gestion-clinica-dental-comparativa',source:'dato@example.invalid',campaign:'123456789',margin:99})
+  assert.equal(res.status,200)
+  assert.equal(rows[0].origen,'comparativa/sin_fuente/general')
+  assert.ok(!('margin' in rows[0]))
+})

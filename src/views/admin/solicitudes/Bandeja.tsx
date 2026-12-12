@@ -5,7 +5,7 @@ import { fases, filtros, limite, requiereHora, zona, validarCambio,
 import "./bandeja.css";
 import RespuestaHuecos from "./RespuestaHuecos";
 
-const etiquetas = {abiertas:"Abiertas",reservada:"Demos reservadas",cerrada:"Cerradas",excluida:"No contactar"};
+const etiquetas = {comparativa:"Comparativa dental",abiertas:"Abiertas",reservada:"Demos reservadas",cerrada:"Cerradas",excluida:"No contactar"};
 const acciones = {pendiente:"Revisar petición",seguimiento:"Retomar conversación",reservada:"Comprobar asistencia",
   realizada:"Revisar próximo paso",cerrada:"Cerrada",excluida:"Contacto bloqueado"};
 function fecha(iso:string, formato="dd LLL yyyy · HH:mm") {
@@ -41,7 +41,8 @@ function Ficha({fila,fuente,actualizar}: {fila:Solicitud; fuente:Fuente; actuali
         {contacto && <p><b>{contacto.email}</b><br/>{contacto.telefono}</p>}
         <button disabled={ocupado} onClick={()=>contacto?setContacto(null):ver()}>
           {contacto?"Ocultar contacto":"Mostrar contacto"}</button>
-        {fila.origen?.endsWith("/huecos") && fase === fila.fase && <RespuestaHuecos fase={fila.fase}/>}
+        {(fila.origen?.endsWith("/huecos") || fila.origen?.startsWith("comparativa/")) && fase === fila.fase &&
+          <RespuestaHuecos fase={fila.fase} comparativa={fila.origen?.startsWith("comparativa/")}/>}
       </div>}
     </div>
     {fila.fase==="excluida"? <p>Se ha bloqueado el contacto para esta petición. Comprueba otras solicitudes de la misma empresa.</p> :
@@ -90,6 +91,7 @@ export default function Bandeja({fuente}: {fuente:Fuente}) {
     <p>Bandeja comercial de todas las solicitudes web. Horas de Madrid.</p>
     <nav aria-label="Filtrar solicitudes">{filtros.map(f=><button key={f} aria-pressed={filtro===f}
        onClick={()=>cargar(f)}>{etiquetas[f]} {filtro===f && lista && <b>{lista.total}</b>}</button>)}</nav>
+    {filtro === "comparativa" && <p>Solicitudes recibidas desde la guía dental en todas las fases. El total incluye las cerradas y las marcadas para no contactar.</p>}
     {aviso && <p role="status">{aviso}</p>}
     {error && <p role="alert">{error}</p>}
     {!error && !lista && <p role="status">Cargando solicitudes…</p>}
@@ -101,7 +103,7 @@ export default function Bandeja({fuente}: {fuente:Fuente}) {
         const vencida=fila.proxima_at && Date.parse(fila.proxima_at)<=ahora;
         return <div key={fila.id} className="cn-grupo">
           <button className="cn-fila" aria-expanded={expandida} onClick={()=>setAbierta(expandida?null:fila.id)}>
-            <span><strong>{fila.nombre}</strong><small>#{fila.id} · {fecha(fila.creado_at)}{fila.origen?.endsWith("/huecos") && " · Recuperación de huecos"}</small></span>
+            <span><strong>{fila.nombre}</strong><small>#{fila.id} · {fecha(fila.creado_at)}{fila.origen?.startsWith("comparativa/") ? " · Comparativa dental" : fila.origen?.endsWith("/huecos") && " · Recuperación de huecos"}</small></span>
             <span><span className={"cn-tag cn-"+fila.fase}>{fases[fila.fase]}</span></span>
             <span>{acciones[fila.fase]}{fila.proxima_at&&<small className={vencida?"cn-aviso":""}>
               {vencida?"Por revisar · ":""}{fecha(fila.proxima_at)}</small>}</span>

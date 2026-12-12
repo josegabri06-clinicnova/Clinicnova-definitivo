@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LEGAL } from '../../../lib/legal-info';
 
-export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
+export default function FinalCTA({ huecos = false, dentalGuide = false }: { huecos?: boolean; dentalGuide?: boolean }) {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -16,16 +16,19 @@ export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || !privacy) return;
     setIsSubmitting(true);
 
     setError(null);
 
     try {
       const query = new URLSearchParams(window.location.search);
+      // Guardamos únicamente el código de procedencia, nunca la URL de referencia.
+      const source = query.get('utm_source') || (dentalGuide && /^https:\/\/(www\.)?google\.(es|com)\//i.test(document.referrer) ? 'google' : null);
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, privacy, page: window.location.pathname, source: query.get('utm_source'), campaign: query.get('utm_campaign') || (huecos ? 'huecos' : null) }),
+        body: JSON.stringify({ ...formData, privacy, page: window.location.pathname, source, campaign: query.get('utm_campaign') || (huecos ? 'huecos' : null) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
@@ -49,17 +52,19 @@ export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
 
       <div className="max-w-4xl mx-auto px-6 relative z-10 text-center">
         <span className="text-xs uppercase tracking-[0.2em] text-neutral-500 font-mono mb-4 block">
-          Puesta en Marcha
+          {dentalGuide ? 'Demo dental · 15 minutos' : 'Puesta en Marcha'}
         </span>
         <h2 className="text-4xl sm:text-6xl md:text-7xl font-semibold tracking-[-0.035em] text-white leading-[1.06] mb-6">
-          ¿Encaja con tu agenda?
+          {dentalGuide ? 'Probemos una cancelación en tu clínica' : '¿Encaja con tu agenda?'}
         </h2>
         <p className="text-lg sm:text-xl text-neutral-400 font-normal leading-relaxed max-w-2xl mx-auto mb-16">
-          En 15 minutos veremos cómo cubrir una cancelación y si encaja con tu programa de citas. Utilizaremos datos ficticios. No incluyas información de pacientes.
+          {dentalGuide
+            ? 'Revisaremos qué agenda utilizas, simularemos un adelanto con dos gabinetes y calcularemos el coste para tu equipo. Solo necesitamos los datos de contacto de la clínica.'
+            : 'En 15 minutos veremos cómo cubrir una cancelación y si encaja con tu programa de citas. Utilizaremos datos ficticios.'} No incluyas información de pacientes.
         </p>
 
         {submitted ? (
-          <div className="max-w-xl mx-auto p-8 rounded-3xl bg-neutral-950/80 border border-emerald-500/30 backdrop-blur-2xl text-center">
+          <div role="status" className="max-w-xl mx-auto p-8 rounded-3xl bg-neutral-950/80 border border-emerald-500/30 backdrop-blur-2xl text-center">
             <span className="text-3xl block mb-2">✓</span>
             <h3 className="text-xl font-medium text-white mb-2">Solicitud recibida con éxito</h3>
             <p className="text-sm text-neutral-400">
@@ -75,7 +80,7 @@ export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
                     Nombre de la clínica
                   </label>
                   <input
-                    type="text"
+                    type="text" autoComplete="organization" maxLength={120}
                     required
                     aria-label="Nombre de la clínica" placeholder="Ej. Clínica Dental Sonrisa"
                     value={formData.name}
@@ -89,7 +94,7 @@ export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
                     Teléfono profesional
                   </label>
                   <input
-                    aria-label="Teléfono profesional" type="tel"
+                    aria-label="Teléfono profesional" type="tel" autoComplete="tel" maxLength={25}
                     required
                     placeholder="+34 600 000 000"
                     value={formData.phone}
@@ -104,7 +109,7 @@ export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
                   Correo Electrónico
                 </label>
                 <input
-                  aria-label="Correo electrónico" type="email"
+                  aria-label="Correo electrónico" type="email" autoComplete="email" maxLength={160}
                   required
                   placeholder="contacto@clinicasonrisa.es"
                   value={formData.email}

@@ -51,6 +51,13 @@ for (const url of urls) {
     assert.ok(desc && !descriptions.has(desc), 'Descripción ausente o repetida');
     titles.add(title);
     descriptions.add(desc);
+    if (pathname === '/blog/software-gestion-clinica-dental-comparativa') {
+      assert.match(title, /software dental con IA/i);
+      for (const fragment of ['Clinic Cloud', 'Dentalink', 'ClinicNova', 'Adelantar cita', 'Mantener cita',
+        '52 visitas adicionales', 'id="contact"', 'href="#contact"', 'Solicitar demostración gratuita']) {
+        assert.ok(html.includes(fragment), 'Falta en la guía dental ' + fragment);
+      }
+    }
     if (pathname === '/blog') {
       for (const item of urls) {
         const path = new URL(item).pathname;

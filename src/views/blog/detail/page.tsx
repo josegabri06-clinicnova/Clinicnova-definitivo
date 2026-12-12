@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { dentalGuidePath } from '@/lib/origen-demo';
+import DentalComparison from './DentalComparison';
 import { useParams, useNavigate } from 'react-router-dom';
 import { blogArticles, BlogSection } from '@/mocks/blog';
 import Navbar from '@/views/home/components/Navbar';
@@ -109,6 +111,8 @@ export default function BlogDetailPage() {
     );
   }
 
+  if ('/blog/' + article.slug === dentalGuidePath) return <DentalComparison article={article} />;
+
   return (
     <div className="min-h-screen bg-white">
       {/* Reading progress bar */}
@@ -215,6 +219,10 @@ export default function BlogDetailPage() {
           {/* Content */}
           <div>
             <ArticleContent sections={article.content} />
+
+            {article.tags.includes('Clínica dental') && <a className="block my-8 text-blue-700 underline" href={dentalGuidePath}>
+              Comparar tres programas dentales con IA y calcular el coste anual
+            </a>}
 
             {/* Tags */}
             <div className="mt-12 pt-8 border-t border-[#F3F4F6]">

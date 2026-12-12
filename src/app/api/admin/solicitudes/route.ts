@@ -30,7 +30,8 @@ export async function GET(req: NextRequest) {
     if (!filtros.includes(filtro) || !Number.isSafeInteger(pagina) || pagina < 0 || pagina > 100000)
       return respuesta({error:"Filtro no válido."},400);
     let query = getServiceClient().from("leads_web").select(campos,{count:"exact"});
-    query = filtro === "abiertas" ? query.in("fase",["pendiente","seguimiento","reservada","realizada"])
+    query = filtro === "comparativa" ? query.like("origen","comparativa/%")
+      : filtro === "abiertas" ? query.in("fase",["pendiente","seguimiento","reservada","realizada"])
       : query.eq("fase",filtro);
     const {data,count,error} = await query.order("proxima_at",{nullsFirst:true,ascending:true})
       .order("creado_at",{ascending:true}).order("id",{ascending:true})

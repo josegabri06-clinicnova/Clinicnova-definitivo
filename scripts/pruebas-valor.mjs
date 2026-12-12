@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { medirAgenda } from "../src/lib/impacto-agenda.ts";
-import { estimarValor } from "../src/lib/valor-huecos.ts";
+import { estimarValor, annualCost, planesSede } from "../src/lib/valor-huecos.ts";
 const hueco = {id_cita:1, id_trabajador:8, estado:"Cancelada", fecha:"2027-03-01T00:15:00", fecha_fin:"2027-03-01T01:15:00"};
 const cita = {...hueco, id_cita:2, estado:"Confirmada", fecha_fin:"2027-03-01T01:00:00"};
 const oferta = {origen:1, destino:2, id_trabajador:8, estado:"aceptada", inicio:hueco.fecha+"Z", fin:hueco.fecha_fin+"Z",
@@ -38,4 +38,11 @@ test("no redondea hacia abajo el umbral y conserva céntimos",()=>{
 test("rechaza datos no válidos",()=>{
   for (const n of [NaN,Infinity,-1,0.5]) assert.equal(estimarValor(n,50,5,190),null);
   assert.equal(estimarValor(2,90,20,0),null);
+});
+test("comparativa dental suma una sola alta y redondea las visitas al final",()=>{
+  const {esencial,clinica}=planesSede;
+  assert.deepEqual(annualCost(esencial.cuota,esencial.alta,"50,00"),{total:2570,visits:52});
+  assert.deepEqual(annualCost(clinica.cuota,clinica.alta,"50"),{total:3970,visits:80});
+  assert.equal(annualCost(190,290,"25.70").visits,100);
+  for(const value of ["","0","-1","1e3","1,002","a"])assert.equal(annualCost(190,290,value).visits,null);
 });

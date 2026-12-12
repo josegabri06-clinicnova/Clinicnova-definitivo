@@ -17,3 +17,11 @@ export function estimarValor(visitas: number, ticket: number, variable: number, 
     umbral: margen > 0 ? Math.ceil(inversion / margen) : null,
   };
 }
+
+// El umbral anual incluye el alta una vez. Redondear visitas solo después de dividir.
+export function annualCost(monthly: number, setup: number, margin: string) {
+  const total = monthly * 12 + setup;
+  const amount = margin.trim().replace(',', '.');
+  const cents = /^\d{1,6}(?:\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : 0;
+  return { total, visits: cents > 0 ? Math.ceil(Math.round(total * 100) / cents) : null };
+}

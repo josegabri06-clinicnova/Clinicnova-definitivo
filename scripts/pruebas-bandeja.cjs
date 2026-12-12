@@ -37,6 +37,7 @@ function entorno(superadmin=true){
         Object.assign(fila,body);
         return responde({id:1});
       }
+      if(q.origen && (q.origen!=="like.comparativa/%" || !fila.origen.startsWith("comparativa/")))return responde([]);
       if(q.fase==="not.in.(cerrada,excluida)"&&["cerrada","excluida"].includes(fila.fase))return responde([]);
       return responde([Object.fromEntries(q.select.split(",").map(k=>[k,fila[k]]))]);
     }}
@@ -56,8 +57,8 @@ function entorno(superadmin=true){
   return {llamadas,
     get:(qs="")=>api.GET(new Request("https://prueba.invalid/?"+qs)),
     patch:body=>api.PATCH(peticion("PATCH",body)),
-    web:()=>entrada.POST(peticion("POST",{name:"Empresa ficticia",email:"a@example.invalid",phone:"000000000",
-      page:"/clinicas-dentales",source:"socio",campaign:"taller",privacy:true}))};
+    web:(changes={})=>entrada.POST(peticion("POST",{name:"Empresa ficticia",email:"a@example.invalid",phone:"000000000",
+      page:"/clinicas-dentales",source:"socio",campaign:"taller",privacy:true,...changes}))};
 }
 const cambio={id:1,revision:0,fase:"reservada",hora:"2037-01-19T10:00"};
 test("usuario de clínica sin acceso a la bandeja, datos o cambios",async()=>{
@@ -97,4 +98,18 @@ test("rechaza datos sin validar antes de consultar la base",async()=>{
 test("rechaza horas ambiguas o inexistentes en Madrid",()=>{
   for(const hora of ["2026-03-29T02:30","2026-10-25T02:30"])assert.equal(core.validarCambio({...cambio,hora},0),null);
   assert.equal(core.validarCambio({...cambio,hora:"2026-07-14T10:00"},0).proxima_at,"2026-07-14T08:00:00.000Z");
+});
+test("comparativa dental en la bandeja de dirección, con o sin campaña",async()=>{
+  const e=entorno();
+  const filtro="filtro=comparativa";
+  await e.web();
+  assert.equal((await (await e.get(filtro)).json()).filas.length,0);
+  for(const [source,campaign,tag] of [["google","huecos","google/huecos"],[null,null,"sin_fuente/general"],["socio","taller","socio/taller"]]){
+    const res=await e.web({page:"/blog/software-gestion-clinica-dental-comparativa",source,campaign});
+    assert.equal(res.status,200);
+    const {filas}=await (await e.get(filtro)).json();
+    assert.equal(filas[0].origen,"comparativa/"+tag);
+    assert.ok(!("email" in filas[0]) && !("telefono" in filas[0]));
+  }
+  assert.equal((await entorno(false).get(filtro)).status,403);
 });

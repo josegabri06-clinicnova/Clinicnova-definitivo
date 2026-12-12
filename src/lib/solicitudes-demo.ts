@@ -9,7 +9,7 @@ export const fases = {
   excluida: "No contactar",
 };
 export type Fase = keyof typeof fases;
-export const filtros = ["abiertas", "reservada", "cerrada", "excluida"] as const;
+export const filtros = ["abiertas", "reservada", "cerrada", "excluida", "comparativa"] as const;
 export type Filtro = typeof filtros[number];
 export const limite = 20;
 export const zona = "Europe/Madrid";
