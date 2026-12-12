@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { ESTADOS_CITA, getEstadoCita, isAsistenciaSinConfirmar, AVISOS_ASISTENCIA } from '@/lib/estados-cita';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
 import { useDoctorSession } from '../../../context/DoctorSessionContext';
+import Rentabilidad from './components/Rentabilidad';
 import RevisionAdelanto from './components/RevisionAdelanto';
 import AppointmentModal from './components/AppointmentModal';
 import ImportAppointmentsModal from './components/ImportAppointmentsModal';
@@ -553,6 +554,7 @@ export default function CitasPage() {
               ))}
             </details>
           )}
+          {currentUser.isAdmin && !isDoctorMode && <Rentabilidad key={currentUser.id_clinica} zona={actividad.zona} />}
         </section>
       )}
 

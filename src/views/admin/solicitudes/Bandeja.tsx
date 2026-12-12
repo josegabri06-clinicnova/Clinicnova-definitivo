@@ -3,6 +3,7 @@ import { DateTime } from "luxon";
 import { fases, filtros, limite, requiereHora, zona, validarCambio,
   type Fase, type Filtro, type Fuente, type Solicitud, type Contacto } from "@/lib/solicitudes-demo";
 import "./bandeja.css";
+import RespuestaHuecos from "./RespuestaHuecos";
 
 const etiquetas = {abiertas:"Abiertas",reservada:"Demos reservadas",cerrada:"Cerradas",excluida:"No contactar"};
 const acciones = {pendiente:"Revisar petición",seguimiento:"Retomar conversación",reservada:"Comprobar asistencia",
@@ -40,6 +41,7 @@ function Ficha({fila,fuente,actualizar}: {fila:Solicitud; fuente:Fuente; actuali
         {contacto && <p><b>{contacto.email}</b><br/>{contacto.telefono}</p>}
         <button disabled={ocupado} onClick={()=>contacto?setContacto(null):ver()}>
           {contacto?"Ocultar contacto":"Mostrar contacto"}</button>
+        {fila.origen?.endsWith("/huecos") && fase === fila.fase && <RespuestaHuecos fase={fila.fase}/>}
       </div>}
     </div>
     {fila.fase==="excluida"? <p>Se ha bloqueado el contacto para esta petición. Comprueba otras solicitudes de la misma empresa.</p> :
@@ -99,7 +101,7 @@ export default function Bandeja({fuente}: {fuente:Fuente}) {
         const vencida=fila.proxima_at && Date.parse(fila.proxima_at)<=ahora;
         return <div key={fila.id} className="cn-grupo">
           <button className="cn-fila" aria-expanded={expandida} onClick={()=>setAbierta(expandida?null:fila.id)}>
-            <span><strong>{fila.nombre}</strong><small>#{fila.id} · {fecha(fila.creado_at)}</small></span>
+            <span><strong>{fila.nombre}</strong><small>#{fila.id} · {fecha(fila.creado_at)}{fila.origen?.endsWith("/huecos") && " · Recuperación de huecos"}</small></span>
             <span><span className={"cn-tag cn-"+fila.fase}>{fases[fila.fase]}</span></span>
             <span>{acciones[fila.fase]}{fila.proxima_at&&<small className={vencida?"cn-aviso":""}>
               {vencida?"Por revisar · ":""}{fecha(fila.proxima_at)}</small>}</span>

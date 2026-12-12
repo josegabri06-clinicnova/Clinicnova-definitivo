@@ -64,10 +64,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   // 3. Páginas de Especialidad
   if (fullPath === 'clinicas-dentales') {
+    const title = 'Recupera huecos en tu clínica dental por WhatsApp';
+    const description = 'Simula una cancelación y un adelanto por WhatsApp. Calcula cuántas visitas adicionales cubrirían el coste y pide una demo de 15 minutos.';
     return {
-      title: 'Software para Clínicas Dentales con WhatsApp e IA | ClinicNova',
-      description:
-        'Automatiza citas de revisiones, limpiezas e implantes. Recordatorios interactivos anti-ausencias e integración directa con Google Calendar.',
+      title, description,
+      openGraph: {
+        title, description, siteName: 'ClinicNova', locale: 'es_ES', type: 'website',
+        url: siteUrl + '/clinicas-dentales', images: ['/original-icon.png'],
+      },
+      twitter: { card: 'summary', title, description, images: ['/original-icon.png'] },
       alternates: {
         canonical: `${siteUrl}/clinicas-dentales`,
       },

@@ -35,3 +35,20 @@ bash scripts/pruebas-adelantos-sql.sh
 ```
 
 El primer comando simula Supabase, Meta y Google. El segundo crea una base desechable con datos ficticios y dos conexiones concurrentes. Solo escucha en un socket privado. No usa la base de producción.
+
+## Informe mensual de Dirección
+
+Con el perfil de Dirección, abre **Citas → Recuperación de huecos → Ver rentabilidad mensual**. La consulta de solo lectura usa la migración existente. Los totales cubren la sede completa, aunque el calendario esté filtrado por profesional. Cambia de mes o pulsa Actualizar informe para volver a consultar. Al cerrar o actualizar se descartan los supuestos.
+
+- El mes corresponde al inicio del hueco en la zona de la clínica. La actividad operativa de 14 días tiene un criterio distinto.
+- El denominador suma horas de inicio distintas por profesional con una cancelación, incluidas las que no generaron oferta. Una cancelación sin profesional cuenta por separado. Sin cancelaciones no se presenta porcentaje.
+- El numerador exige una aceptación y que la cita siga en ese hueco, con el mismo profesional y duración, confirmada o completada. Incluye horas futuras y recuperaciones desde recepción. Un hueco de una hora ocupado por una revisión de 45 minutos suma 45 minutos. La agenda puede cambiar posteriormente. Un mes anterior a la activación puede tener cancelaciones sin seguimiento.
+- La estimación económica usa las visitas adicionales que la dirección atribuya a los horarios liberados, con un máximo de una por adelanto. Introduce cero cuando solo haya cambios de fecha. Contrasta al cierre con asistencia, cobros y el volumen habitual de la sede. Las citas pueden completarse automáticamente.
+- La facturación adicional potencial multiplica esas visitas por el ingreso medio. El margen unitario resta los costes variables. El ROI mensual divide el margen total menos el coste del mes entre dicho coste. El umbral es el primer número entero de visitas que cubre el coste con margen positivo. Usa importes en la misma base fiscal. El cálculo no incluye ahorros de recepción.
+- Descargar resumen genera un archivo local con agregados y, si están completos, los supuestos económicos. No contiene identificadores de pacientes.
+
+## Recorrido comercial
+
+La simulación pública funciona sin conexión a la agenda. Para distinguir solicitudes usa /clinicas-dentales?utm_source=referido&utm_campaign=huecos. También se aceptan socio, linkedin, qr y google como fuentes. En /admin/solicitudes se muestra el origen de la petición. La etiqueta identifica la campaña, no demuestra que la persona haya usado el simulador ni que haya contratado.
+
+Las peticiones de esta campaña permiten copiar una respuesta o, tras marcar la demostración realizada, una propuesta orientativa. No hay envío automático. Las cifras de la calculadora no se incluyen en el formulario. La bandeja requiere la tabla leads_web y su migración de solicitudes de demo.

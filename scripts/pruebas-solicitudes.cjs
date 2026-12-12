@@ -57,3 +57,10 @@ test('fallo de persistencia no devuelve éxito',async()=>{
   assert.equal(res.status,500)
   assert.equal((await res.json()).success,false)
 })
+test('campaña de huecos guarda la fuente sin cifras económicas',async()=>{
+  const {rows,post}=simulate()
+  assert.equal((await post({source:'referido',campaign:'huecos',visitas:9,ticket:90})).status,200)
+  assert.equal(rows[0].origen,'dental/referido/huecos')
+  assert.equal(rows[0].ticket,undefined)
+  assert.equal(rows[0].visitas,undefined)
+})

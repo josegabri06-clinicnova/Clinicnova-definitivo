@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import ClientHome from "./ClientHome";
 
 export const metadata: Metadata = {
-  title: "ClinicNova | Software Clínico & Asistente IA para WhatsApp 24/7",
+  title: "Recuperación automática de huecos por WhatsApp para clínicas",
   description:
     "Automatiza la captación de citas, recordatorios interactivos y rescate de cancelaciones por WhatsApp 24/7 en tu clínica dental, estética o médica.",
   alternates: {
     canonical: "https://clinic-nova.com",
   },
   openGraph: {
-    title: "ClinicNova | Software Clínico & Asistente IA para WhatsApp 24/7",
+    title: "Recuperación automática de huecos por WhatsApp para clínicas",
     description:
-      "Automatiza citas y recordatorios en tu clínica médica, dental o estética con WhatsApp Business.",
+      "Simula un adelanto de cita y calcula cuántas visitas adicionales cubrirían el coste en tu clínica.",
     url: "https://clinic-nova.com",
     siteName: "ClinicNova",
     type: "website",

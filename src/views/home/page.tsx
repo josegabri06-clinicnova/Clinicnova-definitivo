@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import Calculadora from './components/Calculadora';
 import Hero from './components/Hero';
 import Benefits from './components/Benefits';
 
@@ -8,7 +9,8 @@ import Pricing from './components/Pricing';
 import FAQ from './components/FAQ';
 import FinalCTA from './components/FinalCTA';
 import Footer from './components/Footer';
-export default function HomePage() {
+export default function HomePage({ dental = false }: { dental?: boolean }) {
+  const [probado, marcar] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const navigate = useNavigate();
 
@@ -35,17 +37,17 @@ export default function HomePage() {
     <div className="min-h-screen bg-[#000000] text-neutral-100 font-sans selection:bg-blue-600 selection:text-white antialiased">
       <Navbar isScrolled={isScrolled} />
 
-      <Hero />
+      <Hero dental={dental} alProbar={() => marcar(true)} />
+
+      <Calculadora alSolicitar={() => marcar(true)} />
 
       <Benefits />
-
-      <a className="block p-5 text-center text-sky-300 underline" href="/clinicas-dentales">Ver el ejemplo de una clínica dental →</a>
 
       <Pricing />
 
       <FAQ />
 
-      <FinalCTA />
+      <FinalCTA huecos={dental || probado} />
 
       <Footer />
     </div>

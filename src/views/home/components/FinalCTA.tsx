@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LEGAL } from '../../../lib/legal-info';
 
-export default function FinalCTA() {
+export default function FinalCTA({ huecos = false }: { huecos?: boolean }) {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -25,7 +25,7 @@ export default function FinalCTA() {
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, privacy, page: window.location.pathname, source: query.get('utm_source'), campaign: query.get('utm_campaign') }),
+        body: JSON.stringify({ ...formData, privacy, page: window.location.pathname, source: query.get('utm_source'), campaign: query.get('utm_campaign') || (huecos ? 'huecos' : null) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
@@ -55,7 +55,7 @@ export default function FinalCTA() {
           ¿Encaja con tu agenda?
         </h2>
         <p className="text-lg sm:text-xl text-neutral-400 font-normal leading-relaxed max-w-2xl mx-auto mb-16">
-          Solicita una demo de 15 minutos con datos de ejemplo. No incluyas información de pacientes.
+          En 15 minutos veremos cómo cubrir una cancelación y si encaja con tu programa de citas. Utilizaremos datos ficticios. No incluyas información de pacientes.
         </p>
 
         {submitted ? (

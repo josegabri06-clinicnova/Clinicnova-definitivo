@@ -1,3 +1,5 @@
+import { planesSede } from '@/lib/valor-huecos';
+
 type Plan = {
   id: string;
   name: string;
@@ -15,9 +17,9 @@ const PLANS: Plan[] = [
     id: 'esencial',
     name: 'Esencial',
     audience: '1 sede · hasta 2 profesionales',
-    price: '190',
+    price: String(planesSede.esencial.cuota),
     priceUnit: '/ mes',
-    setup: '290 € de alta',
+    setup: planesSede.esencial.alta + ' € de alta',
     features: [
       'WhatsApp Business con asistente de IA opcional',
       'Recordatorios con botones para confirmar, cambiar o anular',
@@ -30,9 +32,9 @@ const PLANS: Plan[] = [
     id: 'clinica',
     name: 'Clínica',
     audience: '1 sede · hasta 6 profesionales',
-    price: '290',
+    price: String(planesSede.clinica.cuota),
     priceUnit: '/ mes',
-    setup: '490 € de alta',
+    setup: planesSede.clinica.alta + ' € de alta',
     highlighted: true,
     features: [
       'Todo lo del plan Esencial',
