@@ -93,7 +93,7 @@ export default function AppointmentModal({
     const tags: string[] = [];
     if (raw.includes('[48h_sent]')) tags.push('Aviso WhatsApp 48h enviado');
     if (raw.includes('[24h_sent]')) tags.push('Aviso WhatsApp 24h enviado');
-    if (raw.includes('[oferta_adelanto_pendiente:')) tags.push('Oferta Anti-Huecos aceptada');
+    if (raw.includes('[oferta_adelanto_pendiente:')) tags.push('Oferta antigua sin confirmar');
 
     // 4. Limpiar tokens técnicos, pipes y espacios sobrantes
     clean = clean

@@ -50,13 +50,13 @@ import {
 import { FlowBookingData, FlowModifyData, AppointmentRecord } from "./types";
 import {
   triggerSlotRecovery,
-  handleClaimRecoveredSlot,
-  handleDeclineRecoveredSlot,
+  responderAdelanto,
 } from "./slot-recovery";
 import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
 import { toggleChatTakeover } from "./chat-store";
 import {
   avisoPrimerContacto,
+  normalizarTelefono,
   esPeticionAlta,
   esPeticionBaja,
   esPeticionPersona,
@@ -168,105 +168,10 @@ export async function processIncomingMessage({
     console.warn("[Bot Engine] No se pudo enviar el aviso de privacidad:", err);
   }
 
-  // 0. Si el usuario responde a una oferta del Motor Anti-Huecos (rec_yes_ / rec_no_ o botones de plantilla Meta)
-  // Las palabras "adelantar" / "mantener" escritas a mano solo cuentan como respuesta a una oferta
-  // del Motor Anti-Huecos si el mensaje es corto Y el paciente tiene (o acaba de tener) una oferta.
-  // Antes cualquier frase con "mantener" (p. ej. "¿cómo mantengo la higiene?") disparaba la respuesta de la oferta.
-  const textLooksLikeSlotReply =
-    !buttonId &&
-    normalizedText.length > 0 &&
-    normalizedText.length <= 40 &&
-    /(adelantar|mantener)/.test(normalizedText);
-  const textSlotReplyAllowed = textLooksLikeSlotReply ? await phoneHasSlotOffer(from) : false;
-
-  const isSlotAccept =
-    normalizedButton.startsWith("rec_yes_") ||
-    normalizedButton.includes("adelantar") ||
-    normalizedButton.includes("si, adelantar") ||
-    normalizedButton.includes("sí, adelantar") ||
-    (textSlotReplyAllowed && normalizedText.includes("adelantar"));
-
-  const isSlotDecline =
-    normalizedButton.startsWith("rec_no_") ||
-    normalizedButton.includes("mantener") ||
-    (textSlotReplyAllowed && !normalizedText.includes("adelantar") && normalizedText.includes("mantener"));
-
-  if (isSlotAccept) {
-    let candidateCitaId: string | undefined;
-    let claimToken: string | undefined;
-
-    if (normalizedButton.startsWith("rec_yes_")) {
-      const parts = buttonId!.split("_");
-      candidateCitaId = parts[2];
-      claimToken = parts.slice(3).join("_");
-    } else if (supabase) {
-      const normFrom = from.replace(/\D/g, "");
-      const shortFrom = normFrom.startsWith("34") ? normFrom.slice(2) : normFrom;
-      const fullWithPlus = `+${normFrom}`;
-
-      // 1. Buscar si tiene oferta pendiente explícita en notas
-      const { data: pendingCitas } = await supabase
-        .from("citas_generadas_v2")
-        .select("id_cita, notas")
-        .or(`telefono.eq.${normFrom},telefono.eq.${shortFrom},telefono.eq.${fullWithPlus}`)
-        .in("estado", ["Confirmada", "confirmada", "Pendiente", "pendiente"])
-        .like("notas", "%[oferta_adelanto_pendiente:%")
-        .order("id_cita", { ascending: false })
-        .limit(1);
-
-      if (pendingCitas && pendingCitas.length > 0) {
-        candidateCitaId = String(pendingCitas[0].id_cita);
-        const match = pendingCitas[0].notas?.match(/\[oferta_adelanto_pendiente:(.*?)\]/);
-        if (match) claimToken = match[1];
-      } else {
-        // 2. Comprobar si tenía una oferta que acaba de expirar/ser ganada por otro paciente
-        const { data: expiredCitas } = await supabase
-          .from("citas_generadas_v2")
-          .select("id_cita, fecha, notas, nombre_cliente")
-          .or(`telefono.eq.${normFrom},telefono.eq.${shortFrom},telefono.eq.${fullWithPlus}`)
-          .in("estado", ["Confirmada", "confirmada", "Pendiente", "pendiente"])
-          .like("notas", "%[oferta_adelanto_expirada:%")
-          .order("id_cita", { ascending: false })
-          .limit(1);
-
-        if (expiredCitas && expiredCitas.length > 0) {
-          const expC = expiredCitas[0];
-          const expDate = (expC.fecha || "").split("T")[0];
-          const expTime = (expC.fecha || "").includes("T") ? expC.fecha.split("T")[1].slice(0, 5) : "";
-          return sendTextMessage(
-            from,
-            `¡Hola *${expC.nombre_cliente || "Paciente"}*! 👋\n\n` +
-            `Este hueco libre ya fue adjudicado al primer paciente que confirmó hace unos instantes.\n\n` +
-            `🛡️ *Tu cita programada para el ${expDate}${expTime ? ` a las ${expTime} h` : ""} sigue 100% confirmada y asegurada*.\n\n` +
-            `¡Te avisaremos de inmediato si surge otra oportunidad de adelanto! 👍🦷`,
-            targetPhoneId
-          );
-        }
-      }
-    }
-
-    if (candidateCitaId && claimToken) {
-      return handleClaimRecoveredSlot({
-        candidateCitaId,
-        claimToken,
-        fromPhone: from,
-        targetPhoneId,
-      });
-    } else {
-      console.warn(`[Bot Engine] isSlotAccept activo pero cita o token no localizado para ${from}.`);
-      return sendTextMessage(
-        from,
-        "Hemos recibido tu interés en adelantar tu cita. En este momento no hay un hueco disponible asignado a tu perfil. Tu cita programada se mantiene sin ningún cambio. ¡Muchas gracias!",
-        targetPhoneId
-      );
-    }
-  }
-
-  if (isSlotDecline) {
-    return handleDeclineRecoveredSlot({
-      fromPhone: from,
-      targetPhoneId,
-    });
+  // Solo un botón asociado a una oferta concreta puede cambiar la agenda.
+  if (phoneNumberId && (/^rec_(yes|no)_/.test(normalizedButton) ||
+      /^(sí, adelantar cita|mantener mi cita)$/.test(normalizedButton))) {
+    return responderAdelanto(normalizedButton, from, clinic.id_clinica, phoneNumberId);
   }
 
   // Notas de voz, fotos y documentos: el bot no puede interpretarlos, así que responde con algo útil
@@ -1479,6 +1384,27 @@ export async function startReplicaManageFlow(
   );
 }
 
+function citaDelPaciente(appt: AppointmentRecord, telefono: string, clinicId: number) {
+  return Number(appt.id_clinica) === Number(clinicId) && !!telefono &&
+    normalizarTelefono(String(appt.patient_phone).replace(/^00/, "")) === normalizarTelefono(telefono);
+}
+
+async function cancelarDesdeWhatsApp(appt: AppointmentRecord, telefono: string, clinicId: number) {
+  if (!supabase || !appt.id || !citaDelPaciente(appt, telefono, clinicId) ||
+      !["confirmada", "pendiente"].includes(appt.estado_cita?.toLowerCase() || "") ||
+      !(Date.parse(appt.start_time) > Date.now())) return false;
+  const { data, error } = await supabase.from("citas_generadas_v2")
+    .update({ estado: "Cancelada", updated_at: new Date().toISOString() })
+    .eq("id_clinica", clinicId).eq("id_cita", appt.id).eq("telefono", appt.patient_phone)
+    .eq("fecha", appt.start_time).eq("estado", appt.estado_cita).select("id_cita").maybeSingle();
+  if (error || !data) return false;
+  clearSlotsCache();
+  const calendario = appt.worker_id ? await getCalendarForWorker(appt.worker_id, clinicId) : null;
+  await deleteCalendarAppointment(appt.google_calendar_event_id, calendario || undefined);
+  await triggerSlotRecovery({ cancelledAppointmentId: appt.id, clinicId });
+  return true;
+}
+
 /**
  * PANTALLA CANCELAR_CITA: Preguntar Confirmación
  */
@@ -1492,12 +1418,12 @@ export async function handleReplicaCancelConfirmation(
   if (apptId) {
     appt = await getAppointmentById(apptId);
   }
-  if (!appt) {
+  if (!appt && !apptId) {
     const upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
     if (upcoming.length > 0) appt = upcoming[0];
   }
 
-  if (!appt) {
+  if (!appt || !citaDelPaciente(appt, to, clinic.id_clinica) || appt.status === "CANCELLED") {
     return sendTextMessage(
       to,
       `ℹ️ No hemos encontrado la cita seleccionada para cancelar. Escribe *"Gestionar"* para ver tus citas activas.`,
@@ -1540,39 +1466,12 @@ export async function executeReplicaCancellation(
   if (apptId) {
     appt = await getAppointmentById(apptId);
   }
-  if (!appt) {
+  if (!appt && !apptId) {
     const upcoming = await getUpcomingAppointments(to, clinic.id_clinica, 0);
     if (upcoming.length > 0) appt = upcoming[0];
   }
 
-  if (appt) {
-    await deleteCalendarAppointment(
-      appt.google_calendar_event_id,
-      appt.start_time,
-      to
-    );
-    if (appt.id) {
-      await updateAppointmentRecord(appt.id, { status: "CANCELLED" });
-
-      const cancelDate = appt.appointment_date || (appt.start_time ? appt.start_time.split("T")[0] : "");
-      const cancelTime = appt.start_time && appt.start_time.includes("T")
-        ? appt.start_time.split("T")[1].slice(0, 5)
-        : "10:00";
-
-      triggerSlotRecovery({
-        cancelledAppointmentId: appt.id,
-        date: cancelDate,
-        time: cancelTime,
-        workerId: (await resolverTrabajador(clinic.id_clinica, appt.worker_id ?? appt.doctor_name)) ?? 0,
-        clinicId: clinic.id_clinica || 1,
-        clinicName: clinic.nombre_clinica,
-        targetPhoneId: phoneNumberId || clinic.phone_number_id,
-        cancelledPatientPhone: to,
-      }).catch((err) => console.error("[Bot Engine] Error disparando Slot Recovery:", err));
-    }
-
-    clearSlotsCache(appt.appointment_date);
-
+  if (appt && await cancelarDesdeWhatsApp(appt, to, clinic.id_clinica)) {
     await updateSession({
       patientPhone: to,
       selectedAppointmentId: undefined,
@@ -1864,13 +1763,14 @@ export async function handleFlowSubmission(
     if (selectedId && selectedId !== "sin_citas") {
       appt = await getAppointmentById(selectedId);
     }
-    if (!appt) {
+    if (!appt && (!selectedId || selectedId === "sin_citas")) {
       const upcoming = await getUpcomingAppointments(from, clinic.id_clinica, 4);
       if (upcoming.length > 0) {
         appt = upcoming[0];
       }
     }
 
+    if (appt && !citaDelPaciente(appt, from, clinic.id_clinica)) appt = null;
     if (appt) {
       const apptDt = appt.start_time
         ? DateTime.fromISO(appt.start_time, { zone: tz })
@@ -1889,36 +1789,7 @@ export async function handleFlowSubmission(
 
     // A.1: CANCELAR CITA
     if (isCancel) {
-      if (appt) {
-        await deleteCalendarAppointment(
-          appt.google_calendar_event_id,
-          appt.start_time,
-          from
-        );
-        console.log(`[Bot Engine] 🗑️ Evento Google Calendar borrado: ${appt.google_calendar_event_id || appt.start_time}`);
-
-        if (appt.id) {
-          await updateAppointmentRecord(appt.id, { status: "CANCELLED" });
-
-          // ⚡ Motor Anti-Huecos de Citas Canceladas (Slot Recovery Engine)
-          const cancelDate = appt.appointment_date || (appt.start_time ? appt.start_time.split("T")[0] : "");
-          const cancelTime = appt.start_time && appt.start_time.includes("T")
-            ? appt.start_time.split("T")[1].slice(0, 5)
-            : "10:00";
-
-          triggerSlotRecovery({
-            cancelledAppointmentId: appt.id,
-            date: cancelDate,
-            time: cancelTime,
-            workerId: (await resolverTrabajador(clinic.id_clinica, appt.worker_id ?? appt.doctor_name)) ?? 0,
-            clinicId: clinic.id_clinica || 1,
-            clinicName: clinic.nombre_clinica,
-            targetPhoneId: phoneNumberId || clinic.phone_number_id,
-            cancelledPatientPhone: from,
-          }).catch((err) => console.error("[Bot Engine] Error disparando Slot Recovery:", err));
-        }
-        clearSlotsCache(appt.appointment_date);
-
+      if (appt && await cancelarDesdeWhatsApp(appt, from, clinic.id_clinica)) {
         const startDt = appt.start_time
           ? DateTime.fromISO(appt.start_time, { zone: tz })
           : null;
@@ -2191,27 +2062,6 @@ export async function handleFlowSubmission(
   return sendTextMessage(from, mensajeConfirmacion, clinic.phone_number_id);
 }
 
-
-/**
- * ¿Tiene este teléfono una oferta del Motor Anti-Huecos pendiente o recién adjudicada?
- * Se usa para no confundir textos con "adelantar"/"mantener" con respuestas a la oferta.
- */
-async function phoneHasSlotOffer(phone: string): Promise<boolean> {
-  if (!supabase) return false;
-  const normFrom = phone.replace(/\D/g, "");
-  const shortFrom = normFrom.startsWith("34") ? normFrom.slice(2) : normFrom;
-  try {
-    const { data } = await supabase
-      .from("citas_generadas_v2")
-      .select("id_cita")
-      .or(`telefono.eq.${normFrom},telefono.eq.${shortFrom},telefono.eq.+${normFrom}`)
-      .like("notas", "%[oferta_adelanto_%")
-      .limit(1);
-    return Boolean(data && data.length > 0);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Responde con el asistente IA y ejecuta la acción que decide:

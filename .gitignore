@@ -42,3 +42,6 @@ next-env.d.ts
 
 # legacy exports
 project-14656834/
+
+# Estado local de la CLI de Supabase
+supabase/.temp/

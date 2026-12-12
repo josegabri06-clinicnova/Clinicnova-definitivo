@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   supabase,
   getOrCreateCliente,
+  getCalendarForWorker,
   resolverTrabajador,
   buscarClinica,
   mapWorkerIdToDoctorName,
@@ -27,7 +28,7 @@ import {
   deleteCalendarAppointment,
   clearSlotsCache,
 } from "@/lib/google-calendar";
-import { triggerSlotRecovery } from "@/lib/slot-recovery";
+import { actividadAdelantos, triggerSlotRecovery } from "@/lib/slot-recovery";
 import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { DateTime } from "luxon";
 import { getDoctorPalette } from "@/lib/doctor-palette";
@@ -247,7 +248,10 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return NextResponse.json({ success: true, citas, doctores });
+    const adelantos = await actividadAdelantos(clinicId).catch(() => ({
+      motivo: "No se ha podido comprobar el servicio", filas: [], zona: "Europe/Madrid",
+    }));
+    return NextResponse.json({ success: true, citas, doctores, adelantos });
   } catch (error: any) {
     if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Citas API] Excepción en GET:", error);
@@ -351,6 +355,11 @@ export async function POST(request: NextRequest) {
       }
       body = { ...camposReserva(rawBody), action: "create", clinicId: clinicaPublica.id_clinica, telefono: rawBody.telefono, estado: "Pendiente", notas: "" };
     }
+    // Al cancelar desde edición conservamos el intervalo y titular originales.
+    if (body.id_cita && (body.action === "cancel" ||
+        (["update", "status_change"].includes(body.action) && body.estado === "Cancelada"))) {
+      body = { action: "cancel", id_cita: body.id_cita, clinicId: body.clinicId };
+    }
     const {
       action = "create", // 'create' | 'update' | 'status_change' | 'cancel'
       id_cita,
@@ -436,8 +445,9 @@ export async function POST(request: NextRequest) {
     const durationMinutes = Number(duracion) > 0 ? Number(duracion) : 30;
 
     // Procesar fecha y hora con duración exacta
-    const dateToParse = fecha || (previousRecord?.fecha ? previousRecord.fecha.split("T")[0] : undefined);
-    const timeToParse = hora || (previousRecord?.fecha && previousRecord.fecha.includes("T") ? previousRecord.fecha.split("T")[1].slice(0, 5) : undefined);
+    const anterior = previousRecord?.fecha ? DateTime.fromISO(previousRecord.fecha, { zone: clinic.timezone || "Europe/Madrid" }) : null;
+    const dateToParse = fecha || anterior?.toISODate() || undefined;
+    const timeToParse = hora || anterior?.toFormat("HH:mm");
     const dtInfo = parseSafeDateTime(dateToParse, timeToParse, durationMinutes);
 
     let clienteId: number | null = previousRecord?.id_cliente ?? null;
@@ -456,6 +466,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Falta el teléfono del paciente." }, { status: 400 });
     }
 
+    const calendario = workerId ? await getCalendarForWorker(workerId, resolvedClinicId) || undefined : undefined;
     if (action === "create") {
       // 1. Guardar en Base de Datos con duración y doctor real
       const { data, error } = await supabase
@@ -487,6 +498,7 @@ export async function POST(request: NextRequest) {
       // 2. Sincronizar con Google Calendar bloqueando todo el intervalo de la duración (ej. 60 min)
       try {
         const calId = await createCalendarAppointment({
+          calendarId: calendario,
           patientName: targetName,
           patientPhone: cleanPhone,
           startIso: dtInfo.gcalStart,
@@ -539,11 +551,12 @@ export async function POST(request: NextRequest) {
             savedRecord.id_googlecalendar,
             dtInfo.gcalStart,
             dtInfo.gcalEnd,
-            undefined,
+            calendario,
             { summary: calSummary, description: calDescription }
           );
         } else {
           const calId = await createCalendarAppointment({
+            calendarId: calendario,
             patientName: targetName,
             patientPhone: cleanPhone,
             startIso: dtInfo.gcalStart,
@@ -562,15 +575,22 @@ export async function POST(request: NextRequest) {
 
     } else if ((action === "status_change" || action === "cancel") && id_cita) {
       const newStatus = action === "cancel" ? "Cancelada" : estado;
-      const { data, error } = await supabase
+      const cambio = supabase
         .from("citas_generadas_v2")
         .update({
           estado: newStatus,
           updated_at: new Date().toISOString()
         })
         .eq("id_cita", parseInt(id_cita))
-        .select("*")
-        .single();
+        .eq("id_clinica", resolvedClinicId);
+      if (newStatus === "Cancelada") {
+        if (!previousRecord || !["confirmada", "pendiente"].includes(previousRecord.estado?.toLowerCase())) {
+          return NextResponse.json({ success: false, error: "La cita ya no está activa." }, { status: 409 });
+        }
+        cambio.eq("estado", previousRecord.estado).eq("fecha", previousRecord.fecha);
+      }
+      const { data, error } = await cambio.select("*").maybeSingle();
+      if (!error && !data) return NextResponse.json({ success: false, error: "La cita ha cambiado. Actualiza la agenda." }, { status: 409 });
 
       if (error) throw error;
       savedRecord = data;
@@ -602,36 +622,9 @@ export async function POST(request: NextRequest) {
 
       // Si se cancela, eliminar de Google Calendar y disparar el Motor Anti-Huecos
       if (newStatus === "Cancelada") {
-        try {
-          await deleteCalendarAppointment(
-            savedRecord?.id_googlecalendar || previousRecord?.id_googlecalendar,
-            savedRecord?.fecha || previousRecord?.fecha,
-            cleanPhone
-          );
-        } catch (calErr) {
-          console.warn("[Citas API] Error eliminando de Google Calendar:", calErr);
-        }
-
-        // ⚡ Motor Anti-Huecos de Citas Canceladas (Slot Recovery Engine)
-        const cancelDate = (savedRecord?.fecha || previousRecord?.fecha || "").split("T")[0];
-        const cancelTime = (savedRecord?.fecha || previousRecord?.fecha || "").includes("T")
-          ? (savedRecord?.fecha || previousRecord?.fecha).split("T")[1].slice(0, 5)
-          : "10:00";
-
-        try {
-          await triggerSlotRecovery({
-            cancelledAppointmentId: id_cita,
-            date: cancelDate,
-            time: cancelTime,
-            workerId: savedRecord?.id_trabajador || previousRecord?.id_trabajador || 1,
-            clinicId: savedRecord?.id_clinica || previousRecord?.id_clinica || clinic.id_clinica,
-            clinicName: resolvedClinicName,
-            targetPhoneId: clinic.phone_number_id,
-            cancelledPatientPhone: cleanPhone || targetPhone,
-          });
-        } catch (err) {
-          console.error("[Citas API] Error disparando Slot Recovery:", err);
-        }
+        clearSlotsCache();
+        await deleteCalendarAppointment(savedRecord.id_googlecalendar, calendario);
+        await triggerSlotRecovery({ cancelledAppointmentId: savedRecord.id_cita, clinicId: resolvedClinicId });
       }
     }
 

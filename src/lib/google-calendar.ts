@@ -398,8 +398,6 @@ export async function updateCalendarAppointment(
  */
 export async function deleteCalendarAppointment(
   eventId?: string | null,
-  startTimeIso?: string | null,
-  patientPhone?: string | null,
   calendarIdOverride?: string
 ): Promise<boolean> {
   const calendar = getCalendarClient();
@@ -420,42 +418,41 @@ export async function deleteCalendarAppointment(
     }
   }
 
-  // 2. Fallback: Buscar evento por rango de fecha/hora o teléfono en Google Calendar
-  if (startTimeIso) {
-    try {
-      const dt = DateTime.fromISO(startTimeIso, { zone: CLINIC_TIMEZONE });
-      if (dt.isValid) {
-        const timeMin = dt.minus({ minutes: 15 }).toISO()!;
-        const timeMax = dt.plus({ minutes: 45 }).toISO()!;
-
-        const listRes = await calendar.events.list({
-          calendarId,
-          timeMin,
-          timeMax,
-          singleEvents: true,
-        });
-
-        const items = listRes.data.items || [];
-        for (const item of items) {
-          const summary = item.summary || "";
-          const desc = item.description || "";
-          const isMatch =
-            summary.includes("Cita Clínica ClinicNova") ||
-            summary.includes("Cita Dentok") ||
-            (patientPhone && desc.includes(patientPhone)) ||
-            (patientPhone && summary.includes(patientPhone));
-
-          if (isMatch && item.id) {
-            await calendar.events.delete({ calendarId, eventId: item.id });
-            console.log(`[Google Calendar] ✅ Evento '${item.id}' eliminado vía búsqueda en '${calendarId}'`);
-            return true;
-          }
-        }
-      }
-    } catch (searchErr) {
-      console.error("[Google Calendar] Error buscando evento para borrar:", searchErr);
-    }
-  }
-
+  // Una coincidencia por título, hora o teléfono podría borrar otra cita.
+  // El motor comprobará el intervalo real antes de ofrecerlo.
   return false;
+}
+
+/** Intervalo exacto, sin redondear a la cuadrícula ni reutilizar la caché de disponibilidad. */
+export async function comprobarCalendarioAdelanto(
+  calendarId: string | null, eventId: string | null,
+  anterior: string, anteriorFin: string, inicio: string, fin: string
+) {
+  const calendar = getCalendarClient();
+  const real = eventId && !eventId.startsWith("simulated_") ? eventId : null;
+  if (!calendar) {
+    if (real || calendarId || process.env.GOOGLE_CALENDAR_ID) throw new Error("Faltan credenciales");
+    return null;
+  }
+  const id = calendarId || process.env.GOOGLE_CALENDAR_ID;
+  if (!id) throw new Error("Falta identificar el calendario de la clínica");
+  const opts = { timeout: 5000, retry: false };
+  const { data } = await calendar.freebusy.query({
+    requestBody: { timeMin: inicio, timeMax: fin, items: [{ id }] },
+  }, opts);
+  const agenda = data.calendars?.[id];
+  if (!agenda || agenda.errors?.length || !Array.isArray(agenda.busy)) throw new Error("Sin disponibilidad verificada");
+  if (agenda.busy.length) throw new Error("Intervalo ocupado");
+  if (!real) return null;
+  const { data: evento } = await calendar.events.get({ calendarId: id, eventId: real }, opts);
+  if (!evento.etag || evento.status === "cancelled" ||
+      Date.parse(evento.start?.dateTime || "") !== Date.parse(anterior) ||
+      Date.parse(evento.end?.dateTime || "") !== Date.parse(anteriorFin)) throw new Error("El evento cambió");
+  // No sobrescribir una edición manual posterior a la comprobación.
+  return async () => {
+    await calendar.events.patch({
+      calendarId: id, eventId: real,
+      requestBody: { start: { dateTime: inicio }, end: { dateTime: fin } },
+    }, { ...opts, headers: { "If-Match": evento.etag! } });
+  };
 }

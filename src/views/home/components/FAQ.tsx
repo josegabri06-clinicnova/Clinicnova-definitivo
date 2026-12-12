@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 const faqs = [
   { question: '¿Sustituye a mi programa de gestión?', answer: 'Primero revisamos dónde se anotan las citas. Podemos consultar disponibilidad y gestionar eventos en Google Calendar. Otras conexiones requieren validación previa.' },
-  { question: '¿Qué pasa si el paciente cancela?', answer: 'La cita cambia de estado. Revisamos con recepción si es posible ofrecer un adelanto a otra persona. El resultado depende de la disponibilidad y la aceptación.' },
+  { question: '¿Qué pasa si el paciente cancela?', answer: 'Con la recuperación automática activada, ClinicNova ofrece el hueco por WhatsApp a un máximo de tres pacientes del mismo profesional. Solo adelanta una cita si cabe completa y el hueco sigue libre al aceptar. Las demás conservan su hora.' },
   { question: '¿Qué hace la IA?', answer: 'El asistente opcional responde dudas administrativas y puede derivar la conversación a recepción. Las decisiones clínicas corresponden al equipo sanitario.' },
   { question: '¿Qué necesitamos para empezar?', answer: 'Validamos el número de WhatsApp Business, las plantillas, la agenda y los permisos. Acordamos el calendario de activación tras revisar estos requisitos y el contrato de tratamiento de datos.' },
   { question: '¿Hay permanencia?', answer: 'La suscripción es mensual sin permanencia. La garantía de 14 días desde la activación cubre la primera cuota mensual. El alta tiene condiciones específicas que puedes consultar en el apartado 6 de las condiciones.' },

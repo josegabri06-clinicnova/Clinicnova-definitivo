@@ -1,3 +1,5 @@
+import { DateTime } from 'luxon';
+import { duracionReal } from '@/lib/adelanto';
 import { apiFetch } from '@/utils/api-client';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -10,6 +12,17 @@ import ImportAppointmentsModal from './components/ImportAppointmentsModal';
 import CalendarView from './components/CalendarView';
 import ListView from './components/ListView';
 import EstadosGuide from './components/EstadosGuide';
+
+type Actividad = {
+  zona: string;
+  motivo: string | null;
+  filas: { profesional: number; cita: number; aceptada: boolean; activa: boolean; revisar: string }[];
+};
+
+function horaLocal(raw: string, zona = 'Europe/Madrid') {
+  const dt = DateTime.fromISO(String(raw || '').replace(' ', 'T'), { zone: zona });
+  return { fechaStr: dt.toISODate() || '', hora: dt.isValid ? dt.toFormat('HH:mm') : '' };
+}
 
 type ViewType = 'calendar' | 'list';
 
@@ -37,6 +50,7 @@ export default function CitasPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCitaId = searchParams.get('citaId');
 
+  const [actividad, setActividad] = useState<Actividad | null>(null);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [doctores, setDoctores] = useState<any[]>([]);
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState<string>('all');
@@ -90,23 +104,7 @@ export default function CitasPage() {
           .maybeSingle();
 
         if (directCita) {
-          let fechaStr = '';
-          let hora = '10:00';
-          if (typeof directCita.fecha === 'string' && directCita.fecha.trim()) {
-            const raw = directCita.fecha.trim();
-            if (raw.includes('T')) {
-              const [d, t] = raw.split('T');
-              fechaStr = d;
-              hora = t.slice(0, 5);
-            } else if (raw.includes(' ')) {
-              const [d, t] = raw.split(' ');
-              fechaStr = d;
-              hora = t.slice(0, 5);
-            } else {
-              fechaStr = raw;
-            }
-          }
-
+          const { fechaStr, hora } = horaLocal(directCita.fecha, actividad?.zona);
           found = {
             id: directCita.id_cita.toString(),
             pacienteId: directCita.id_cliente?.toString() || '1',
@@ -117,7 +115,7 @@ export default function CitasPage() {
             tipo: directCita.motivo || 'Consulta General',
             estado: directCita.estado || 'Pendiente',
             notas: directCita.notas || '',
-            duracion: 30,
+            duracion: duracionReal(directCita) || 30,
             telefono: directCita.telefono || '',
           };
         }
@@ -219,8 +217,9 @@ export default function CitasPage() {
         });
       }
 
+      setActividad(data.adelantos || null);
       const citas = data.success ? data.citas : [];
-      const normalizeStatus = (raw?: string, fechaStr?: string, horaStr?: string) => {
+      const normalizeStatus = (raw?: string, fin?: string) => {
         if (!raw) return 'Pendiente';
         const s = raw.trim().toLowerCase();
         if (s === 'cancelada' || s === 'cancelled') return 'Cancelada';
@@ -229,19 +228,7 @@ export default function CitasPage() {
         // Si ya está marcada como completada
         if (s === 'completada' || s === 'completed') return 'Completada';
 
-        // Si la cita no fue cancelada y su fecha y hora ya pasaron en el tiempo, se marca como Completada
-        if (fechaStr) {
-          try {
-            const timePart = horaStr ? `${horaStr}:00` : '10:00:00';
-            const apptTimestamp = new Date(`${fechaStr}T${timePart}`).getTime();
-            // Si pasaron 30 minutos desde la hora fijada de la cita
-            if (!isNaN(apptTimestamp) && apptTimestamp + 30 * 60 * 1000 < Date.now()) {
-              return 'Completada';
-            }
-          } catch (e) {
-            // fallback
-          }
-        }
+        if (fin && Date.parse(fin) < Date.now()) return 'Completada';
 
         if (s === 'confirmada' || s === 'confirmed') return 'Confirmada';
         if (s === 'pendiente' || s === 'pending') return 'Pendiente';
@@ -249,24 +236,7 @@ export default function CitasPage() {
       };
 
       const formattedAppointments = (citas || []).map((cita: any) => {
-        let fechaStr = '';
-        let hora = '10:00';
-
-        if (typeof cita.fecha === 'string' && cita.fecha.trim()) {
-          const raw = cita.fecha.trim();
-          if (raw.includes('T')) {
-            const [d, t] = raw.split('T');
-            fechaStr = d;
-            hora = t.slice(0, 5);
-          } else if (raw.includes(' ')) {
-            const [d, t] = raw.split(' ');
-            fechaStr = d;
-            hora = t.slice(0, 5);
-          } else {
-            fechaStr = raw;
-          }
-        }
-
+        const { fechaStr, hora } = horaLocal(cita.fecha, data.adelantos?.zona);
         return {
           id: cita.id_cita.toString(),
           id_cita: cita.id_cita,
@@ -282,9 +252,9 @@ export default function CitasPage() {
           fecha: fechaStr,
           hora: hora,
           tipo: cita.motivo || 'Consulta General',
-          estado: normalizeStatus(cita.estado, fechaStr, hora),
+          estado: normalizeStatus(cita.estado, cita.fecha_fin),
           notas: cita.notas || '',
-          duracion: cita.duracion || 30,
+          duracion: duracionReal(cita) || cita.duracion || 30,
           telefono: cita.telefono || ''
         };
       });
@@ -484,6 +454,9 @@ export default function CitasPage() {
     );
   }
 
+  const ofertas = actividad?.filas.filter(f => selectedDoctorFilter === 'all' || String(f.profesional) === selectedDoctorFilter) || [];
+  const pendientes = Array.from(new Map(ofertas.filter(f => f.revisar).map(f => [f.cita + f.revisar, f])).values());
+
   return (
     <div className="p-3 sm:p-4 md:p-6 space-y-4 relative max-w-[1600px] mx-auto">
       {/* Aviso flotante (por encima de la barra inferior en móvil) */}
@@ -552,6 +525,27 @@ export default function CitasPage() {
           </button>
         </div>
       </div>
+
+      {actividad && (
+        <section className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700" aria-label="Recuperación de huecos">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <strong><i className="ri-calendar-check-line mr-2 text-teal-700" />Recuperación de huecos</strong>
+            <span className={actividad.motivo ? 'text-amber-800' : 'text-teal-700'}>{actividad.motivo || 'Habilitada'}</span>
+            <span className="text-xs text-slate-500 sm:ml-auto">Últimos 14 días{actividad.filas.length === 500 ? ' · últimas 500 ofertas' : ''}</span>
+            <span><b>{ofertas.filter(f => f.aceptada).length}</b> adelantos confirmados</span>
+            <span><b>{ofertas.filter(f => f.activa).length}</b> ofertas abiertas</span>
+          </div>
+          {pendientes.length > 0 && (
+            <details className="mt-2 border-t border-slate-100 pt-2 text-amber-900">
+              <summary className="cursor-pointer font-medium">Revisar en recepción ({pendientes.length})</summary>
+              {pendientes.map(f => (
+                <button key={f.cita + f.revisar} type="button" onClick={() => openAppointmentById(f.cita)}
+                  className="block py-1 text-left underline underline-offset-2">Cita {f.cita} · {f.revisar}</button>
+              ))}
+            </details>
+          )}
+        </section>
+      )}
 
       {/* Modo Doctor (sesión con PIN) */}
       {isDoctorMode && activeDoctor && (

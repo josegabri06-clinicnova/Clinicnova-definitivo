@@ -154,14 +154,12 @@ export async function getWorkersForClinic(
 /**
  * Obtiene el Google Calendar ID configurado para un trabajador
  */
-export async function getCalendarForWorker(workerId: number): Promise<string | null> {
+export async function getCalendarForWorker(workerId: number, clinicId?: number): Promise<string | null> {
   if (!supabase || !workerId) return null;
   try {
-    const { data } = await supabase
-      .from("trabajadores_v2")
-      .select("id_calendario_google")
-      .eq("id_trabajador", workerId)
-      .maybeSingle();
+    const query = supabase.from("trabajadores_v2").select("id_calendario_google").eq("id_trabajador", workerId);
+    if (clinicId) query.eq("id_clinica", clinicId);
+    const { data } = await query.maybeSingle();
     return data?.id_calendario_google || null;
   } catch {
     return null;

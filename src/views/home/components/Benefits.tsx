@@ -1,7 +1,7 @@
 export default function Benefits() {
   const cases = [
     ['01 · Reserva', 'Fuera de horario', 'El paciente consulta los huecos configurados por la clínica y elige una hora desde WhatsApp.'],
-    ['02 · Confirmación', 'Antes de la visita', 'Desde el recordatorio, puede confirmar, solicitar un cambio o cancelar. Recepción comprueba el estado en la agenda.'],
+    ['02 · Recuperación', 'Si alguien cancela', 'Puedes activar los adelantos por WhatsApp. Si un paciente acepta y el hueco sigue libre, su cita se mueve y recepción ve el cambio en la agenda.'],
     ['03 · Presupuesto', 'Después de la consulta', 'Con el plan Clínica, el equipo puede enviar una propuesta y distinguir los presupuestos vistos de los aceptados.'],
   ];
   return <section id="benefits" className="max-w-6xl mx-auto px-6 py-20">

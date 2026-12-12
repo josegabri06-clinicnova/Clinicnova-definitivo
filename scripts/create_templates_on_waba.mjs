@@ -190,7 +190,7 @@ async function main() {
   await postTemplate({
     name: 'adelanto_cita_prioritaria',
     language: 'es',
-    category: 'UTILITY',
+    category: 'MARKETING',
     components: [
       {
         type: 'BODY',

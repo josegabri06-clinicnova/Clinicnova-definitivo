@@ -9,3 +9,8 @@ export function cabeEnHueco(cita: Intervalo, worker: number, inicio: number, min
     Number.isInteger(minutos) && minutos <= 1440 && duration > 0 && duration <= minutos &&
     Date.parse(cita.fecha) >= inicio + minutos*60000;
 }
+
+export function respuestaAdelanto(button: string) {
+  const match = /^rec_(yes|no)_([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.exec(button);
+  return match ? { aceptar: match[1] === "yes", oferta: match[2] } : null;
+}

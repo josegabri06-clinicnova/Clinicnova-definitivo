@@ -857,52 +857,25 @@ export async function sendOfficialReviewTemplate({
   });
 }
 
-/**
- * Envía la plantilla oficial aprobada en Meta para Oferta de Adelanto de Cita (adelanto_cita_prioritaria)
- * 7 Variables:
- * {{1}} = Paciente, {{2}} = Clínica, {{3}} = Doctor,
- * {{4}} = Nueva Fecha, {{5}} = Nueva Hora,
- * {{6}} = Fecha Original, {{7}} = Hora Original
- */
+/** Mismo contrato que la plantilla registrada en whatsapp-service. */
 export async function sendOfficialSlotRecoveryTemplate({
-  to,
-  patientName,
-  clinicName,
-  doctorName,
-  newDate,
-  newTime,
-  origDate,
-  origTime,
-  phoneNumberId,
+  to, patientName, clinicName, doctorName, newDate, newTime, offerId, phoneNumberId,
 }: {
-  to: string;
-  patientName: string;
-  clinicName: string;
-  doctorName: string;
-  newDate: string;
-  newTime: string;
-  origDate: string;
-  origTime: string;
-  phoneNumberId?: string;
+  to: string; patientName: string; clinicName: string; doctorName: string;
+  newDate: string; newTime: string; offerId: string; phoneNumberId: string;
 }) {
   return sendTemplateMessage({
-    to,
-    templateName: "adelanto_cita_prioritaria",
-    languageCode: "es",
-    phoneNumberId,
+    to, templateName: "adelanto_cita_prioritaria", languageCode: "es", phoneNumberId,
     components: [
       {
         type: "body",
-        parameters: [
-          { type: "text", text: patientName },
-          { type: "text", text: clinicName },
-          { type: "text", text: doctorName },
-          { type: "text", text: newDate },
-          { type: "text", text: newTime },
-          { type: "text", text: origDate },
-          { type: "text", text: origTime },
-        ],
+        parameters: [patientName, clinicName, doctorName, newDate, newTime]
+          .map(text => ({ type: "text", text: text.replace(/\s+/g, " ").trim() })),
       },
+      ...["yes", "no"].map((action, index) => ({
+        type: "button", sub_type: "quick_reply", index: String(index),
+        parameters: [{ type: "payload", payload: "rec_" + action + "_" + offerId }],
+      })),
     ],
   });
 }
