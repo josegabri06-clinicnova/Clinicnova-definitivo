@@ -231,6 +231,7 @@ export async function POST(request: NextRequest) {
         const updates: Record<string, any> = {
           updated_at: new Date().toISOString(),
           activo: true,
+          automation_enabled: true,
           whatsapp_connection_status: "connected",
         };
 

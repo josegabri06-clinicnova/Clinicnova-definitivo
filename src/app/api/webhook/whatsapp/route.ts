@@ -134,9 +134,9 @@ async function procesarCambio(change: any, firmada: boolean) {
     );
   }
 
-  if (client.automation_enabled === false) {
+  if (client.automation_enabled === false || client.whatsapp_connection_status === "disconnected") {
     console.log(
-      `[Webhook WhatsApp] 🛑 Automatización desactivada para Clínica #${client.id_clinica} (${client.nombre_clinica}, Phone ID ${phoneNumberId}). Mensaje ignorado sin marcar como leído.`
+      `[Webhook WhatsApp] 🛑 Automatización pausada o desconectada para Clínica #${client.id_clinica} (${client.nombre_clinica}, Phone ID ${phoneNumberId}). Mensaje ignorado sin marcar como leído.`
     );
     return NextResponse.json(
       { status: "ignored_clinic_automation_disabled", client_id: client.id_clinica },

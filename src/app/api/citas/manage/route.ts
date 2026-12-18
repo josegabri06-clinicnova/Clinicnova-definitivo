@@ -598,14 +598,19 @@ export async function POST(request: NextRequest) {
       clearSlotsCache(dtInfo.dateOnly);
 
       // ⭐ Booster Automático de Reseñas de Google (+2h post cita completada)
-      if (newStatus === "Completada" && normalizedPhone) {
+      const clinicWaActiveForReview =
+        clinic.activo !== false &&
+        clinic.automation_enabled !== false &&
+        clinic.whatsapp_connection_status !== "disconnected";
+
+      if (newStatus === "Completada" && normalizedPhone && clinicWaActiveForReview) {
         try {
           const prevNotes = savedRecord?.notas || previousRecord?.notas || "";
           if (!prevNotes.includes("[google_review_sent]")) {
             const reviewLink = clinic.maps || "https://g.page/r/review";
             const reviewMsg = `¡Hola ${targetName}! 🌟\n\nEsperamos que tu consulta de hoy con ${resolvedDoctorName} en ${resolvedClinicName} haya ido genial.\n\n¿Nos dejarías tu opinión y una valoración de 5 estrellas en Google? Nos ayuda muchísimo a que más familias confíen en nuestra clínica:\n\n👉 ${reviewLink}\n\n¡Muchísimas gracias y que tengas un excelente día! 😊`;
 
-            await sendTextMessage(normalizedPhone, reviewMsg);
+            await sendTextMessage(normalizedPhone, reviewMsg, clinic.phone_number_id);
 
             await supabase
               .from("citas_generadas_v2")
@@ -634,8 +639,12 @@ export async function POST(request: NextRequest) {
     let messageText = "";
 
     const finalStatus = action === "cancel" ? "Cancelada" : (savedRecord?.estado || initialEstado);
+    const clinicWhatsappEnabled =
+      clinic.activo !== false &&
+      clinic.automation_enabled !== false &&
+      clinic.whatsapp_connection_status !== "disconnected";
 
-    if (normalizedPhone) {
+    if (normalizedPhone && clinicWhatsappEnabled) {
       const appointmentId = savedRecord?.id_cita || id_cita || undefined;
 
       const calLinks = getCalendarIntegrationLinks({

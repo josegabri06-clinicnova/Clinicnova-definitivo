@@ -32,6 +32,7 @@ export interface ClinicConfig {
   maps?: string;
   activo?: boolean;
   automation_enabled?: boolean;
+  whatsapp_connection_status?: string;
 }
 
 /**
@@ -49,7 +50,7 @@ export async function getActiveAutomatedClinicIds(): Promise<Set<number>> {
   try {
     const { data, error } = await supabase
       .from("clinicas")
-      .select("id_clinica, activo, automation_enabled, phone_number_id, whatsapp_phone_number_id");
+      .select("id_clinica, activo, automation_enabled, whatsapp_connection_status, phone_number_id, whatsapp_phone_number_id");
 
     if (!error && data) {
       const blockedPhoneIds = new Set([
@@ -64,6 +65,7 @@ export async function getActiveAutomatedClinicIds(): Promise<Set<number>> {
         if (
           c.activo !== false &&
           c.automation_enabled !== false &&
+          c.whatsapp_connection_status !== "disconnected" &&
           !blockedPhoneIds.has(phoneId)
         ) {
           activeIds.add(Number(c.id_clinica));
@@ -152,6 +154,7 @@ export async function buscarClinica(identifier?: string | number | null): Promis
         maps: data.maps || mapsPorDefecto,
         activo: data.activo !== false,
         automation_enabled: data.automation_enabled !== false,
+        whatsapp_connection_status: data.whatsapp_connection_status || (data.phone_number_id ? "connected" : "disconnected"),
       };
     }
   } catch (err) {

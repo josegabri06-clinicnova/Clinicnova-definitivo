@@ -63,6 +63,8 @@ export async function GET(request: NextRequest) {
         whatsapp_display_phone_number: clinica.whatsapp_display_phone_number || "",
         whatsapp_verified_name: clinica.whatsapp_verified_name || "",
         whatsapp_connection_status: clinica.whatsapp_connection_status || (clinica.phone_number_id ? "connected" : "disconnected"),
+        automation_enabled: clinica.automation_enabled !== false,
+        activo: clinica.activo !== false,
       },
     });
   } catch (err: any) {

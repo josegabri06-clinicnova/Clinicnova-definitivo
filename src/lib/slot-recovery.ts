@@ -72,7 +72,7 @@ async function emisor(clinicId: number) {
   const { data } = await getServiceClient().from("clinicas").select("*")
     .eq("id_clinica", clinicId).eq("activo", true).maybeSingle();
   const phone = String(data?.whatsapp_phone_number_id || data?.phone_number_id || "").trim();
-  if (!data || !/^\d+$/.test(phone) || data.automation_enabled === false) return null;
+  if (!data || !/^\d+$/.test(phone) || data.automation_enabled === false || data.whatsapp_connection_status === "disconnected") return null;
   return { phone, waba: String(data.whatsapp_waba_id || data.waba_id || "").trim(), nombre: data.nombre_clinica || "la clínica", zona: data.timezone || "Europe/Madrid" };
 }
 

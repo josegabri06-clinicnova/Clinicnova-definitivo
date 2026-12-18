@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { apiFetch } from '@/utils/api-client';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { isSuperAdminEmail } from '@/utils/superadmin';
 import MfaSettings from '@/components/security/MfaSettings';
 import AiAssistantSettings from '@/components/security/AiAssistantSettings';
 import WhatsAppTemplatesSettings from '@/components/security/WhatsAppTemplatesSettings';
@@ -105,15 +106,28 @@ export default function Configuracion() {
     waba_id: string;
     display_phone_number: string;
     verified_name: string;
+    connection_status: string;
+    automation_enabled: boolean;
+    clinic_active: boolean;
   }>({
     id_clinica: null,
     phone_number_id: '',
     waba_id: '',
     display_phone_number: '',
     verified_name: '',
+    connection_status: 'disconnected',
+    automation_enabled: true,
+    clinic_active: true,
   });
   const [whatsappRelinking, setWhatsappRelinking] = useState(false);
   const [whatsappLinked, setWhatsappLinked] = useState(false);
+  const [whatsappActionLoading, setWhatsappActionLoading] = useState<'pause' | 'resume' | 'disconnect' | null>(null);
+  const [disconnectClearCredentials, setDisconnectClearCredentials] = useState(false);
+  const [disconnectDeactivateClinic, setDisconnectDeactivateClinic] = useState(false);
+  const disconnectDialogRef = useRef<HTMLDialogElement | null>(null);
+  const pressedOutsideDialogRef = useRef(false);
+  const disconnectDialogBaseId = useId();
+  const isSuperAdmin = isSuperAdminEmail(currentUser.email) || currentUser.rol.toLowerCase().includes('superadmin');
 
   // Listener unificado del Meta Embedded Signup: captura el WABA ID y el Phone
   // Number ID del evento y avisa al backend de ClinicNova (Vercel) usando el
@@ -123,6 +137,12 @@ export default function Configuracion() {
     setPhoneNumberId: (value) => setWhatsapp((prev) => ({ ...prev, phone_number_id: value })),
     setWabaId: (value) => setWhatsapp((prev) => ({ ...prev, waba_id: value })),
     onSuccess: () => {
+      setWhatsapp((prev) => ({
+        ...prev,
+        connection_status: 'connected',
+        automation_enabled: true,
+        clinic_active: true,
+      }));
       setWhatsappLinked(true);
       setWhatsappRelinking(false);
       setErrorMessage('');
@@ -169,6 +189,9 @@ export default function Configuracion() {
             waba_id: c.waba_id || '',
             display_phone_number: c.whatsapp_display_phone_number || c.telefono || '',
             verified_name: c.whatsapp_verified_name || '',
+            connection_status: c.whatsapp_connection_status || (c.phone_number_id ? 'connected' : 'disconnected'),
+            automation_enabled: c.automation_enabled !== false,
+            clinic_active: c.activo !== false,
           });
         }
       } catch (err) {
@@ -203,6 +226,75 @@ export default function Configuracion() {
       );
     } finally {
       setWhatsappRelinking(false);
+    }
+  };
+
+  const handleWhatsAppStatusAction = async (
+    action: 'pause' | 'resume' | 'disconnect',
+    options?: { clearCredentials?: boolean; deactivateClinic?: boolean },
+  ) => {
+    if (!whatsapp.id_clinica) {
+      setErrorMessage('No se encontró una clínica asociada a tu cuenta');
+      return;
+    }
+    setErrorMessage('');
+    setWhatsappActionLoading(action);
+    try {
+      const res = await apiFetch('/api/whatsapp/status', {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          clinicId: whatsapp.id_clinica,
+          clearCredentials: options?.clearCredentials ?? false,
+          deactivateClinic: options?.deactivateClinic ?? false,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'No se pudo actualizar el estado de WhatsApp.');
+      }
+
+      const st = json.state || {};
+      setWhatsapp((prev) => ({
+        ...prev,
+        connection_status: st.whatsapp_connection_status ?? prev.connection_status,
+        automation_enabled: Boolean(st.automation_enabled),
+        clinic_active: st.activo !== undefined ? Boolean(st.activo) : prev.clinic_active,
+        phone_number_id: st.phone_number_id !== undefined ? st.phone_number_id : prev.phone_number_id,
+        waba_id: st.waba_id !== undefined ? st.waba_id : prev.waba_id,
+        display_phone_number: st.display_phone_number !== undefined ? st.display_phone_number : prev.display_phone_number,
+        verified_name: st.verified_name !== undefined ? st.verified_name : prev.verified_name,
+      }));
+      if (action === 'disconnect') {
+        setWhatsappLinked(false);
+      }
+
+      setSuccessMessageText(json.message || 'Estado de WhatsApp actualizado correctamente.');
+      setShowSuccessMessage(true);
+      setTimeout(() => setShowSuccessMessage(false), 5000);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Error al cambiar el estado de WhatsApp.');
+    } finally {
+      setWhatsappActionLoading(null);
+    }
+  };
+
+  const openDisconnectDialog = () => {
+    setDisconnectClearCredentials(false);
+    setDisconnectDeactivateClinic(false);
+    disconnectDialogRef.current?.showModal();
+  };
+
+  const handleDisconnectDialogClose = () => {
+    const dialog = disconnectDialogRef.current;
+    if (!dialog) return;
+    const choice = dialog.returnValue;
+    dialog.returnValue = '';
+    if (choice === 'confirm_disconnect') {
+      void handleWhatsAppStatusAction('disconnect', {
+        clearCredentials: disconnectClearCredentials,
+        deactivateClinic: disconnectDeactivateClinic,
+      });
     }
   };
 
@@ -697,39 +789,84 @@ export default function Configuracion() {
                   </div>
 
                   {/* Conexión de WhatsApp Business */}
-                  <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/40 p-5 mt-6">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="ri-whatsapp-fill text-emerald-600 text-xl"></i>
-                      <h3 className="text-base font-bold text-gray-900">
-                        Conexión de WhatsApp Business con Meta Cloud API
-                      </h3>
-                    </div>
-                    <p className="text-xs text-gray-600 mb-4">
-                      Gestiona la conexión del número oficial de WhatsApp de tu clínica vinculado con Meta Business Manager.
-                    </p>
+                  <div
+                    className={`rounded-xl border-2 p-5 mt-6 transition-colors ${
+                      whatsapp.connection_status === 'disconnected' || !whatsapp.phone_number_id
+                        ? 'border-rose-200 bg-rose-50/35'
+                        : !whatsapp.automation_enabled
+                          ? 'border-amber-200 bg-amber-50/40'
+                          : 'border-emerald-200 bg-emerald-50/40'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <i className="ri-whatsapp-fill text-emerald-600 text-xl" aria-hidden="true"></i>
+                          <h3 className="text-base font-bold text-gray-900">
+                            Conexión de WhatsApp Business con Meta Cloud API
+                          </h3>
+                        </div>
+                        <p className="text-xs text-gray-600">
+                          Gestiona la vinculación del número oficial de tu clínica, pausa temporalmente el bot y los recordatorios o desconecta la WABA en Meta en 1 clic.
+                        </p>
+                      </div>
 
-                    <div className="flex flex-wrap items-center gap-2 mb-4">
-                      {whatsapp.phone_number_id ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          <i className="ri-checkbox-circle-fill text-sm"></i>
-                          WhatsApp Cloud API: Conectado
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                          <i className="ri-close-circle-fill text-sm"></i>
-                          WhatsApp No Vinculado
-                        </span>
-                      )}
-                      {whatsappLinked && (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
-                          <i className="ri-check-double-line"></i>
-                          Vinculado con éxito
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {whatsapp.phone_number_id && whatsapp.connection_status !== 'disconnected' && whatsapp.automation_enabled ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            <i className="ri-checkbox-circle-fill text-sm" aria-hidden="true"></i>
+                            Conectado · Automatización Activa
+                          </span>
+                        ) : whatsapp.phone_number_id && whatsapp.connection_status !== 'disconnected' && !whatsapp.automation_enabled ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                            <i className="ri-pause-circle-fill text-sm" aria-hidden="true"></i>
+                            Conectado · Automatización en Pausa
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                            <i className="ri-plug-2-line text-sm" aria-hidden="true"></i>
+                            {whatsapp.phone_number_id ? 'Desconectado de Meta Cloud API' : 'WhatsApp No Vinculado'}
+                          </span>
+                        )}
+                        {!whatsapp.clinic_active && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-white">
+                            Clínica Dada de Baja
+                          </span>
+                        )}
+                        {whatsappLinked && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
+                            <i className="ri-check-double-line" aria-hidden="true"></i>
+                            Vinculado con éxito
+                          </span>
+                        )}
+                      </div>
                     </div>
+
+                    {whatsapp.phone_number_id && (whatsapp.connection_status === 'disconnected' || !whatsapp.automation_enabled) && (
+                      <div
+                        role="status"
+                        className={`mb-4 rounded-lg border px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+                          whatsapp.connection_status === 'disconnected'
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                        }`}
+                      >
+                        <i
+                          className={`text-base mt-0.5 ${
+                            whatsapp.connection_status === 'disconnected' ? 'ri-shield-cross-line text-rose-600' : 'ri-pause-mini-fill text-amber-600'
+                          }`}
+                          aria-hidden="true"
+                        ></i>
+                        <span>
+                          {whatsapp.connection_status === 'disconnected'
+                            ? 'Este número tiene el webhook de Meta desuscrito y todos los envíos automáticos apagados. No responde mensajes entrantes, no marca doble check azul ni envía recordatorios.'
+                            : 'La automatización está en pausa: el bot de citas, el asistente IA y los recordatorios/reseñas automáticos están detenidos hasta que pulses Reanudar.'}
+                        </span>
+                      </div>
+                    )}
 
                     {(whatsapp.display_phone_number || whatsapp.waba_id || whatsapp.phone_number_id) && (
-                      <div className="mb-4 rounded-lg border border-emerald-200 bg-white p-3.5 space-y-2">
+                      <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3.5 space-y-2">
                         <div className="flex items-center justify-between gap-3 text-xs">
                           <span className="text-gray-500 font-medium">Número de WhatsApp</span>
                           <span className="font-mono font-semibold text-gray-900 text-right">{whatsapp.display_phone_number || '—'}</span>
@@ -757,6 +894,12 @@ export default function Configuracion() {
                         clinicId={whatsapp.id_clinica}
                         showDetails={true}
                         onSuccess={() => {
+                          setWhatsapp((prev) => ({
+                            ...prev,
+                            connection_status: 'connected',
+                            automation_enabled: true,
+                            clinic_active: true,
+                          }));
                           setWhatsappLinked(true);
                           setSuccessMessageText('¡WhatsApp y Meta Cloud API vinculados con éxito!');
                           setShowSuccessMessage(true);
@@ -767,7 +910,7 @@ export default function Configuracion() {
                       <button
                         type="button"
                         onClick={handleWhatsAppRelink}
-                        disabled={whatsappRelinking || !whatsapp.id_clinica}
+                        disabled={whatsappRelinking || whatsappActionLoading !== null || !whatsapp.id_clinica}
                         className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-semibold transition-all disabled:opacity-60 whitespace-nowrap cursor-pointer shadow-xs ${
                           whatsappLinked ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#25D366] hover:bg-[#1DA851]'
                         }`}
@@ -779,16 +922,82 @@ export default function Configuracion() {
                           </>
                         ) : whatsappLinked ? (
                           <>
-                            <i className="ri-checkbox-circle-fill text-lg"></i>
+                            <i className="ri-checkbox-circle-fill text-lg" aria-hidden="true"></i>
                             ✓ Meta Conectado
                           </>
                         ) : (
                           <>
-                            <i className="ri-whatsapp-fill text-lg"></i>
+                            <i className="ri-whatsapp-fill text-lg" aria-hidden="true"></i>
                             Vincular / Re-vincular WhatsApp
                           </>
                         )}
                       </button>
+
+                      {/* Controles en 1 clic: Pausar / Reanudar y Desconectar de Meta */}
+                      {whatsapp.phone_number_id && (
+                        <>
+                          {whatsapp.automation_enabled && whatsapp.connection_status !== 'disconnected' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleWhatsAppStatusAction('pause')}
+                              disabled={whatsappActionLoading !== null}
+                              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-sm font-semibold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                            >
+                              {whatsappActionLoading === 'pause' ? (
+                                <>
+                                  <span className="w-3.5 h-3.5 border-2 border-amber-900 border-t-transparent rounded-full animate-spin"></span>
+                                  Pausando...
+                                </>
+                              ) : (
+                                <>
+                                  <i className="ri-pause-circle-line text-base" aria-hidden="true"></i>
+                                  Pausar Automatización
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleWhatsAppStatusAction('resume')}
+                              disabled={whatsappActionLoading !== null}
+                              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer shadow-xs"
+                            >
+                              {whatsappActionLoading === 'resume' ? (
+                                <>
+                                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                  Reactivando...
+                                </>
+                              ) : (
+                                <>
+                                  <i className="ri-play-circle-line text-base" aria-hidden="true"></i>
+                                  {whatsapp.connection_status === 'disconnected' ? 'Reconectar y Reanudar Bot' : 'Reanudar Automatización'}
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {whatsapp.connection_status !== 'disconnected' && (
+                            <button
+                              type="button"
+                              onClick={openDisconnectDialog}
+                              disabled={whatsappActionLoading !== null}
+                              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 text-sm font-semibold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                            >
+                              {whatsappActionLoading === 'disconnect' ? (
+                                <>
+                                  <span className="w-3.5 h-3.5 border-2 border-rose-700 border-t-transparent rounded-full animate-spin"></span>
+                                  Desconectando...
+                                </>
+                              ) : (
+                                <>
+                                  <i className="ri-shut-down-line text-base" aria-hidden="true"></i>
+                                  Desconectar WhatsApp
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </>
+                      )}
 
                       <a
                         href={WHATSAPP_DIRECT_ONBOARD_URL}
@@ -796,10 +1005,137 @@ export default function Configuracion() {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer"
                       >
-                        <i className="ri-external-link-line"></i>
+                        <i className="ri-external-link-line" aria-hidden="true"></i>
                         Onboarding directo en Meta
                       </a>
                     </div>
+
+                    {/* Modal nativo <dialog> de confirmación para desconexión total en Meta + Supabase */}
+                    <dialog
+                      ref={disconnectDialogRef}
+                      id={`${disconnectDialogBaseId}-dialog`}
+                      aria-labelledby={`${disconnectDialogBaseId}-title`}
+                      {...({ closedby: 'any' } as any)}
+                      onClose={handleDisconnectDialogClose}
+                      onPointerDown={(e) => {
+                        const dlg = disconnectDialogRef.current;
+                        if (!dlg || 'closedBy' in HTMLDialogElement.prototype) return;
+                        const r = dlg.getBoundingClientRect();
+                        pressedOutsideDialogRef.current =
+                          e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+                      }}
+                      onPointerUp={(e) => {
+                        const dlg = disconnectDialogRef.current;
+                        if (!dlg || 'closedBy' in HTMLDialogElement.prototype) return;
+                        const r = dlg.getBoundingClientRect();
+                        const outside =
+                          e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+                        if (pressedOutsideDialogRef.current && outside) {
+                          dlg.close('cancel');
+                        }
+                        pressedOutsideDialogRef.current = false;
+                      }}
+                      className="m-auto max-w-lg w-[calc(100%-2rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
+                    >
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-start gap-3.5">
+                          <div className="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+                            <i className="ri-shut-down-line text-xl" aria-hidden="true"></i>
+                          </div>
+                          <div>
+                            <h1 id={`${disconnectDialogBaseId}-title`} className="text-lg font-bold text-slate-900">
+                              Desconectar WhatsApp de Meta Cloud API
+                            </h1>
+                            <p className="text-xs text-slate-600 mt-1">
+                              Vas a desconectar el número{' '}
+                              <span className="font-mono font-semibold text-slate-900">
+                                {whatsapp.display_phone_number || whatsapp.phone_number_id}
+                              </span>{' '}
+                              de <strong>{clinic.name || 'esta clínica'}</strong>.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1.5">
+                          <p className="font-semibold text-slate-900">Qué ejecuta este protocolo en 1 clic:</p>
+                          <ul className="list-disc pl-4 space-y-1">
+                            <li>
+                              <strong>Desuscribe la WABA en Meta</strong> (<code>subscribed_apps</code>) para que Meta deje de enviar eventos a ClinicNova y el teléfono quede libre para otros sistemas o uso manual sin doble check azul automático.
+                            </li>
+                            <li>
+                              <strong>Apaga todas las automatizaciones</strong> en Supabase: bot de citas, asistente IA, recordatorios 24h, reseñas Google y seguimiento de presupuestos.
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="space-y-3 pt-1">
+                          <div className="flex items-start gap-2.5">
+                            <input
+                              id={`${disconnectDialogBaseId}-clear-creds`}
+                              type="checkbox"
+                              checked={disconnectClearCredentials}
+                              onChange={(e) => setDisconnectClearCredentials(e.target.checked)}
+                              aria-describedby={`${disconnectDialogBaseId}-clear-creds-hint`}
+                              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                            />
+                            <div>
+                              <label
+                                htmlFor={`${disconnectDialogBaseId}-clear-creds`}
+                                className="text-xs font-semibold text-slate-900 cursor-pointer"
+                              >
+                                Borrar también WABA ID y Phone Number ID de esta ficha
+                              </label>
+                              <p id={`${disconnectDialogBaseId}-clear-creds-hint`} className="text-[11px] text-slate-500">
+                                Marca esta casilla si vas a conectar otro número nuevo o reasignar este teléfono a otra clínica.
+                              </p>
+                            </div>
+                          </div>
+
+                          {isSuperAdmin && (
+                            <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50/50 p-2.5">
+                              <input
+                                id={`${disconnectDialogBaseId}-deactivate-clinic`}
+                                type="checkbox"
+                                checked={disconnectDeactivateClinic}
+                                onChange={(e) => setDisconnectDeactivateClinic(e.target.checked)}
+                                aria-describedby={`${disconnectDialogBaseId}-deactivate-clinic-hint`}
+                                className="mt-0.5 h-4 w-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                              />
+                              <div>
+                                <label
+                                  htmlFor={`${disconnectDialogBaseId}-deactivate-clinic`}
+                                  className="text-xs font-semibold text-rose-950 cursor-pointer"
+                                >
+                                  Baja completa de cliente SaaS (desactivar clínica en plataforma)
+                                </label>
+                                <p id={`${disconnectDialogBaseId}-deactivate-clinic-hint`} className="text-[11px] text-rose-800">
+                                  Solo SuperAdmin: marca además <code>activo = false</code> en la tabla de clínicas.
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <form method="dialog" className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+                          <button
+                            type="submit"
+                            value="cancel"
+                            autoFocus
+                            className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer transition-colors"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="submit"
+                            value="confirm_disconnect"
+                            className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer transition-colors shadow-xs flex items-center gap-1.5"
+                          >
+                            <i className="ri-shut-down-line text-sm" aria-hidden="true"></i>
+                            Confirmar Desconexión en Meta
+                          </button>
+                        </form>
+                      </div>
+                    </dialog>
                   </div>
 
                   {/* Botón Guardar Cambios */}

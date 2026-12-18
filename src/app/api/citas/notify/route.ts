@@ -93,6 +93,18 @@ export async function POST(request: NextRequest) {
     }
 
     const clinic = await getClinicByPhoneOrId(resolvedClinicId || 1);
+    if (
+      clinic.activo === false ||
+      clinic.automation_enabled === false ||
+      clinic.whatsapp_connection_status === "disconnected"
+    ) {
+      return NextResponse.json({
+        success: true,
+        whatsappSent: false,
+        skipped: true,
+        message: "Notificación omitida: la automatización de WhatsApp está pausada o desconectada en esta clínica.",
+      });
+    }
     const targetPhoneId = clinic.phone_number_id;
     const finalClinicName = clinic.nombre_clinica || clinicName || "ClinicNova";
 
