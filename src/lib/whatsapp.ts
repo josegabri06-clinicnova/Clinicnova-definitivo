@@ -8,6 +8,29 @@ import { buscarClinica } from "./supabase";
 
 const GRAPH_API_URL = "https://graph.facebook.com/v21.0";
 
+// Cortafuegos estricto de Phone Number IDs desactivados en ClinicNova:
+// - 1294530183750741 / 1313633608506816 -> +34 636 96 11 03 (XTech consultant / Clínica 93 desactivada)
+// - 1378816458649407 / 1376816458849107 -> +52 1 958 116 8698 (Jaroje Huatulco / Clínica 94 desactivada)
+const HARD_DISABLED_PHONE_NUMBER_IDS = new Set<string>([
+  "1294530183750741",
+  "1313633608506816",
+  "1378816458649407",
+  "1376816458849107",
+]);
+
+export function isSenderPhoneNumberDisabled(phoneNumberId?: string | null): boolean {
+  if (!phoneNumberId) return false;
+  const clean = String(phoneNumberId).trim();
+  if (HARD_DISABLED_PHONE_NUMBER_IDS.has(clean)) return true;
+
+  const envList = process.env.DISABLED_WA_PHONE_NUMBER_IDS;
+  if (envList) {
+    const dynamicDisabled = envList.split(",").map((s) => s.trim()).filter(Boolean);
+    if (dynamicDisabled.includes(clean)) return true;
+  }
+  return false;
+}
+
 function getMetaConfig() {
   const token = process.env.META_WA_ACCESS_TOKEN;
   const phoneNumberId = process.env.META_WA_PHONE_NUMBER_ID;
@@ -153,6 +176,10 @@ export async function sendTemplateMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return null;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Envío de plantilla bloqueado: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
 
   const payload: any = {
     messaging_product: "whatsapp",
@@ -888,6 +915,10 @@ export async function sendTextMessage(to: string, text: string, phoneNumberId?: 
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return null;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Envío de texto bloqueado: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
 
   try {
     const response = await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
@@ -955,6 +986,10 @@ export async function sendCtaUrlMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return { ok: false, data: { error: "Meta no configurado" } };
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Envío cta_url bloqueado: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { ok: false, data: { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } } };
+  }
   const cleanPhone = to.replace(/\D/g, "");
 
   const interactive: any = {
@@ -1004,6 +1039,10 @@ export async function sendInteractiveButtons(
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return null;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Envío de botones bloqueado: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
 
   const payload: any = {
     messaging_product: "whatsapp",
@@ -1087,6 +1126,10 @@ export async function sendInteractiveList(
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return null;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Envío de lista bloqueado: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
 
   const payload: any = {
     messaging_product: "whatsapp",
@@ -1144,7 +1187,7 @@ export async function sendInteractiveList(
 export async function markMessageAsRead(messageId: string, phoneNumberId?: string) {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
-  if (!token || !targetPhoneId) return;
+  if (!token || !targetPhoneId || isSenderPhoneNumberDisabled(targetPhoneId)) return;
 
   try {
     await fetch(`${GRAPH_API_URL}/${targetPhoneId}/messages`, {
@@ -1193,6 +1236,10 @@ export async function sendInteractiveFlowMessage({
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
   if (!token || !targetPhoneId) return null;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Envío de Flow bloqueado: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
 
   const payload: any = {
     messaging_product: "whatsapp",
@@ -1268,6 +1315,10 @@ export async function sendPatientPortalInvitation({
 }) {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Invitación a portal bloqueada: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
   const cleanPhone = to.replace(/\D/g, "");
   const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
   const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
@@ -1389,6 +1440,10 @@ export async function sendAppointmentConfirmationCtaMessage({
 }) {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Confirmación CTA bloqueada: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
   const cleanPhone = to.replace(/\D/g, "");
   const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
   const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
@@ -1630,6 +1685,10 @@ export async function sendAppointmentModificationCtaMessage({
 }) {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Modificación CTA bloqueada: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
   const cleanPhone = to.replace(/\D/g, "");
   const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
   const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));
@@ -1737,6 +1796,10 @@ export async function sendAppointmentCancellationCtaMessage({
 }) {
   const { token, phoneNumberId: defaultPhoneId } = getMetaConfig();
   const targetPhoneId = phoneNumberId || defaultPhoneId;
+  if (isSenderPhoneNumberDisabled(targetPhoneId)) {
+    console.warn(`[WhatsApp API] 🛑 Cancelación CTA bloqueada: Phone ID ${targetPhoneId} tiene la automatización desactivada.`);
+    return { blocked: true, error: { message: `Automatización desactivada para Phone ID ${targetPhoneId}` } };
+  }
   const cleanPhone = to.replace(/\D/g, "");
   const targetClinicId = await resolveTargetClinicId(clinic, targetPhoneId);
   const clinicName = clinic?.nombre_clinica || (await nombreClinicaPorId(targetClinicId));

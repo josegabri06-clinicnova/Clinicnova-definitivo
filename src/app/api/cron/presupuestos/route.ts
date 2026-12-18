@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { secretoIgual } from "@/lib/meta-signature";
 import { getServiceClient } from "@/lib/server-auth";
 import { writeAudit } from "@/lib/audit";
+import { getActiveAutomatedClinicIds } from "@/lib/supabase";
 import { enviarPresupuestoWhatsApp, calcularProximoRecordatorio, Presupuesto } from "@/lib/presupuestos";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +39,13 @@ export async function GET(request: NextRequest) {
   }
 
   const resultados: Array<{ id: number; resultado: string }> = [];
+  const activeClinicIds = await getActiveAutomatedClinicIds();
 
   for (const p of (due || []) as Presupuesto[]) {
+    if (!activeClinicIds.has(Number(p.id_clinica || 1))) {
+      resultados.push({ id: p.id, resultado: "omitido_automatizacion_desactivada" });
+      continue;
+    }
     if (p.valido_hasta && p.valido_hasta < hoy) {
       await db.from("presupuestos").update({ estado: "caducado", proximo_recordatorio_at: null, updated_at: nowIso }).eq("id", p.id);
       resultados.push({ id: p.id, resultado: "caducado" });

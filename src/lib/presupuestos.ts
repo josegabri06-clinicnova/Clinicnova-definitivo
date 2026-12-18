@@ -105,6 +105,9 @@ function primerNombre(nombre: string): string {
  */
 export async function enviarPresupuestoWhatsApp(p: Presupuesto, modo: "envio" | "recordatorio"): Promise<{ ok: boolean; canal: string; error?: string }> {
   const clinic = await getClinicByPhoneOrId(p.id_clinica);
+  if (clinic.activo === false || clinic.automation_enabled === false) {
+    return { ok: false, canal: "ninguno", error: "La automatización de WhatsApp está desactivada para esta clínica." };
+  }
   const phoneId = clinic.phone_number_id;
   const telefono = (p.paciente_telefono || "").replace(/\D/g, "");
   if (!telefono) return { ok: false, canal: "ninguno", error: "El paciente no tiene teléfono." };

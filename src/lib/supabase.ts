@@ -30,6 +30,52 @@ export interface ClinicConfig {
   horario_atencion?: any;
   horas_recordatorio?: number;
   maps?: string;
+  activo?: boolean;
+  automation_enabled?: boolean;
+}
+
+/**
+ * Devuelve el conjunto de IDs de clínicas activas y con automatización de WhatsApp habilitada.
+ * Excluye clínicas desactivadas (activo = false), pausadas (automation_enabled = false)
+ * o asociadas a números deshabilitados (ej. +34 636 96 11 03 / ID 93 o Jaroje / ID 94).
+ */
+export async function getActiveAutomatedClinicIds(): Promise<Set<number>> {
+  const activeIds = new Set<number>();
+  if (!supabase) {
+    activeIds.add(1);
+    return activeIds;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("clinicas")
+      .select("id_clinica, activo, automation_enabled, phone_number_id, whatsapp_phone_number_id");
+
+    if (!error && data) {
+      const blockedPhoneIds = new Set([
+        "1294530183750741",
+        "1313633608506816",
+        "1378816458649407",
+        "1376816458849107",
+      ]);
+
+      for (const c of data) {
+        const phoneId = String(c.whatsapp_phone_number_id || c.phone_number_id || "").trim();
+        if (
+          c.activo !== false &&
+          c.automation_enabled !== false &&
+          !blockedPhoneIds.has(phoneId)
+        ) {
+          activeIds.add(Number(c.id_clinica));
+        }
+      }
+    }
+  } catch (err) {
+    console.error("[Supabase] Error obteniendo clínicas con automatización activa:", err);
+    activeIds.add(1);
+  }
+
+  return activeIds;
 }
 
 /**
@@ -104,6 +150,8 @@ export async function buscarClinica(identifier?: string | number | null): Promis
         horario_atencion: data.horario_atencion,
         horas_recordatorio: data.horas_recordatorio || 24,
         maps: data.maps || mapsPorDefecto,
+        activo: data.activo !== false,
+        automation_enabled: data.automation_enabled !== false,
       };
     }
   } catch (err) {
@@ -664,6 +712,7 @@ export async function getAppointmentsNeeding48hReminder(): Promise<AppointmentRe
     const maxLeadTime = new Date(now.getTime() + 60 * 60 * 60 * 1000);
 
     const appointments: AppointmentRecord[] = [];
+    const activeClinicIds = await getActiveAutomatedClinicIds();
 
     const { data: citasV2, error } = await supabase
       .from("citas_generadas_v2")
@@ -676,6 +725,7 @@ export async function getAppointmentsNeeding48hReminder(): Promise<AppointmentRe
     if (!error && citasV2) {
       for (const c of citasV2) {
         if (!c.telefono) continue;
+        if (!activeClinicIds.has(Number(c.id_clinica || 1))) continue;
 
         // Comprobar si ya se le envió el recordatorio de 48h (registrado en notas)
         const notasStr = String(c.notas || "");
@@ -731,6 +781,7 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
     const endOfTomorrow = tomorrow.endOf("day").toISO()!;
 
     const appointments: AppointmentRecord[] = [];
+    const activeClinicIds = await getActiveAutomatedClinicIds();
 
     const { data: citasV2, error } = await supabase
       .from("citas_generadas_v2")
@@ -744,6 +795,7 @@ export async function getAppointmentsNeeding24hReminder(): Promise<AppointmentRe
     if (!error && citasV2) {
       for (const c of citasV2) {
         if (!c.telefono) continue;
+        if (!activeClinicIds.has(Number(c.id_clinica || 1))) continue;
 
         const notasStr = String(c.notas || "");
         if (notasStr.includes("[24h_sent]")) continue;
@@ -978,6 +1030,7 @@ export async function getAppointmentsNeedingReviewRequest(): Promise<Appointment
     const maxTime = new Date(now.getTime() - 2 * 60 * 60 * 1000);
 
     const appointments: AppointmentRecord[] = [];
+    const activeClinicIds = await getActiveAutomatedClinicIds();
 
     const { data: citasV2, error } = await supabase
       .from("citas_generadas_v2")
@@ -990,6 +1043,7 @@ export async function getAppointmentsNeedingReviewRequest(): Promise<Appointment
     if (!error && citasV2) {
       for (const c of citasV2) {
         if (!c.telefono) continue;
+        if (!activeClinicIds.has(Number(c.id_clinica || 1))) continue;
 
         const notasStr = String(c.notas || "");
         if (notasStr.includes("[review_sent]")) continue;
@@ -1071,6 +1125,7 @@ export async function getAppointmentsNeeding3mRecall(): Promise<AppointmentRecor
 
     const appointments: AppointmentRecord[] = [];
     const seenPhones = new Set<string>();
+    const activeClinicIds = await getActiveAutomatedClinicIds();
 
     const { data: pastCitas, error } = await supabase
       .from("citas_generadas_v2")
@@ -1083,6 +1138,7 @@ export async function getAppointmentsNeeding3mRecall(): Promise<AppointmentRecor
     if (!error && pastCitas) {
       for (const c of pastCitas) {
         if (!c.telefono) continue;
+        if (!activeClinicIds.has(Number(c.id_clinica || 1))) continue;
         const phone = c.telefono.trim();
         if (seenPhones.has(phone)) continue;
 

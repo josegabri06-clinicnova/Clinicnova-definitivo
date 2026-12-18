@@ -1,7 +1,7 @@
 import { falloEntregaAdelanto } from "@/lib/slot-recovery";
 import { NextRequest, NextResponse } from "next/server";
 import { firmaMetaValida, exigirFirmaMeta, secretoIgual } from "@/lib/meta-signature";
-import { markMessageAsRead } from "@/lib/whatsapp";
+import { markMessageAsRead, isSenderPhoneNumberDisabled } from "@/lib/whatsapp";
 import { processIncomingMessage } from "@/lib/bot-engine";
 import {
   getClientByPhoneNumberId,
@@ -110,8 +110,18 @@ async function procesarCambio(change: any, firmada: boolean) {
     return NextResponse.json({ status: "ignored_missing_phone_id" }, { status: 200 });
   }
 
+  if (isSenderPhoneNumberDisabled(phoneNumberId)) {
+    console.log(
+      `[Webhook WhatsApp] 🛑 Mensaje ignorado: Phone ID ${phoneNumberId} está en lista de números con automatización parada.`
+    );
+    return NextResponse.json(
+      { status: "ignored_disabled_phone_number", phone_number_id: phoneNumberId },
+      { status: 200 }
+    );
+  }
+
   // Condición de seguridad multi-inquilino:
-  // Solo procesar y responder si el phone_number_id pertenece a una clínica dental activa en ClinicNova
+  // Solo procesar y responder si el phone_number_id pertenece a una clínica dental activa y con automatización habilitada en ClinicNova
   const client = await getClientByPhoneNumberId(phoneNumberId);
 
   if (!client || !client.id_clinica) {
@@ -120,6 +130,16 @@ async function procesarCambio(change: any, firmada: boolean) {
     );
     return NextResponse.json(
       { status: "ignored_unregistered_clinic", phone_number_id: phoneNumberId },
+      { status: 200 }
+    );
+  }
+
+  if (client.automation_enabled === false) {
+    console.log(
+      `[Webhook WhatsApp] 🛑 Automatización desactivada para Clínica #${client.id_clinica} (${client.nombre_clinica}, Phone ID ${phoneNumberId}). Mensaje ignorado sin marcar como leído.`
+    );
+    return NextResponse.json(
+      { status: "ignored_clinic_automation_disabled", client_id: client.id_clinica },
       { status: 200 }
     );
   }
