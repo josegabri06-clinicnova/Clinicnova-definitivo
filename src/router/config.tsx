@@ -2,9 +2,9 @@ import React, { Suspense } from "react";
 import type { RouteObject } from "react-router-dom";
 import { Navigate } from "react-router-dom";
 import NotFound from "../views/NotFound";
-import Home from "../views/home/page";
 import SplashLoader from "../components/SplashLoader";
 
+const Home = React.lazy(() => import("../views/home/page"));
 const DemoPage = React.lazy(() => import("../views/demo/page"));
 const PruebaWhatsApp = React.lazy(() => import("../views/prueba-whatsapp/page"));
 const PrivacyPolicy = React.lazy(() => import("../views/privacy-policy/page"));
@@ -44,6 +44,19 @@ const PresupuestoPublico = React.lazy(() => import("../views/presupuesto-publico
 
 const LazyFallback = () => <SplashLoader />;
 
+const AdminViewFallback = () => (
+  <div className="space-y-3 animate-pulse" aria-busy="true">
+    <div className="h-8 w-44 bg-slate-200/80 rounded-xl" />
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      <div className="h-24 bg-white rounded-2xl border border-slate-200/70" />
+      <div className="h-24 bg-white rounded-2xl border border-slate-200/70" />
+      <div className="h-24 bg-white rounded-2xl border border-slate-200/70" />
+      <div className="h-24 bg-white rounded-2xl border border-slate-200/70" />
+    </div>
+    <div className="h-64 bg-white rounded-2xl border border-slate-200/70" />
+  </div>
+);
+
 const AdminRoutes = () => (
   <Suspense fallback={<LazyFallback />}>
     <ProtectedRoute>
@@ -53,7 +66,7 @@ const AdminRoutes = () => (
 );
 
 const routes: RouteObject[] = [
-  { path: "/", element: <Home /> },
+  { path: "/", element: (<Suspense fallback={<LazyFallback />}><Home /></Suspense>) },
   { path: "/demo", element: (<Suspense fallback={<LazyFallback />}><DemoPage /></Suspense>) },
   { path: "/prueba-whatsapp", element: (<Suspense fallback={<LazyFallback />}><PruebaWhatsApp /></Suspense>) },
   { path: "/politica-de-privacidad", element: (<Suspense fallback={<LazyFallback />}><PrivacyPolicy /></Suspense>) },
@@ -64,7 +77,6 @@ const routes: RouteObject[] = [
   { path: "/contrato-encargado-tratamiento", element: (<Suspense fallback={<LazyFallback />}><ContratoEncargado /></Suspense>) },
   { path: "/subencargados", element: (<Suspense fallback={<LazyFallback />}><Subencargados /></Suspense>) },
   { path: "/privacidad-pacientes", element: (<Suspense fallback={<LazyFallback />}><PrivacidadPacientes /></Suspense>) },
-  // Enlaces cortos (el pie de página apuntaba a /privacidad y /cookies, que daban 404)
   { path: "/privacidad", element: <Navigate to="/politica-de-privacidad" replace /> },
   { path: "/cookies", element: <Navigate to="/politica-de-cookies" replace /> },
   { path: "/blog", element: (<Suspense fallback={<LazyFallback />}><BlogPage /></Suspense>) },
@@ -86,22 +98,22 @@ const routes: RouteObject[] = [
   { path: "/admin/nueva-contrasena", element: (<Suspense fallback={<LazyFallback />}><NuevaContrasena /></Suspense>) },
   { path: "/admin", element: <Navigate to="/admin/perfiles" replace /> },
   { path: "/admin", element: <AdminRoutes />, children: [
-    { path: "dashboard", element: (<Suspense fallback={<LazyFallback />}><Dashboard /></Suspense>) },
-    { path: "equipo", element: (<Suspense fallback={<LazyFallback />}><Equipo /></Suspense>) },
-    { path: "solicitudes", element: (<Suspense fallback={<LazyFallback />}><Solicitudes /></Suspense>) },
-    { path: "clinicas", element: (<Suspense fallback={<LazyFallback />}><Clinicas /></Suspense>) },
-    { path: "clinicas/nueva", element: (<Suspense fallback={<LazyFallback />}><NuevaClinica /></Suspense>) },
-    { path: "pacientes", element: (<Suspense fallback={<LazyFallback />}><Pacientes /></Suspense>) },
-    { path: "citas", element: (<Suspense fallback={<LazyFallback />}><Citas /></Suspense>) },
+    { path: "dashboard", element: (<Suspense fallback={<AdminViewFallback />}><Dashboard /></Suspense>) },
+    { path: "equipo", element: (<Suspense fallback={<AdminViewFallback />}><Equipo /></Suspense>) },
+    { path: "solicitudes", element: (<Suspense fallback={<AdminViewFallback />}><Solicitudes /></Suspense>) },
+    { path: "clinicas", element: (<Suspense fallback={<AdminViewFallback />}><Clinicas /></Suspense>) },
+    { path: "clinicas/nueva", element: (<Suspense fallback={<AdminViewFallback />}><NuevaClinica /></Suspense>) },
+    { path: "pacientes", element: (<Suspense fallback={<AdminViewFallback />}><Pacientes /></Suspense>) },
+    { path: "citas", element: (<Suspense fallback={<AdminViewFallback />}><Citas /></Suspense>) },
     { path: "chat", element: <Navigate to="/admin/dashboard" replace /> },
-    { path: "historial-medico", element: (<Suspense fallback={<LazyFallback />}><HistorialMedico /></Suspense>) },
-    { path: "presupuestos", element: (<Suspense fallback={<LazyFallback />}><Presupuestos /></Suspense>) },
-    { path: "facturas", element: (<Suspense fallback={<LazyFallback />}><Facturas /></Suspense>) },
-    { path: "auditoria", element: (<Suspense fallback={<LazyFallback />}><Auditoria /></Suspense>) },
-    { path: "procesar-factura", element: (<Suspense fallback={<LazyFallback />}><ProcesarFactura /></Suspense>) },
-    { path: "informes-fiscales", element: (<Suspense fallback={<LazyFallback />}><InformesFiscales /></Suspense>) },
-    { path: "configuracion", element: (<Suspense fallback={<LazyFallback />}><Configuracion /></Suspense>) },
-    { path: "perfil", element: (<Suspense fallback={<LazyFallback />}><Perfil /></Suspense>) },
+    { path: "historial-medico", element: (<Suspense fallback={<AdminViewFallback />}><HistorialMedico /></Suspense>) },
+    { path: "presupuestos", element: (<Suspense fallback={<AdminViewFallback />}><Presupuestos /></Suspense>) },
+    { path: "facturas", element: (<Suspense fallback={<AdminViewFallback />}><Facturas /></Suspense>) },
+    { path: "auditoria", element: (<Suspense fallback={<AdminViewFallback />}><Auditoria /></Suspense>) },
+    { path: "procesar-factura", element: (<Suspense fallback={<AdminViewFallback />}><ProcesarFactura /></Suspense>) },
+    { path: "informes-fiscales", element: (<Suspense fallback={<AdminViewFallback />}><InformesFiscales /></Suspense>) },
+    { path: "configuracion", element: (<Suspense fallback={<AdminViewFallback />}><Configuracion /></Suspense>) },
+    { path: "perfil", element: (<Suspense fallback={<AdminViewFallback />}><Perfil /></Suspense>) },
   ]},
   { path: "*", element: <NotFound /> },
 ];

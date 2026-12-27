@@ -83,7 +83,7 @@ export default function Scene() {
           <Image unoptimized fetchPriority="high" loading="eager" src="/escena/agenda.webp" width={1200} height={1200} alt=""/>
         </div>
         {['cruz','mensaje','reloj'].map(layer => <div key={layer} className={'cn-piece cn-' + layer}>
-          <Image unoptimized loading="eager" src={'/escena/'+layer+'.webp'} width={512} height={512} alt=""/>
+          <Image unoptimized loading="lazy" decoding="async" src={'/escena/'+layer+'.webp'} width={512} height={512} alt=""/>
         </div>)}
         <div className="cn-toast">
           <span><Check size={21} strokeWidth={3}/></span>

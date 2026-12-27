@@ -240,7 +240,7 @@ export default function InvoiceTable({ facturas, onViewDetail, onChangeStatus, o
       </div>
 
       {/* Vista de tarjetas para móvil */}
-      <div className="md:hidden p-4 space-y-3">
+      <div className="md:hidden p-3 space-y-2.5">
         {currentFacturas.map((factura) => {
           const originalId = (factura as any)._originalId as number;
           const isSelected = selectedIds.has(originalId);
@@ -249,70 +249,75 @@ export default function InvoiceTable({ facturas, onViewDetail, onChangeStatus, o
           return (
             <div
               key={factura.id}
-              className={`border rounded-lg p-4 transition-all ${
-                isSelected ? 'bg-teal-50 border-teal-300' : 'bg-white border-gray-200 hover:shadow-md'
+              className={`cv-auto border rounded-2xl p-3.5 transition-all ${
+                isSelected ? 'bg-teal-50/70 border-teal-300' : 'bg-white border-gray-200/90'
               }`}
             >
-              <div className="flex items-start gap-3 mb-3">
-                <div className="w-11 h-11 flex items-center justify-center flex-shrink-0 pt-1">
+              <div className="flex items-start gap-2.5">
+                <label className="w-8 h-8 flex items-center justify-center flex-shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => handleSelectOne(originalId)}
-                    className="w-5 h-5 rounded border-gray-300 text-teal-600 cursor-pointer accent-teal-600"
+                    className="w-4 h-4 rounded border-gray-300 text-teal-600 cursor-pointer accent-teal-600"
                   />
-                </div>
+                </label>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-gray-900 text-base mb-1">
-                    Factura {factura.id}
-                  </h3>
-                  <p className="text-sm text-gray-600 truncate">{factura.paciente}</p>
-                </div>
-                <div className="flex gap-1 flex-shrink-0">
-                  <button
-                    onClick={() => factura.pdfUrl ? abrirArchivoPrivado(factura.pdfUrl) : onViewDetail(factura)}
-                    className="w-11 h-11 flex items-center justify-center text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-                    title={factura.pdfUrl ? 'Ver PDF' : 'Ver detalle'}
-                  >
-                    <i className="ri-eye-line text-xl"></i>
-                  </button>
-                  <button
-                    onClick={() => onDelete(factura)}
-                    className="w-11 h-11 flex items-center justify-center text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                    title="Eliminar"
-                  >
-                    <i className="ri-delete-bin-line text-xl"></i>
-                  </button>
-                </div>
-              </div>
-              
-              <div className="space-y-2 text-sm mb-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-gray-600 flex items-center gap-1">
-                    <i className="ri-calendar-line text-gray-400"></i>
-                    {new Date(factura.fecha).toLocaleDateString('es-ES')}
-                  </span>
-                  <span className="font-semibold text-gray-900 text-base">
-                    {factura.total.toFixed(2)} €
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-gray-600">
-                  <span>IVA</span>
-                  <span>{factura.iva.toFixed(2)} €</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-gray-900 text-sm truncate">
+                      {factura.id}
+                    </h3>
+                    <span className="font-bold text-gray-900 text-sm whitespace-nowrap">
+                      {factura.total.toFixed(2)} €
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-600 truncate mt-0.5">{factura.paciente || 'Sin paciente'}</p>
+                  <div className="flex items-center gap-2 text-[11px] text-gray-400 mt-1">
+                    <span>{factura.fecha ? new Date(factura.fecha).toLocaleDateString('es-ES') : '—'}</span>
+                    <span>·</span>
+                    <span>IVA {factura.iva.toFixed(2)} €</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-gray-200">
-                <span className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium ${statusBadge.color}`}>
-                  <i className={statusBadge.icon}></i>
-                  {statusBadge.label}
-                </span>
+              <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-gray-100 gap-2">
                 <button
+                  type="button"
                   onClick={() => onChangeStatus(factura)}
-                  className="text-sm text-teal-600 hover:text-teal-700 font-medium cursor-pointer whitespace-nowrap"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer ${statusBadge.color}`}
                 >
-                  Cambiar estado
+                  <i className={statusBadge.icon}></i>
+                  <span>{statusBadge.label}</span>
+                  <i className="ri-arrow-down-s-line text-xs opacity-70"></i>
                 </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => factura.pdfUrl ? abrirArchivoPrivado(factura.pdfUrl) : onViewDetail(factura)}
+                    className="w-9 h-9 flex items-center justify-center text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
+                    title={factura.pdfUrl ? 'Ver PDF' : 'Ver detalle'}
+                  >
+                    <i className="ri-eye-line text-lg"></i>
+                  </button>
+                  {factura.pdfUrl && (
+                    <button
+                      type="button"
+                      onClick={() => triggerDownload(factura.pdfUrl!, `${factura.id}.pdf`)}
+                      className="w-9 h-9 flex items-center justify-center text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
+                      title="Descargar PDF"
+                    >
+                      <i className="ri-download-line text-lg"></i>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onDelete(factura)}
+                    className="w-9 h-9 flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                    title="Eliminar"
+                  >
+                    <i className="ri-delete-bin-line text-lg"></i>
+                  </button>
+                </div>
               </div>
             </div>
           );

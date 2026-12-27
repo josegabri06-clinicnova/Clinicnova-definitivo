@@ -103,5 +103,44 @@ dialog::backdrop {
   backdrop-filter: blur(3px);
 }
 
+/* ============================================================
+   MOBILE ERGONOMICS & RENDERING ACCELERATION
+   Elimina retraso táctil de 300ms, auto-zoom brusco en iOS al
+   enfocar inputs (<16px), y acelera listas largas fuera de pantalla.
+   ============================================================ */
+a,
+button,
+[role="button"],
+input,
+select,
+textarea,
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+
 
 

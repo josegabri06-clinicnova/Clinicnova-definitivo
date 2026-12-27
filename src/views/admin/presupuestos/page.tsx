@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { apiFetch } from '@/utils/api-client';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { getViewCache, setViewCache } from '@/utils/view-cache';
 
 type Estado = 'borrador' | 'enviado' | 'visto' | 'aceptado' | 'rechazado' | 'caducado';
 
@@ -97,10 +98,14 @@ async function fetchPresupuestos(): Promise<{ presupuestos?: Presupuesto[]; kpis
 const lineaVacia = (): Linea => ({ concepto: '', cantidad: 1, precio_unitario: 0, descuento_pct: 0 });
 
 export default function PresupuestosPage() {
+  const { user: currentUser } = useCurrentUser();
+  const clinicId = currentUser.id_clinica ?? null;
+  const cached = getViewCache<{ presupuestos: Presupuesto[]; kpis: Kpis | null }>(clinicId, 'presupuestos');
+
   const [searchParams, setSearchParams] = useSearchParams();
-  const [presupuestos, setPresupuestos] = useState<Presupuesto[]>([]);
-  const [kpis, setKpis] = useState<Kpis | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [presupuestos, setPresupuestos] = useState<Presupuesto[]>(cached?.presupuestos ?? []);
+  const [kpis, setKpis] = useState<Kpis | null>(cached?.kpis ?? null);
+  const [loading, setLoading] = useState<boolean>(!cached);
   const [error, setError] = useState<string | null>(null);
   const [filtro, setFiltro] = useState('pendientes');
   const [busqueda, setBusqueda] = useState('');
@@ -119,11 +124,16 @@ export default function PresupuestosPage() {
     if (res.error) setError(res.error);
     else {
       setError(null);
-      setPresupuestos(res.presupuestos || []);
-      setKpis(res.kpis || null);
+      const nextList = res.presupuestos || [];
+      const nextKpis = res.kpis || null;
+      setPresupuestos(nextList);
+      setKpis(nextKpis);
+      if (clinicId) {
+        setViewCache(clinicId, 'presupuestos', { presupuestos: nextList, kpis: nextKpis });
+      }
     }
     setLoading(false);
-  }, []);
+  }, [clinicId]);
 
   const cargar = useCallback(() => fetchPresupuestos().then(aplicarCarga), [aplicarCarga]);
 
@@ -221,58 +231,83 @@ export default function PresupuestosPage() {
 
   if (loading) {
     return (
-      <div className="p-6 lg:p-8 flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600">Cargando presupuestos...</p>
+      <div className="space-y-3 animate-pulse max-w-[1600px] mx-auto">
+        <div className="h-9 w-48 bg-slate-200/80 rounded-xl" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/80" />
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/80" />
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/80" />
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/80" />
         </div>
+        <div className="h-72 bg-white rounded-2xl border border-gray-200/80" />
       </div>
     );
   }
 
   return (
-    <div className="p-4 lg:p-8">
-      <div className="mb-6 lg:mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-2">Presupuestos</h1>
-          <p className="text-sm lg:text-base text-gray-600">Envía presupuestos por WhatsApp, el paciente los acepta desde el móvil y ClinicNova le recuerda los pendientes a los 3, 7 y 15 días.</p>
+    <div className="space-y-3.5 sm:space-y-6 max-w-[1600px] mx-auto">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">Presupuestos</h1>
+          <p className="text-xs sm:text-sm text-gray-500 hidden sm:block mt-0.5">
+            Envía planes por WhatsApp con firma desde el móvil y recordatorios automáticos a los 3, 7 y 15 días.
+          </p>
         </div>
-        <button onClick={() => setFormOpen(true)} className="px-6 py-2.5 bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer min-h-[44px] font-semibold">
-          <i className="ri-add-line text-lg"></i> Nuevo presupuesto
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="h-10 sm:h-11 px-3.5 sm:px-5 bg-sky-600 text-white rounded-xl hover:bg-sky-700 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer font-semibold text-sm flex-shrink-0 shadow-2xs"
+        >
+          <i className="ri-add-line text-lg"></i>
+          <span>Nuevo</span>
+          <span className="hidden sm:inline">presupuesto</span>
         </button>
       </div>
 
       {error && (
-        <div className="mb-6 p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-sm">
+        <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm">
           <b>No se pudieron cargar los presupuestos:</b> {error}
           <div className="text-xs mt-1 text-rose-700">Si es la primera vez, comprueba que se ha ejecutado la migración <code>supabase/migrations/20261208_presupuestos_seguridad_ia.sql</code>.</div>
         </div>
       )}
 
       {kpis && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
-          <Kpi icon="ri-hourglass-2-line" color="text-sky-600 bg-sky-50" label="Pendientes de respuesta" value={String(kpis.pendientes)} sub={`${euros(kpis.importe_pendiente)} en juego`} />
-          <Kpi icon="ri-money-euro-circle-line" color="text-emerald-600 bg-emerald-50" label="Importe aceptado" value={euros(kpis.importe_aceptado)} sub={`${kpis.aceptados} ${kpis.aceptados === 1 ? "presupuesto" : "presupuestos"}`} />
-          <Kpi icon="ri-percent-line" color="text-indigo-600 bg-indigo-50" label="Tasa de aceptación" value={kpis.tasa_aceptacion == null ? '—' : `${kpis.tasa_aceptacion}%`} sub="Sobre los ya respondidos" />
-          <Kpi icon="ri-notification-3-line" color="text-amber-600 bg-amber-50" label="Recordatorios automáticos" value="3 · 7 · 15 días" sub="Por WhatsApp, sin intervención" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          <Kpi icon="ri-hourglass-2-line" color="text-sky-600 bg-sky-50" label="Pendientes" value={String(kpis.pendientes)} sub={`${euros(kpis.importe_pendiente)} en juego`} />
+          <Kpi icon="ri-money-euro-circle-line" color="text-emerald-600 bg-emerald-50" label="Aceptado" value={euros(kpis.importe_aceptado)} sub={`${kpis.aceptados} ${kpis.aceptados === 1 ? "presupuesto" : "presupuestos"}`} />
+          <Kpi icon="ri-percent-line" color="text-indigo-600 bg-indigo-50" label="Aceptación" value={kpis.tasa_aceptacion == null ? '—' : `${kpis.tasa_aceptacion}%`} sub="Sobre respondidos" />
+          <Kpi icon="ri-notification-3-line" color="text-amber-600 bg-amber-50" label="Recordatorios" value="3 · 7 · 15 d" sub="Automáticos WhatsApp" />
         </div>
       )}
 
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 lg:p-6">
-        <div className="flex flex-col lg:flex-row gap-3 lg:items-center mb-4">
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="bg-white rounded-2xl border border-gray-200/90 p-3 sm:p-5">
+        <div className="flex flex-col lg:flex-row gap-2.5 lg:items-center mb-3 sm:mb-4">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {FILTROS.map((f) => {
               const n = presupuestos.filter((p) => f.match(p.estado)).length;
               return (
-                <button key={f.key} onClick={() => setFiltro(f.key)} className={`px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${filtro === f.key ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                <button
+                  type="button"
+                  key={f.key}
+                  onClick={() => setFiltro(f.key)}
+                  className={`h-8 sm:h-9 px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    filtro === f.key ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
                   {f.label} <span className="opacity-70">({n})</span>
                 </button>
               );
             })}
           </div>
           <div className="flex-1 relative lg:max-w-sm lg:ml-auto">
-            <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-lg"></i>
-            <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar paciente, teléfono o nº..." className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm" />
+            <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-base"></i>
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar paciente, teléfono o nº..."
+              className="w-full h-10 pl-9 pr-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm"
+            />
           </div>
         </div>
 
@@ -287,40 +322,43 @@ export default function PresupuestosPage() {
               const e = ESTADOS[p.estado];
               const pendiente = p.estado === 'enviado' || p.estado === 'visto';
               return (
-                <div key={p.id} className="py-4 flex flex-col lg:flex-row lg:items-center gap-3">
-                  <button onClick={() => setDetalle(p)} className="flex-1 min-w-0 text-left cursor-pointer group">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-gray-900 group-hover:text-sky-600 transition-colors">{p.paciente_nombre}</span>
-                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${e.cls}`}><i className={`${e.icon} mr-1`}></i>{e.label}</span>
-                      <span className="text-xs text-gray-400">{p.numero}</span>
+                <div key={p.id} className="cv-auto py-3.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
+                  <button type="button" onClick={() => setDetalle(p)} className="flex-1 min-w-0 text-left cursor-pointer group">
+                    <div className="flex items-center justify-between lg:justify-start gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <span className="font-bold text-gray-900 group-hover:text-sky-600 transition-colors">{p.paciente_nombre}</span>
+                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${e.cls}`}><i className={`${e.icon} mr-1`}></i>{e.label}</span>
+                        <span className="text-xs text-gray-400">{p.numero}</span>
+                      </div>
+                      <span className="text-base font-bold text-gray-900 lg:hidden">{euros(p.total)}</span>
                     </div>
-                    <div className="text-sm text-gray-600 truncate">{p.titulo}{p.doctor_nombre ? ` · ${p.doctor_nombre}` : ''}</div>
+                    <div className="text-sm text-gray-600 truncate mt-0.5">{p.titulo}{p.doctor_nombre ? ` · ${p.doctor_nombre}` : ''}</div>
                     <div className="text-xs text-gray-500 mt-0.5">
                       {p.estado === 'borrador' && `Creado ${fecha(p.created_at)}`}
-                      {pendiente && `Enviado ${fecha(p.enviado_at)} · ${p.visto_at ? `visto ${fechaHora(p.visto_at)}` : 'aún no lo ha abierto'} · recordatorios ${p.recordatorios_enviados}/3${p.proximo_recordatorio_at ? ` · próximo ${fecha(p.proximo_recordatorio_at)}` : ''}`}
+                      {pendiente && `Enviado ${fecha(p.enviado_at)} · ${p.visto_at ? `visto ${fechaHora(p.visto_at)}` : 'sin abrir'} · rec. ${p.recordatorios_enviados}/3`}
                       {p.estado === 'aceptado' && `Aceptado ${fechaHora(p.respondido_at)}${p.aceptacion_nombre ? ` por ${p.aceptacion_nombre}` : ''}`}
                       {p.estado === 'rechazado' && `Rechazado ${fecha(p.respondido_at)}${p.motivo_rechazo ? ` · ${p.motivo_rechazo}` : ''}`}
                       {p.estado === 'caducado' && `Caducó el ${fecha(p.valido_hasta)}`}
                     </div>
                   </button>
-                  <div className="text-lg font-bold text-gray-900 lg:w-32 lg:text-right">{euros(p.total)}</div>
+                  <div className="hidden lg:block text-lg font-bold text-gray-900 lg:w-32 lg:text-right">{euros(p.total)}</div>
                   <div className="flex items-center gap-1.5 flex-wrap lg:w-auto">
                     {(p.estado === 'borrador' || pendiente) && (
-                      <button disabled={accionEnCurso === p.id} onClick={() => enviar(p)} className="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
-                        <i className="ri-whatsapp-line"></i>{accionEnCurso === p.id ? 'Enviando...' : p.estado === 'borrador' ? 'Enviar' : 'Recordar'}
+                      <button type="button" disabled={accionEnCurso === p.id} onClick={() => enviar(p)} className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                        <i className="ri-whatsapp-line text-sm"></i>{accionEnCurso === p.id ? 'Enviando...' : p.estado === 'borrador' ? 'Enviar' : 'Recordar'}
                       </button>
                     )}
                     {p.estado !== 'borrador' && (
-                      <button onClick={() => copiarEnlace(p)} title="Copiar enlace" className="w-9 h-9 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 flex items-center justify-center cursor-pointer"><i className="ri-link"></i></button>
+                      <button type="button" onClick={() => copiarEnlace(p)} title="Copiar enlace" className="w-10 h-10 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-600 flex items-center justify-center cursor-pointer"><i className="ri-link"></i></button>
                     )}
                     {pendiente && (
                       <>
-                        <button onClick={() => cambiarEstado(p, 'aceptado')} title="Marcar aceptado" className="w-9 h-9 rounded-lg border border-emerald-200 hover:bg-emerald-50 text-emerald-600 flex items-center justify-center cursor-pointer"><i className="ri-check-line"></i></button>
-                        <button onClick={() => cambiarEstado(p, 'rechazado')} title="Marcar rechazado" className="w-9 h-9 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer"><i className="ri-close-line"></i></button>
+                        <button type="button" onClick={() => cambiarEstado(p, 'aceptado')} title="Marcar aceptado" className="w-10 h-10 rounded-xl border border-emerald-200 hover:bg-emerald-50 text-emerald-600 flex items-center justify-center cursor-pointer"><i className="ri-check-line"></i></button>
+                        <button type="button" onClick={() => cambiarEstado(p, 'rechazado')} title="Marcar rechazado" className="w-10 h-10 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer"><i className="ri-close-line"></i></button>
                       </>
                     )}
                     {p.estado === 'borrador' && (
-                      <button onClick={() => borrar(p)} title="Borrar borrador" className="w-9 h-9 rounded-lg border border-gray-200 hover:bg-rose-50 text-gray-500 hover:text-rose-600 flex items-center justify-center cursor-pointer"><i className="ri-delete-bin-line"></i></button>
+                      <button type="button" onClick={() => borrar(p)} title="Borrar borrador" className="w-10 h-10 rounded-xl border border-gray-200 hover:bg-rose-50 text-gray-500 hover:text-rose-600 flex items-center justify-center cursor-pointer"><i className="ri-delete-bin-line"></i></button>
                     )}
                   </div>
                 </div>
@@ -366,11 +404,17 @@ export default function PresupuestosPage() {
 
 function Kpi({ icon, color, label, value, sub }: { icon: string; color: string; label: string; value: string; sub: string }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-2 ${color}`}><i className={`${icon} text-lg`}></i></div>
-      <div className="text-xs text-gray-500 font-medium">{label}</div>
-      <div className="text-xl lg:text-2xl font-bold text-gray-900 mt-0.5">{value}</div>
-      <div className="text-xs text-gray-500 mt-0.5">{sub}</div>
+    <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs text-gray-500 font-medium truncate">{label}</div>
+          <div className="text-lg sm:text-2xl font-bold text-gray-900 mt-0.5 truncate">{value}</div>
+          <div className="text-[11px] sm:text-xs text-gray-400 mt-0.5 truncate">{sub}</div>
+        </div>
+        <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${color}`}>
+          <i className={`${icon} text-lg`}></i>
+        </div>
+      </div>
     </div>
   );
 }

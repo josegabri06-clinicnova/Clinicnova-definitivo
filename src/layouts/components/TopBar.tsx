@@ -64,13 +64,11 @@ export default function TopBar({
   userInicial,
 }: TopBarProps) {
   const navigate = useNavigate();
-  const { activeProfile, activeDoctor, isDoctorMode, lockProfile, logoutClinic } = useDoctorSession();
+  const { activeDoctor, isDoctorMode, lockProfile, logoutClinic } = useDoctorSession();
 
-  // Clínica activa (la misma que usan todas las pantallas)
   const { user: currentUser } = useCurrentUser();
   const activeClinicId = currentUser.id_clinica ?? null;
 
-  // Superadmin Clinic Switcher State
   const { isSuperAdmin } = useIsSuperAdmin();
   const [clinicsList, setClinicsList] = useState<any[]>([]);
   const [showClinicSwitcher, setShowClinicSwitcher] = useState(false);
@@ -103,7 +101,6 @@ export default function TopBar({
     if (id === currentSuperClinicId) return;
     localStorage.setItem(SUPERADMIN_CLINIC_KEY, String(id));
     setCurrentSuperClinicId(id);
-    // Recargar la pantalla actual para que TODO (listas, avisos, chat, ajustes) pase a la nueva clínica
     window.location.reload();
   };
 
@@ -122,7 +119,6 @@ export default function TopBar({
   });
   const notifRef = useRef<HTMLDivElement>(null);
 
-  // Control de alertas sonoras en recepción
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -133,11 +129,10 @@ export default function TopBar({
     return true;
   });
 
-  // Banner emergente en vivo para el recepcionista
   const [activeToast, setActiveToast] = useState<LiveToast | null>(null);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const unreadCount = notifications.filter(n => !readIds.has(n.id)).length;
+  const unreadCount = notifications.filter((n) => !readIds.has(n.id)).length;
 
   const handleToggleSound = () => {
     const next = !soundEnabled;
@@ -167,7 +162,6 @@ export default function TopBar({
       setActiveToast(null);
     }, 8000);
 
-    // Si la pestaña está oculta o minimizada en recepción, lanza notificación de escritorio
     showDesktopNotification(toast.title, toast.description, () => {
       if (toast.citaId) {
         window.dispatchEvent(
@@ -191,9 +185,9 @@ export default function TopBar({
   }, []);
 
   const markIdsAsRead = (ids: string[]) => {
-    setReadIds(prev => {
+    setReadIds((prev) => {
       const next = new Set(prev);
-      ids.forEach(id => next.add(id));
+      ids.forEach((id) => next.add(id));
       try {
         localStorage.setItem('clinicnova_read_notifs', JSON.stringify(Array.from(next)));
       } catch {}
@@ -230,7 +224,6 @@ export default function TopBar({
           const updatedAt = c.updated_at ? new Date(c.updated_at).getTime() : createdAt;
           const isUpdatedLater = updatedAt - createdAt > 15000;
 
-          // Detección precisa de canal (WhatsApp vs Panel de Administración)
           const isWhatsApp =
             notasNorm.includes('whatsapp') ||
             notasNorm.includes('flow') ||
@@ -242,7 +235,6 @@ export default function TopBar({
           const channel: 'whatsapp' | 'plataforma' = isWhatsApp ? 'whatsapp' : 'plataforma';
           const channelName = isWhatsApp ? 'WhatsApp' : 'Plataforma';
 
-          // Fecha y hora formateada en español
           let fechaFormat = '';
           let horaFormat = '';
           if (c.fecha) {
@@ -252,7 +244,7 @@ export default function TopBar({
               if (c.fecha.includes('T')) {
                 horaFormat = c.fecha.split('T')[1].slice(0, 5) + 'h';
               }
-            } catch (e) {}
+            } catch {}
           }
 
           let type: Notification['type'] = 'cita_creada';
@@ -311,9 +303,7 @@ export default function TopBar({
         });
       }
 
-      // Ordenar por timestamp descendente (lo más reciente arriba de todo)
       notifList.sort((a, b) => b.timestamp - a.timestamp);
-
       setNotifications(notifList);
     } catch (err) {
       console.error('Error fetching notifications:', err);
@@ -322,12 +312,10 @@ export default function TopBar({
     }
   };
 
-  // Carga inicial y suscripción a Supabase Realtime
   useEffect(() => {
     if (!activeClinicId) return;
     fetchNotifications();
 
-    // Solo avisos de la clínica activa (antes sonaban las citas de todas las clínicas)
     const channel = supabase
       .channel(`realtime_topbar_notifs_${activeClinicId}`)
       .on(
@@ -423,28 +411,40 @@ export default function TopBar({
       )
       .subscribe();
 
-    // Polling de respaldo cada 12 segundos
+    // Respaldo liviano solo con la pestaña activa (Realtime ya entrega eventos al instante)
     const pollInterval = setInterval(() => {
-      fetchNotifications();
-    }, 12000);
+      if (!document.hidden) {
+        fetchNotifications();
+      }
+    }, 45000);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        fetchNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeClinicId]);
 
   const handleOpenNotifications = () => {
     const next = !showNotifications;
     setShowNotifications(next);
+    setShowClinicSwitcher(false);
+    setShowUserMenu(false);
     if (next) {
       fetchNotifications();
     }
   };
 
   const handleMarkAllRead = () => {
-    markIdsAsRead(notifications.map(n => n.id));
+    markIdsAsRead(notifications.map((n) => n.id));
   };
 
   const handleNotifClick = (notif: Notification) => {
@@ -452,13 +452,11 @@ export default function TopBar({
     setShowNotifications(false);
 
     if (notif.citaId) {
-      // 1. Despachar evento para que si la página de citas ya está abierta se abra de inmediato
       window.dispatchEvent(
         new CustomEvent('open-appointment-detail', {
-          detail: { citaId: notif.citaId }
+          detail: { citaId: notif.citaId },
         })
       );
-      // 2. Navegar a /admin/citas con el parámetro citaId
       navigate(`/admin/citas?citaId=${notif.citaId}`);
     } else if (notif.link) {
       navigate(notif.link);
@@ -482,452 +480,529 @@ export default function TopBar({
   const getNotifVisuals = (type: Notification['type']) => {
     switch (type) {
       case 'cita_cancelada':
-        return { icon: 'ri-close-circle-fill', bg: 'bg-rose-100', color: 'text-rose-600', ring: 'border-rose-200' };
+        return { icon: 'ri-close-circle-fill', bg: 'bg-rose-100', color: 'text-rose-600' };
       case 'cita_adelantada':
-        return { icon: 'ri-flashlight-fill', bg: 'bg-amber-100', color: 'text-amber-600', ring: 'border-amber-200' };
+        return { icon: 'ri-flashlight-fill', bg: 'bg-amber-100', color: 'text-amber-600' };
       case 'cita_modificada':
-        return { icon: 'ri-history-line', bg: 'bg-sky-100', color: 'text-sky-600', ring: 'border-sky-200' };
+        return { icon: 'ri-history-line', bg: 'bg-sky-100', color: 'text-sky-600' };
       case 'cita_completada':
-        return { icon: 'ri-checkbox-circle-fill', bg: 'bg-emerald-100', color: 'text-emerald-600', ring: 'border-emerald-200' };
+        return { icon: 'ri-checkbox-circle-fill', bg: 'bg-emerald-100', color: 'text-emerald-600' };
       case 'factura_vencida':
-        return { icon: 'ri-error-warning-fill', bg: 'bg-rose-100', color: 'text-rose-600', ring: 'border-rose-200' };
+        return { icon: 'ri-error-warning-fill', bg: 'bg-rose-100', color: 'text-rose-600' };
       case 'factura':
-        return { icon: 'ri-file-list-3-fill', bg: 'bg-amber-100', color: 'text-amber-600', ring: 'border-amber-200' };
+        return { icon: 'ri-file-list-3-fill', bg: 'bg-amber-100', color: 'text-amber-600' };
       case 'cita_creada':
       default:
-        return { icon: 'ri-calendar-check-fill', bg: 'bg-teal-100', color: 'text-teal-600', ring: 'border-teal-200' };
+        return { icon: 'ri-calendar-check-fill', bg: 'bg-teal-100', color: 'text-teal-600' };
     }
   };
 
   return (
     <>
-    <div className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-3 sm:px-4 lg:px-6">
-      <div className="flex items-center gap-2.5 sm:gap-3 lg:gap-4">
-        <button
-          onClick={onMenuClick}
-          className="w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-          title="Menú de opciones"
-        >
-          <i className="ri-menu-line text-xl"></i>
-        </button>
+      <header className="h-14 lg:h-16 bg-white/95 backdrop-blur-md border-b border-gray-200/90 flex items-center justify-between px-3 sm:px-4 lg:px-6 flex-shrink-0 z-30">
+        {/* Izquierda: Logo limpio en móvil, botón colapsar + buscador en escritorio */}
+        <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={onMenuClick}
+            className="hidden lg:flex w-10 h-10 items-center justify-center text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+            title="Contraer o expandir menú lateral"
+          >
+            <i className="ri-menu-line text-xl"></i>
+          </button>
 
-        {/* Logomarca oficial de ClinicNova en móvil y tablet */}
-        <Link to="/admin/dashboard" className="lg:hidden flex items-center py-1">
-          <ClinicNovaLogo size="sm" />
-        </Link>
+          <Link
+            to={isDoctorMode ? '/admin/citas' : '/admin/dashboard'}
+            className="lg:hidden flex items-center py-1 flex-shrink-0"
+          >
+            <ClinicNovaLogo size="sm" />
+          </Link>
 
-        <div className="relative hidden lg:block">
-          <input
-            type="text"
-            placeholder="Buscar pacientes, citas..."
-            className="w-80 pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm bg-white text-gray-900 placeholder:text-gray-400 font-normal"
-          />
-          <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+          <div className="relative hidden lg:block">
+            <input
+              type="text"
+              placeholder="Buscar pacientes, citas..."
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const q = (e.currentTarget.value || '').trim();
+                  if (q) navigate(`/admin/pacientes`);
+                }
+              }}
+              className="w-72 xl:w-80 pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm bg-white text-gray-900 placeholder:text-gray-400 font-normal"
+            />
+            <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+          </div>
         </div>
-      </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Selector de Clínica Activa para Superadmin */}
-        {isSuperAdmin && (
-          <div className="relative">
-            <button
-              onClick={() => setShowClinicSwitcher(!showClinicSwitcher)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold shadow-xs transition-all cursor-pointer"
-              title="SuperAdmin: Seleccionar clínica activa"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <i className="ri-hospital-line text-sm text-sky-400"></i>
-              <span className="max-w-[120px] sm:max-w-[180px] truncate">
-                {activeSuperClinic?.nombre_clinica || `Clínica #${currentSuperClinicId}`}
+        {/* Derecha: controles compactos sin colisión en pantallas de 360-390px */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+          {/* Selector de Clínica Activa para SuperAdmin */}
+          {isSuperAdmin && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClinicSwitcher(!showClinicSwitcher);
+                  setShowNotifications(false);
+                  setShowUserMenu(false);
+                }}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-xl bg-slate-900 text-white hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                title="SuperAdmin: Seleccionar clínica activa"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
+                <i className="ri-hospital-line text-sm text-sky-400 hidden sm:inline"></i>
+                <span className="max-w-[92px] sm:max-w-[170px] truncate">
+                  {activeSuperClinic?.nombre_clinica || `Clínica #${currentSuperClinicId}`}
+                </span>
+                <i className="ri-arrow-down-s-line text-slate-400 text-xs flex-shrink-0"></i>
+              </button>
+
+              {showClinicSwitcher && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setShowClinicSwitcher(false)} />
+                  <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-2xl border border-gray-200 shadow-2xl py-2 z-40">
+                    <div className="px-3.5 py-2 border-b border-gray-100 flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                        Intercambiar Clínica
+                      </span>
+                      <span className="text-[10px] bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded-full">
+                        SuperAdmin
+                      </span>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto py-1 divide-y divide-gray-50">
+                      {clinicsList.map((c) => (
+                        <button
+                          type="button"
+                          key={c.id_clinica}
+                          onClick={() => handleSelectSuperClinic(c.id_clinica)}
+                          className={`w-full px-3.5 py-2.5 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
+                            currentSuperClinicId === c.id_clinica ? 'bg-sky-50 text-sky-900 font-bold' : 'text-gray-700'
+                          }`}
+                        >
+                          <div className="truncate pr-2">
+                            <div className="truncate font-semibold">{c.nombre_clinica}</div>
+                            <div className="text-[10px] text-gray-400 font-normal">
+                              ID: {c.id_clinica} {c.telefono ? `· 📞 ${c.telefono}` : ''}
+                            </div>
+                          </div>
+                          {currentSuperClinicId === c.id_clinica && (
+                            <i className="ri-check-line text-sky-600 text-base font-bold flex-shrink-0"></i>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="border-t border-gray-100 p-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowClinicSwitcher(false);
+                          navigate('/admin/clinicas/nueva');
+                        }}
+                        className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <i className="ri-add-line text-sky-600"></i>
+                        Añadir Nueva Clínica
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Indicador único y compacto de Modo Doctor con PIN + bloqueo rápido */}
+          {isDoctorMode && activeDoctor && (
+            <div className="flex items-center rounded-xl border border-purple-200 bg-purple-50/90 p-0.5 pl-2.5 gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0"></span>
+              <span className="text-xs font-semibold text-purple-900 max-w-[78px] sm:max-w-[140px] truncate">
+                {activeDoctor.displayName || activeDoctor.nombre}
               </span>
-              <i className="ri-arrow-down-s-line text-slate-400 text-xs"></i>
+              <button
+                type="button"
+                onClick={handleLockTerminal}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200/80 text-[11px] font-bold transition-colors cursor-pointer"
+                title="Bloquear terminal y cambiar de perfil"
+              >
+                <i className="ri-lock-line text-xs"></i>
+                <span className="hidden sm:inline">Salir</span>
+              </button>
+            </div>
+          )}
+
+          {/* Botón Instalar App (Escritorio y Tablet) */}
+          {onOpenInstall && (
+            <button
+              type="button"
+              onClick={onOpenInstall}
+              className="hidden md:inline-flex items-center gap-1.5 px-3 h-9 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold transition-all cursor-pointer"
+              title="Añadir ClinicNova al inicio o Dock con su logo oficial"
+            >
+              <i className="ri-download-cloud-line text-sm text-sky-600"></i>
+              <span>Instalar App</span>
+            </button>
+          )}
+
+          {/* Control de sonido en escritorio/tablet (en móvil está integrado dentro de Notificaciones) */}
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className={`hidden sm:flex relative w-10 h-10 items-center justify-center rounded-xl transition-colors cursor-pointer ${
+              soundEnabled
+                ? 'text-teal-600 hover:bg-teal-50'
+                : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
+            }`}
+            title={
+              soundEnabled
+                ? 'Alertas sonoras activas (Clic para silenciar)'
+                : 'Alertas sonoras silenciadas (Clic para activar)'
+            }
+          >
+            <i className={`${soundEnabled ? 'ri-volume-up-line text-xl' : 'ri-volume-mute-line text-xl'}`}></i>
+            {soundEnabled && (
+              <span className="absolute bottom-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>
+            )}
+          </button>
+
+          {/* Botón de notificaciones con popover adaptado al ancho móvil */}
+          <div className="relative" ref={notifRef}>
+            <button
+              type="button"
+              onClick={handleOpenNotifications}
+              className="relative w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
+              title={`${unreadCount} movimientos registrados`}
+            >
+              <i className="ri-notification-3-line text-xl"></i>
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-2xs">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </button>
 
-            {showClinicSwitcher && (
+            {showNotifications && (
               <>
-                <div className="fixed inset-0 z-30" onClick={() => setShowClinicSwitcher(false)} />
-                <div className="absolute right-0 sm:left-0 mt-2 w-72 bg-white rounded-xl border border-gray-200 shadow-xl py-2 z-40">
-                  <div className="px-3 py-1.5 border-b border-gray-100 flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                      Intercambiar Clínica
-                    </span>
-                    <span className="text-[10px] bg-sky-100 text-sky-800 font-bold px-1.5 py-0.5 rounded">
-                      SuperAdmin
-                    </span>
-                  </div>
-                  <div className="max-h-64 overflow-y-auto py-1 divide-y divide-gray-50">
-                    {clinicsList.map((c) => (
+                <div
+                  className="fixed inset-0 z-20 sm:hidden"
+                  onClick={() => setShowNotifications(false)}
+                />
+                <div
+                  className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white rounded-2xl border border-gray-200 z-30 overflow-hidden shadow-2xl flex flex-col max-h-[calc(100dvh-5.5rem)]"
+                  style={{ boxShadow: '0 12px 32px rgba(0,0,0,0.14)' }}
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-slate-50/80 gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="text-sm font-semibold text-gray-900 truncate">Alertas</h3>
+                      {unreadCount > 0 && (
+                        <span className="text-[11px] font-semibold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full flex-shrink-0">
+                          {unreadCount} nuevas
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
                       <button
-                        key={c.id_clinica}
-                        onClick={() => handleSelectSuperClinic(c.id_clinica)}
-                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
-                          currentSuperClinicId === c.id_clinica ? "bg-sky-50 text-sky-900 font-bold" : "text-gray-700"
+                        type="button"
+                        onClick={handleToggleSound}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          soundEnabled
+                            ? 'bg-teal-50 text-teal-700 border-teal-200'
+                            : 'bg-gray-100 text-gray-500 border-gray-200'
                         }`}
+                        title="Activar o silenciar avisos sonoros"
                       >
-                        <div className="truncate pr-2">
-                          <div className="truncate font-semibold">{c.nombre_clinica}</div>
-                          <div className="text-[10px] text-gray-400 font-normal">
-                            ID: {c.id_clinica} {c.telefono ? `· 📞 ${c.telefono}` : ""}
-                          </div>
-                        </div>
-                        {currentSuperClinicId === c.id_clinica && (
-                          <i className="ri-check-line text-sky-600 text-base font-bold"></i>
-                        )}
+                        <i className={soundEnabled ? 'ri-volume-up-line' : 'ri-volume-mute-line'}></i>
+                        <span className="sm:hidden">{soundEnabled ? 'Sonido' : 'Silencio'}</span>
                       </button>
-                    ))}
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          className="text-xs text-sky-600 hover:text-sky-800 font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          Leídas
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="border-t border-gray-100 p-2">
-                    <button
-                      onClick={() => {
-                        setShowClinicSwitcher(false);
-                        navigate('/admin/clinicas/nueva');
-                      }}
-                      className="w-full py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <i className="ri-add-line text-sky-600"></i>
-                      Añadir Nueva Clínica
-                    </button>
+
+                  {/* Content */}
+                  <div className="overflow-y-auto divide-y divide-gray-50 max-h-[380px]">
+                    {loadingNotifs && notifications.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-10 gap-3">
+                        <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-sky-500"></div>
+                        <p className="text-xs text-gray-400">Sincronizando movimientos...</p>
+                      </div>
+                    ) : notifications.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-10 px-4 gap-2 text-center">
+                        <div className="w-11 h-11 flex items-center justify-center bg-gray-100 rounded-full">
+                          <i className="ri-notification-off-line text-xl text-gray-400"></i>
+                        </div>
+                        <p className="text-sm text-gray-700 font-medium">Sin movimientos recientes</p>
+                        <p className="text-xs text-gray-400">Los cambios de WhatsApp y la agenda aparecerán aquí</p>
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-gray-100">
+                        {notifications.map((n) => {
+                          const { icon, bg, color } = getNotifVisuals(n.type);
+                          const isUnread = !readIds.has(n.id);
+                          return (
+                            <li key={n.id}>
+                              <button
+                                type="button"
+                                onClick={() => handleNotifClick(n)}
+                                className={`w-full flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors text-left cursor-pointer ${
+                                  isUnread ? 'bg-sky-50/50' : ''
+                                }`}
+                              >
+                                <div className={`w-9 h-9 flex items-center justify-center ${bg} rounded-xl flex-shrink-0 mt-0.5`}>
+                                  <i className={`${icon} ${color} text-base`}></i>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <p className={`text-xs sm:text-sm font-semibold ${isUnread ? 'text-gray-900' : 'text-gray-700'} leading-snug`}>
+                                      {n.title}
+                                    </p>
+                                    <span className="text-[11px] text-gray-400 whitespace-nowrap flex-shrink-0 mt-0.5">
+                                      {n.time}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-gray-600 mt-0.5 leading-snug line-clamp-2">
+                                    {n.description}
+                                  </p>
+                                  <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                                    {n.channel === 'whatsapp' ? (
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <i className="ri-whatsapp-fill"></i> WhatsApp
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                                        <i className="ri-computer-line"></i> Plataforma
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                {isUnread && (
+                                  <div className="w-2 h-2 bg-sky-500 rounded-full flex-shrink-0 mt-2"></div>
+                                )}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </div>
+
+                  {/* Footer */}
+                  {notifications.length > 0 && (
+                    <div className="border-t border-gray-100 px-4 py-2.5 bg-slate-50/60 flex items-center justify-between">
+                      <span className="text-[11px] text-gray-500">En vivo</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowNotifications(false);
+                          navigate('/admin/citas');
+                        }}
+                        className="text-xs text-sky-600 hover:text-sky-800 font-semibold cursor-pointer"
+                      >
+                        Ver agenda →
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
           </div>
-        )}
 
-        {/* Modo Doctor vs Modo Director */}
-        {isDoctorMode && activeDoctor ? (
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <i className="ri-stethoscope-line text-purple-600 text-sm"></i>
-              <span className="max-w-[130px] sm:max-w-none truncate">{activeDoctor.displayName}</span>
-            </div>
+          {/* Botón Rápido Cambiar Perfil en escritorio */}
+          {!isDoctorMode && (
             <button
-              onClick={() => {
-                lockProfile();
-                navigate('/admin/perfiles');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-              title="Bloquear pantalla del ordenador y salir al Kiosco de doctores"
+              type="button"
+              onClick={handleLockTerminal}
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+              title="Bloquear terminal y cambiar de perfil con PIN"
             >
-              <i className="ri-lock-line text-sm"></i>
-              <span className="hidden sm:inline">Bloquear / Salir</span>
-              <span className="sm:hidden">Salir</span>
+              <i className="ri-lock-password-line text-sm text-teal-600"></i>
+              <span>Cambiar Perfil</span>
             </button>
-          </div>
-        ) : null}
-
-        {/* Botón rápido Instalar App para Tablet y Escritorio */}
-        {onOpenInstall && (
-          <button
-            onClick={onOpenInstall}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-            title="Instalar ClinicNova en tu móvil, tablet o PC"
-          >
-            <i className="ri-download-cloud-line text-sm text-sky-600"></i>
-            <span>Instalar App</span>
-          </button>
-        )}
-
-        {/* Control de sonido de alertas para recepción */}
-        <button
-          onClick={handleToggleSound}
-          className={`relative w-10 h-10 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
-            soundEnabled
-              ? 'text-teal-600 hover:bg-teal-50'
-              : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
-          }`}
-          title={
-            soundEnabled
-              ? 'Alertas sonoras activas (Clic para silenciar)'
-              : 'Alertas sonoras silenciadas (Clic para activar)'
-          }
-        >
-          <i className={`${soundEnabled ? 'ri-volume-up-line text-xl' : 'ri-volume-mute-line text-xl'}`}></i>
-          {soundEnabled && (
-            <span className="absolute bottom-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>
           )}
-        </button>
 
-        {/* Botón de notificaciones con badge en tiempo real */}
-        <div className="relative" ref={notifRef}>
-          <button
-            onClick={handleOpenNotifications}
-            className="relative w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-            title={`${unreadCount} movimientos registrados`}
-          >
-            <i className="ri-notification-3-line text-xl"></i>
-            {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs animate-pulse">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
-            )}
-          </button>
-
-          {showNotifications && (
-            <div
-              className="absolute right-0 mt-2 w-96 bg-white rounded-xl border border-gray-200 z-30 overflow-hidden shadow-2xl"
-              style={{ boxShadow: '0 12px 32px rgba(0,0,0,0.12)' }}
+          {/* Menú de usuario */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowUserMenu(!showUserMenu);
+                setShowNotifications(false);
+                setShowClinicSwitcher(false);
+              }}
+              className="flex items-center gap-2 hover:bg-gray-100 rounded-xl p-1 sm:px-2 sm:py-1.5 transition-colors cursor-pointer"
+              aria-label="Menú de usuario"
             >
-              {/* Header */}
-              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-slate-50/70">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-gray-900">Movimientos & Alertas</h3>
-                  {unreadCount > 0 && (
-                    <span className="text-[11px] font-semibold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">
-                      {unreadCount} nuevos
-                    </span>
+              <div className="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                {userInicial}
+              </div>
+              <div className="hidden xl:block text-left">
+                <p className="text-sm font-medium text-gray-900 leading-tight">{userName}</p>
+                <p className="text-xs text-gray-500 leading-tight">{userRol}</p>
+              </div>
+              <i className="ri-arrow-down-s-line text-gray-400 hidden xl:block"></i>
+            </button>
+
+            {showUserMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-10"
+                  onClick={() => setShowUserMenu(false)}
+                />
+                <div
+                  className="absolute right-0 mt-2 w-64 bg-white rounded-2xl border border-gray-200 py-2 z-20"
+                  style={{ boxShadow: '0 10px 28px rgba(0,0,0,0.1)' }}
+                >
+                  <div className="px-4 py-2 border-b border-gray-100 xl:hidden">
+                    <p className="text-sm font-semibold text-gray-900 truncate">{userName}</p>
+                    <p className="text-xs text-gray-500 truncate">{userRol}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleLockTerminal();
+                      setShowUserMenu(false);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-sm text-teal-700 bg-teal-50/50 hover:bg-teal-100/70 flex items-center gap-3 cursor-pointer font-semibold"
+                  >
+                    <i className="ri-lock-password-line text-base text-teal-600"></i>
+                    Bloquear / Cambiar Perfil
+                  </button>
+                  <div className="border-t border-gray-100 my-1"></div>
+                  {!isDoctorMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate('/admin/configuracion');
+                        setShowUserMenu(false);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3 cursor-pointer"
+                    >
+                      <i className="ri-settings-3-line"></i>
+                      Configuración
+                    </button>
                   )}
-                </div>
-                {unreadCount > 0 && (
                   <button
-                    onClick={handleMarkAllRead}
-                    className="text-xs text-sky-600 hover:text-sky-800 font-medium cursor-pointer whitespace-nowrap"
+                    type="button"
+                    onClick={() => {
+                      navigate('/admin/perfil');
+                      setShowUserMenu(false);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3 cursor-pointer"
                   >
-                    Marcar leídas
+                    <i className="ri-user-line"></i>
+                    Mi perfil
                   </button>
-                )}
-              </div>
-
-              {/* Content */}
-              <div className="max-h-[420px] overflow-y-auto divide-y divide-gray-50">
-                {loadingNotifs && notifications.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 gap-3">
-                    <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-sky-500"></div>
-                    <p className="text-xs text-gray-400">Sincronizando movimientos...</p>
-                  </div>
-                ) : notifications.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-12 gap-2">
-                    <div className="w-12 h-12 flex items-center justify-center bg-gray-100 rounded-full">
-                      <i className="ri-notification-off-line text-xl text-gray-400"></i>
-                    </div>
-                    <p className="text-sm text-gray-700 font-medium">Sin movimientos recientes</p>
-                    <p className="text-xs text-gray-400">Los cambios de WhatsApp y la plataforma aparecerán aquí</p>
-                  </div>
-                ) : (
-                  <ul className="divide-y divide-gray-100">
-                    {notifications.map((n) => {
-                      const { icon, bg, color } = getNotifVisuals(n.type);
-                      const isUnread = !readIds.has(n.id);
-                      return (
-                        <li key={n.id}>
-                          <button
-                            onClick={() => handleNotifClick(n)}
-                            className={`w-full flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors text-left cursor-pointer ${
-                              isUnread ? 'bg-sky-50/50' : ''
-                            }`}
-                          >
-                            <div className={`w-9 h-9 flex items-center justify-center ${bg} rounded-lg flex-shrink-0 mt-0.5 shadow-xs`}>
-                              <i className={`${icon} ${color} text-base`}></i>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-start justify-between gap-2">
-                                <p className={`text-xs md:text-sm font-semibold ${isUnread ? 'text-gray-900' : 'text-gray-700'} leading-snug`}>
-                                  {n.title}
-                                </p>
-                                <span className="text-[11px] text-gray-400 whitespace-nowrap flex-shrink-0 mt-0.5">
-                                  {n.time}
-                                </span>
-                              </div>
-                              <p className="text-xs text-gray-600 mt-0.5 leading-snug line-clamp-2">
-                                {n.description}
-                              </p>
-                              <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                                {n.channel === 'whatsapp' ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    <i className="ri-whatsapp-fill"></i> WhatsApp
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
-                                    <i className="ri-computer-line"></i> Plataforma
-                                  </span>
-                                )}
-                                <span className="text-[10px] text-sky-600 font-medium hover:underline">
-                                  · Ver ficha completa →
-                                </span>
-                              </div>
-                            </div>
-                            {isUnread && (
-                              <div className="w-2 h-2 bg-sky-500 rounded-full flex-shrink-0 mt-2"></div>
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              {/* Footer */}
-              {notifications.length > 0 && (
-                <div className="border-t border-gray-100 px-5 py-3 bg-slate-50/50 flex items-center justify-between">
-                  <span className="text-xs text-gray-500">Sincronización en vivo activa</span>
+                  {onOpenInstall && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenInstall();
+                        setShowUserMenu(false);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-sm text-sky-700 hover:bg-sky-50 flex items-center gap-3 cursor-pointer font-medium"
+                    >
+                      <i className="ri-download-cloud-line text-sky-600"></i>
+                      Instalar App (PC / Móvil)
+                    </button>
+                  )}
+                  <div className="border-t border-gray-100 my-1"></div>
                   <button
-                    onClick={() => { setShowNotifications(false); navigate('/admin/citas'); }}
-                    className="text-xs text-sky-600 hover:text-sky-800 font-semibold cursor-pointer"
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3 cursor-pointer"
                   >
-                    Ver todas las citas →
+                    <i className="ri-logout-box-line"></i>
+                    Cerrar sesión de la clínica
                   </button>
                 </div>
-              )}
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
 
-        {/* Botón Rápido Cambiar Perfil / Bloquear Terminal */}
-        <button
-          onClick={handleLockTerminal}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
-          title="Bloquear terminal y cambiar de perfil con PIN"
-        >
-          <i className="ri-lock-password-line text-sm text-teal-600"></i>
-          <span>Cambiar Perfil</span>
-        </button>
-
-        {/* Menú de usuario */}
-        <div className="relative">
-          <button
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            className="flex items-center gap-2 lg:gap-3 hover:bg-gray-100 rounded-lg px-2 lg:px-3 py-2 transition-colors cursor-pointer"
-          >
-            <div className="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center text-white font-semibold text-sm">
-              {userInicial}
-            </div>
-            <div className="hidden md:block text-left">
-              <p className="text-sm font-medium text-gray-900">{userName}</p>
-              <p className="text-xs text-gray-500">{userRol}</p>
-            </div>
-            <i className="ri-arrow-down-s-line text-gray-400 hidden md:block"></i>
-          </button>
-
-          {showUserMenu && (
-            <>
-              <div
-                className="fixed inset-0 z-10"
-                onClick={() => setShowUserMenu(false)}
-              ></div>
-              <div className="absolute right-0 mt-2 w-60 bg-white rounded-lg border border-gray-200 py-2 z-20"
-                style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.08)' }}>
-                <button
-                  onClick={() => { handleLockTerminal(); setShowUserMenu(false); }}
-                  className="w-full px-4 py-2.5 text-left text-sm text-teal-700 bg-teal-50/50 hover:bg-teal-100/70 flex items-center gap-3 cursor-pointer font-semibold"
-                >
-                  <i className="ri-lock-password-line text-base text-teal-600"></i>
-                  Bloquear / Cambiar Perfil
-                </button>
-                <div className="border-t border-gray-100 my-1"></div>
-                <button
-                  onClick={() => { navigate('/admin/configuracion'); setShowUserMenu(false); }}
-                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-3 cursor-pointer"
-                >
-                  <i className="ri-settings-3-line"></i>
-                  Configuración
-                </button>
-                <button
-                  onClick={() => { navigate('/admin/perfil'); setShowUserMenu(false); }}
-                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-3 cursor-pointer"
-                >
-                  <i className="ri-user-line"></i>
-                  Mi perfil
-                </button>
-                {onOpenInstall && (
-                  <button
-                    onClick={() => { onOpenInstall(); setShowUserMenu(false); }}
-                    className="w-full px-4 py-2 text-left text-sm text-sky-700 hover:bg-sky-50 flex items-center gap-3 cursor-pointer font-medium"
-                  >
-                    <i className="ri-download-cloud-line text-sky-600"></i>
-                    Instalar App en Móvil
-                  </button>
-                )}
-                <div className="border-t border-gray-200 my-2"></div>
-                <button
-                  onClick={handleLogout}
-                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3 cursor-pointer"
-                >
-                  <i className="ri-logout-box-line"></i>
-                  Cerrar sesión de la clínica
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Modal Acceso Rápido por PIN de Doctor */}
-      {/* Toast Flotante de Alerta en Tiempo Real para Recepción */}
-      {activeToast && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm sm:max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex items-start gap-3.5 animate-in slide-in-from-top-3 fade-in duration-300">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-xs ${
-              activeToast.type === 'cita_cancelada'
-                ? 'bg-rose-100 text-rose-600'
-                : activeToast.type === 'cita_adelantada'
-                ? 'bg-amber-100 text-amber-600'
-                : activeToast.type === 'cita_modificada'
-                ? 'bg-sky-100 text-sky-600'
-                : 'bg-teal-100 text-teal-600'
-            }`}
-          >
-            <i
-              className={`text-xl ${
+        {/* Toast Flotante de Alerta en Tiempo Real */}
+        {activeToast && (
+          <div className="fixed top-16 inset-x-3 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-96 z-50 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-3.5 sm:p-4 flex items-start gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
                 activeToast.type === 'cita_cancelada'
-                  ? 'ri-close-circle-fill'
+                  ? 'bg-rose-100 text-rose-600'
                   : activeToast.type === 'cita_adelantada'
-                  ? 'ri-flashlight-fill'
+                  ? 'bg-amber-100 text-amber-600'
                   : activeToast.type === 'cita_modificada'
-                  ? 'ri-history-line'
-                  : 'ri-calendar-check-fill'
+                  ? 'bg-sky-100 text-sky-600'
+                  : 'bg-teal-100 text-teal-600'
               }`}
-            ></i>
-          </div>
+            >
+              <i
+                className={`text-xl ${
+                  activeToast.type === 'cita_cancelada'
+                    ? 'ri-close-circle-fill'
+                    : activeToast.type === 'cita_adelantada'
+                    ? 'ri-flashlight-fill'
+                    : activeToast.type === 'cita_modificada'
+                    ? 'ri-history-line'
+                    : 'ri-calendar-check-fill'
+                }`}
+              ></i>
+            </div>
 
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-slate-900 leading-tight">
-                {activeToast.title}
-              </h4>
-              <button
-                onClick={() => setActiveToast(null)}
-                className="text-slate-400 hover:text-slate-600 p-0.5 rounded-lg transition-colors cursor-pointer"
-                title="Cerrar aviso"
-              >
-                <i className="ri-close-line text-lg"></i>
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 mt-1 leading-snug">
-              {activeToast.description}
-            </p>
-            <div className="mt-2.5 flex items-center gap-2">
-              {activeToast.citaId && (
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-bold text-slate-900 leading-tight truncate">
+                  {activeToast.title}
+                </h4>
                 <button
-                  onClick={() => {
-                    const cid = activeToast.citaId;
-                    setActiveToast(null);
-                    window.dispatchEvent(
-                      new CustomEvent('open-appointment-detail', {
-                        detail: { citaId: cid },
-                      })
-                    );
-                    navigate(`/admin/citas?citaId=${cid}`);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                  type="button"
+                  onClick={() => setActiveToast(null)}
+                  className="text-slate-400 hover:text-slate-600 p-0.5 rounded-lg transition-colors cursor-pointer"
+                  title="Cerrar aviso"
                 >
-                  <i className="ri-calendar-line text-xs"></i>
-                  <span>Ver Cita</span>
+                  <i className="ri-close-line text-lg"></i>
                 </button>
-              )}
-              <button
-                onClick={() => setActiveToast(null)}
-                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium transition-all cursor-pointer"
-              >
-                Descartar
-              </button>
+              </div>
+              <p className="text-xs text-slate-600 mt-1 leading-snug">
+                {activeToast.description}
+              </p>
+              <div className="mt-2.5 flex items-center gap-2">
+                {activeToast.citaId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cid = activeToast.citaId;
+                      setActiveToast(null);
+                      window.dispatchEvent(
+                        new CustomEvent('open-appointment-detail', {
+                          detail: { citaId: cid },
+                        })
+                      );
+                      navigate(`/admin/citas?citaId=${cid}`);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all cursor-pointer flex items-center gap-1"
+                  >
+                    <i className="ri-calendar-line text-xs"></i>
+                    <span>Ver Cita</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveToast(null)}
+                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium transition-all cursor-pointer"
+                >
+                  Descartar
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-    {isSuperAdmin && !isDoctorMode && <AvisosComerciales />}
+        )}
+      </header>
+      {isSuperAdmin && !isDoctorMode && <AvisosComerciales />}
     </>
   );
 }

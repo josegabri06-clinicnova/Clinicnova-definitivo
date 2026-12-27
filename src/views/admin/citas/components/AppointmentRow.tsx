@@ -70,7 +70,7 @@ function IconLink({ href, icon, label, className }: { href: string; icon: string
       onClick={(e) => e.stopPropagation()}
       title={label}
       aria-label={label}
-      className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${className}`}
+      className={`w-10 h-10 xl:w-9 xl:h-9 rounded-xl xl:rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${className}`}
     >
       <i className={`${icon} text-lg`}></i>
     </a>
@@ -102,7 +102,7 @@ export default function AppointmentRow({ apt, clinicName, onOpen, compact = fals
       onClick={open}
       onKeyDown={open}
       style={{ borderLeftColor: accent }}
-      className={`group bg-white border border-gray-200 border-l-4 rounded-xl cursor-pointer transition-all hover:border-gray-300 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${cerrada ? 'opacity-75 hover:opacity-100' : ''}`}
+      className={`cv-auto group bg-white border border-gray-200 border-l-4 rounded-xl cursor-pointer transition-all hover:border-gray-300 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${cerrada ? 'opacity-75 hover:opacity-100' : ''}`}
     >
       {/* Tarjeta compacta (móvil o panel lateral) */}
       <div className={`${compact ? '' : 'xl:hidden'} p-3 grid grid-cols-[52px_minmax(0,1fr)] gap-3`}>

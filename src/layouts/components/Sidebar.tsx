@@ -196,7 +196,7 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
                 <ClinicNovaLogo size="md" />
               ) : (
                 <img
-                  src="/favicon.svg"
+                  src="/favicon.svg?v=20261227"
                   alt="CN"
                   className="w-8 h-8 rounded-xl shadow-xs group-hover:scale-105 transition-transform"
                 />
@@ -260,9 +260,27 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
               })}
             </div>
 
+            {/* Acceso rápido Instalar App (Escritorio & Móvil) */}
+            {onOpenInstall && (
+              <div className="px-3 mx-2 mt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenInstall();
+                  }}
+                  className="w-full py-2 px-2.5 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 text-sky-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  title="Añadir ClinicNova al inicio o Dock con el logo oficial"
+                >
+                  <i className="ri-download-cloud-2-line text-sky-600 text-sm"></i>
+                  {isOpen ? <span>Instalar App ClinicNova</span> : null}
+                </button>
+              </div>
+            )}
+
             {/* Botón de Bloqueo / Cambio de Doctor para ordenador compartido */}
             {isDoctorMode ? (
-              <div className="p-3 mx-2 mt-4 border-t border-gray-100">
+              <div className="p-3 mx-2 mt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={handleLockDoctorMode}
@@ -274,7 +292,7 @@ export default function Sidebar({ isOpen, onToggle, onClose, onOpenInstall, user
                 </button>
               </div>
             ) : (
-              <div className="p-3 mx-2 mt-4 border-t border-gray-100">
+              <div className="p-3 mx-2 mt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => {

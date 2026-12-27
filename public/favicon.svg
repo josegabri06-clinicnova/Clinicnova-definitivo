@@ -1,18 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="64" height="64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090D16" />
-      <stop offset="100%" stop-color="#030712" />
+    <linearGradient id="bgSurface" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F4F8FF"/>
     </linearGradient>
+    <linearGradient id="brandBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2577F8"/>
+      <stop offset="100%" stop-color="#155EEF"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#155EEF" flood-opacity="0.20"/>
+    </filter>
   </defs>
-  <!-- Background Squircle -->
-  <rect x="4" y="4" width="92" height="92" rx="24" fill="url(#bgGrad)" />
-  <rect x="4" y="4" width="92" height="92" rx="24" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5" />
-  
-  <!-- Icono auténtico ClinicNova: Cruz médica redondeada + nodo digital satélite -->
-  <g transform="translate(3, 0)">
-    <rect x="25" y="18" width="24" height="64" rx="9" fill="#1D70EC" />
-    <rect x="9" y="38" width="32" height="24" rx="9" fill="#1D70EC" />
-    <circle cx="73" cy="50" r="11" fill="#1D70EC" />
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bgSurface)"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#DCE8FA" stroke-width="12"/>
+  <g filter="url(#softShadow)" transform="translate(81, 86) scale(3.4)">
+    <rect x="25.5" y="14" width="28" height="72" rx="10.5" fill="url(#brandBlue)"/>
+    <rect x="7.5" y="36" width="36" height="28" rx="10.5" fill="url(#brandBlue)"/>
+    <circle cx="79.5" cy="50" r="13" fill="url(#brandBlue)"/>
   </g>
 </svg>

@@ -1,10 +1,11 @@
 import { apiFetch } from '@/utils/api-client';
 import { useState, useEffect, lazy, Suspense } from 'react';
+import { Link } from 'react-router-dom';
 import MetricCard from './components/MetricCard';
 import UpcomingAppointments from './components/UpcomingAppointments';
 import RecentActivity from './components/RecentActivity';
-import { supabase } from '../../../lib/supabase';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
+import { getViewCache, setViewCache } from '@/utils/view-cache';
 
 const AppointmentsChart = lazy(() => import('./components/AppointmentsChart'));
 
@@ -33,104 +34,77 @@ interface Activity {
   color: string;
 }
 
+interface DashboardCachePayload {
+  metrics: DashboardMetrics;
+  upcomingAppointments: Appointment[];
+  recentActivity: Activity[];
+  chartData: Array<{ month: string; citas: number }>;
+}
+
+const DEFAULT_CHART = [
+  { month: 'Ene', citas: 12 },
+  { month: 'Feb', citas: 19 },
+  { month: 'Mar', citas: 25 },
+  { month: 'Abr', citas: 32 },
+  { month: 'May', citas: 28 },
+  { month: 'Jun', citas: 45 },
+  { month: 'Jul', citas: 40 },
+  { month: 'Ago', citas: 35 },
+  { month: 'Sep', citas: 52 },
+  { month: 'Oct', citas: 48 },
+];
+
+const REFRESH_INTERVAL_MS = 45000;
+
 export default function DashboardPage() {
   const { user } = useCurrentUser();
-  const [headerVisible, setHeaderVisible] = useState(false);
-  const [metrics, setMetrics] = useState<DashboardMetrics>({
-    totalPatients: 0,
-    todayAppointments: 0,
-    pendingAppointments: 0,
-    completedAppointments: 0,
-  });
-  const [upcomingAppointments, setUpcomingAppointments] = useState<Appointment[]>([]);
-  const [recentActivity, setRecentActivity] = useState<Activity[]>([]);
-  const [chartData, setChartData] = useState<Array<{ month: string; citas: number }>>([
-    { month: 'Ene', citas: 12 },
-    { month: 'Feb', citas: 19 },
-    { month: 'Mar', citas: 25 },
-    { month: 'Abr', citas: 32 },
-    { month: 'May', citas: 28 },
-    { month: 'Jun', citas: 45 },
-    { month: 'Jul', citas: 40 },
-    { month: 'Ago', citas: 35 },
-    { month: 'Sep', citas: 52 },
-    { month: 'Oct', citas: 48 },
-  ]);
-  const [loading, setLoading] = useState(true);
+  const clinicId = user?.id_clinica ?? null;
+  const cached = getViewCache<DashboardCachePayload>(clinicId, 'dashboard');
+
+  const [metrics, setMetrics] = useState<DashboardMetrics>(
+    cached?.metrics ?? {
+      totalPatients: 0,
+      todayAppointments: 0,
+      pendingAppointments: 0,
+      completedAppointments: 0,
+    }
+  );
+  const [upcomingAppointments, setUpcomingAppointments] = useState<Appointment[]>(
+    cached?.upcomingAppointments ?? []
+  );
+  const [recentActivity, setRecentActivity] = useState<Activity[]>(
+    cached?.recentActivity ?? []
+  );
+  const [chartData, setChartData] = useState<Array<{ month: string; citas: number }>>(
+    cached?.chartData ?? DEFAULT_CHART
+  );
+  const [loading, setLoading] = useState<boolean>(!cached);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [countdown, setCountdown] = useState(30);
 
-  const REFRESH_INTERVAL = 30;
-
-  useEffect(() => {
-    loadDashboardData();
-
-    const handleClinicChange = () => {
-      loadDashboardData(false);
-    };
-
-    const handleFocus = () => {
-      loadDashboardData(false);
-    };
-
-    window.addEventListener('clinicnova-superadmin-clinic-change', handleClinicChange);
-    window.addEventListener('focus', handleFocus);
-
-    return () => {
-      window.removeEventListener('clinicnova-superadmin-clinic-change', handleClinicChange);
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, [user?.id_clinica]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setHeaderVisible(true), 80);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Auto-refresh cada 30 segundos
-  useEffect(() => {
-    const interval = setInterval(() => {
-      refreshData();
-    }, REFRESH_INTERVAL * 1000);
-    return () => clearInterval(interval);
-  }, [user?.id_clinica]);
-
-  // Contador regresivo visual
-  useEffect(() => {
-    setCountdown(REFRESH_INTERVAL);
-    const tick = setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) return REFRESH_INTERVAL;
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(tick);
-  }, [lastUpdated]);
-
-  const refreshData = async () => {
-    setRefreshing(true);
-    await loadDashboardData(false);
-    setRefreshing(false);
-  };
-
-  const loadDashboardData = async (showFullLoader = true) => {
+  const loadDashboardData = async (showFullLoader = false) => {
     try {
       if (showFullLoader) setLoading(true);
 
-      // La clínica la decide el servidor a partir de la sesión (y del selector del superadmin)
       const res = await apiFetch('/api/dashboard/stats');
       const data = await res.json();
 
       if (data.success && data.metrics) {
-        setMetrics(data.metrics);
-        setUpcomingAppointments(data.upcomingAppointments || []);
-        setRecentActivity(data.recentActivity || []);
-        if (data.chartData && data.chartData.length > 0) {
-          setChartData(data.chartData);
+        const nextChart =
+          data.chartData && data.chartData.length > 0 ? data.chartData : chartData;
+        const payload: DashboardCachePayload = {
+          metrics: data.metrics,
+          upcomingAppointments: data.upcomingAppointments || [],
+          recentActivity: data.recentActivity || [],
+          chartData: nextChart,
+        };
+        setMetrics(payload.metrics);
+        setUpcomingAppointments(payload.upcomingAppointments);
+        setRecentActivity(payload.recentActivity);
+        setChartData(payload.chartData);
+        if (clinicId) {
+          setViewCache(clinicId, 'dashboard', payload);
         }
       }
-      setLastUpdated(new Date());
     } catch (error) {
       console.error('Error loading dashboard data:', error);
     } finally {
@@ -138,20 +112,41 @@ export default function DashboardPage() {
     }
   };
 
-  const getTimeAgo = (date: Date): string => {
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
+  useEffect(() => {
+    const hasCache = Boolean(getViewCache<DashboardCachePayload>(clinicId, 'dashboard'));
+    void loadDashboardData(!hasCache);
 
-    if (diffMins < 60) {
-      return `Hace ${diffMins} min`;
-    } else if (diffHours < 24) {
-      return `Hace ${diffHours}h`;
-    } else {
-      return `Hace ${diffDays}d`;
-    }
+    const handleClinicChange = () => {
+      void loadDashboardData(false);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        void loadDashboardData(false);
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      if (!document.hidden) {
+        void loadDashboardData(false);
+      }
+    }, REFRESH_INTERVAL_MS);
+
+    window.addEventListener('clinicnova-superadmin-clinic-change', handleClinicChange);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('clinicnova-superadmin-clinic-change', handleClinicChange);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId]);
+
+  const refreshData = async () => {
+    setRefreshing(true);
+    await loadDashboardData(false);
+    setRefreshing(false);
   };
 
   const getGreeting = () => {
@@ -163,122 +158,118 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-center">
-          <i className="ri-loader-4-line text-4xl text-teal-600 animate-spin"></i>
-          <p className="mt-4 text-gray-600">Cargando datos...</p>
+      <div className="space-y-4 animate-pulse">
+        <div className="h-8 w-48 bg-slate-200/80 rounded-xl" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/70" />
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/70" />
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/70" />
+          <div className="h-24 bg-white rounded-2xl border border-gray-200/70" />
         </div>
+        <div className="h-64 bg-white rounded-2xl border border-gray-200/70" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div
-        className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4"
-        style={{
-          opacity: headerVisible ? 1 : 0,
-          transform: headerVisible ? 'translateY(0)' : 'translateY(-18px)',
-          transition: 'opacity 0.55s cubic-bezier(0.4,0,0.2,1), transform 0.55s cubic-bezier(0.4,0,0.2,1)',
-        }}
-      >
-        <div className="flex-1">
-          <p
-            className="text-sm font-medium text-teal-600 mb-1 flex flex-wrap items-center gap-2"
-            style={{
-              opacity: headerVisible ? 1 : 0,
-              transform: headerVisible ? 'translateY(0)' : 'translateY(-10px)',
-              transition: 'opacity 0.5s 0.1s cubic-bezier(0.4,0,0.2,1), transform 0.5s 0.1s cubic-bezier(0.4,0,0.2,1)',
-            }}
-          >
-            <span className="truncate">{getGreeting()}</span>
+    <div className="space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
+      {/* Cabecera compacta y accionable */}
+      <div className="flex items-start sm:items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs sm:text-sm font-medium text-teal-600 flex items-center gap-1.5 truncate">
+            <span>{getGreeting()}</span>
             {user?.nombre && (
               <>
-                <span className="text-gray-300">•</span>
+                <span className="text-gray-300">·</span>
                 <span className="font-semibold text-gray-800 truncate">{user.nombre}</span>
               </>
             )}
             {user?.clinicaNombre && (
               <>
-                <span className="text-gray-300">•</span>
-                <span className="text-gray-500 font-normal truncate">{user.clinicaNombre}</span>
+                <span className="text-gray-300 hidden sm:inline">·</span>
+                <span className="text-gray-500 font-normal truncate hidden sm:inline">
+                  {user.clinicaNombre}
+                </span>
               </>
             )}
           </p>
-          <h1
-            className="text-2xl lg:text-3xl font-bold text-gray-900"
-            style={{
-              opacity: headerVisible ? 1 : 0,
-              transform: headerVisible ? 'translateY(0)' : 'translateY(-6px)',
-              transition: 'opacity 0.5s 0.18s cubic-bezier(0.4,0,0.2,1), transform 0.5s 0.18s cubic-bezier(0.4,0,0.2,1)',
-            }}
-          >
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mt-0.5 leading-tight">
             Panel de Control
           </h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Resumen general de la actividad de tu clínica
-          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <button
+            type="button"
             onClick={() => refreshData()}
             disabled={refreshing}
-            className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+            className="h-10 px-2.5 sm:px-3 text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title="Actualizar métricas"
           >
-            <i className={`ri-refresh-line ${refreshing ? 'animate-spin' : ''}`}></i>
-            {refreshing ? 'Actualizando...' : 'Actualizar'}
+            <i className={`ri-refresh-line text-sm ${refreshing ? 'animate-spin text-sky-600' : ''}`}></i>
+            <span className="hidden sm:inline">{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
+          <Link
+            to="/admin/citas"
+            className="h-10 px-3 sm:px-3.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors flex items-center gap-1.5 shadow-2xs"
+          >
+            <i className="ri-calendar-check-line text-sm"></i>
+            <span>Ver agenda</span>
+          </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPIs en cuadrícula Bento 2x2 en móvil para ver todo sin hacer scroll */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <MetricCard
-          title="Total Pacientes"
+          title="Citas Hoy"
+          value={metrics.todayAppointments}
+          icon="ri-calendar-check-line"
+          color="sky"
+          to="/admin/citas"
+        />
+        <MetricCard
+          title="Pendientes"
+          value={metrics.pendingAppointments}
+          icon="ri-time-line"
+          color="amber"
+          to="/admin/citas"
+        />
+        <MetricCard
+          title="Pacientes"
           value={metrics.totalPatients}
-          icon="ri-user-line"
+          icon="ri-user-heart-line"
           color="teal"
           to="/admin/pacientes"
         />
         <MetricCard
-          title="Citas Hoy"
-          value={metrics.todayAppointments}
-          icon="ri-calendar-line"
-          color="teal"
-          to="/admin/citas"
-        />
-        <MetricCard
-          title="Citas Pendientes"
-          value={metrics.pendingAppointments}
-          icon="ri-time-line"
-          color="teal"
-          to="/admin/citas"
-        />
-        <MetricCard
-          title="Citas Completadas"
+          title="Completadas"
           value={metrics.completedAppointments}
           icon="ri-checkbox-circle-line"
-          color="teal"
+          color="emerald"
           to="/admin/citas"
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <Suspense fallback={
-            <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-100 h-[300px] flex items-center justify-center">
-              <i className="ri-loader-4-line text-2xl text-gray-300 animate-spin"></i>
-            </div>
-          }>
+      {/* En móvil primero las Próximas Citas de hoy, luego la gráfica histórica */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="order-2 lg:order-1 lg:col-span-2">
+          <Suspense
+            fallback={
+              <div className="bg-white rounded-2xl p-6 border border-gray-200/80 h-[280px] flex items-center justify-center">
+                <i className="ri-loader-4-line text-2xl text-gray-300 animate-spin"></i>
+              </div>
+            }
+          >
             <AppointmentsChart data={chartData} />
           </Suspense>
         </div>
-        <div>
+        <div className="order-1 lg:order-2">
           <UpcomingAppointments appointments={upcomingAppointments} />
         </div>
       </div>
 
-      <div>
+      <div className="cv-auto">
         <RecentActivity activities={recentActivity} />
       </div>
     </div>

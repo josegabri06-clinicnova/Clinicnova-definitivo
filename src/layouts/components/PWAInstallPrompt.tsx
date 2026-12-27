@@ -8,11 +8,11 @@ interface PWAInstallPromptProps {
 export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInstallPromptProps) {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isIOS, setIsIOS] = useState(false);
+  const [isMacSafari, setIsMacSafari] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    // Detectar si ya está instalada / modo standalone
     const isRunningStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true ||
@@ -20,17 +20,23 @@ export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInst
 
     setIsStandalone(isRunningStandalone);
 
-    // Detectar iOS / iPadOS
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIosDevice = /iphone|ipad|ipod/.test(userAgent) || 
+    const ua = window.navigator.userAgent;
+    const uaLower = ua.toLowerCase();
+    const isIosDevice =
+      /iphone|ipad|ipod/.test(uaLower) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     setIsIOS(isIosDevice);
 
-    // Escuchar evento de instalación PWA en Chrome/Android/Desktop
+    const isSafariOnMac =
+      !isIosDevice &&
+      /macintosh|mac os x/i.test(ua) &&
+      /safari/i.test(ua) &&
+      !/chrome|chromium|crios|edg|opr|firefox/i.test(ua);
+    setIsMacSafari(isSafariOnMac);
+
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
-      // Si el usuario no lo ha descartado recientemente, mostrar banner sutil
       const dismissed = localStorage.getItem('clinicnova_pwa_dismissed');
       if (!dismissed && !isRunningStandalone) {
         setIsOpen(true);
@@ -39,7 +45,6 @@ export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInst
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
 
-    // Si el usuario abrió expresamente el modal
     if (forceShow && !isRunningStandalone) {
       setIsOpen(true);
     }
@@ -50,16 +55,12 @@ export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInst
   }, [forceShow]);
 
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choiceResult = await deferredPrompt.userChoice;
-      if (choiceResult.outcome === 'accepted') {
-        console.log('ClinicNova PWA instalada con éxito');
-      }
-      setDeferredPrompt(null);
-      setIsOpen(false);
-      if (onClose) onClose();
-    }
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
+    setIsOpen(false);
+    if (onClose) onClose();
   };
 
   const handleDismiss = () => {
@@ -71,18 +72,21 @@ export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInst
   if (!isOpen || isStandalone) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+      onClick={handleDismiss}
+    >
       <div
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden transform transition-all animate-slide-up"
+        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabecera con Logo Oficial */}
-        <div className="p-5 bg-gradient-to-br from-sky-50 via-white to-indigo-50/50 border-b border-gray-100 flex items-start justify-between">
+        {/* Cabecera con Logo Oficial ClinicNova */}
+        <div className="p-5 bg-gradient-to-br from-sky-50 via-white to-blue-50/60 border-b border-gray-100 flex items-start justify-between">
           <div className="flex items-center gap-3.5">
             <img
-              src="/icons/clinicnova-icon.svg"
-              alt="ClinicNova App"
-              className="w-13 h-13 rounded-2xl shadow-md border-2 border-white flex-shrink-0"
+              src="/icons/icon-192x192.png?v=20261227"
+              alt="ClinicNova"
+              className="w-14 h-14 rounded-2xl shadow-md border border-sky-100 flex-shrink-0 bg-white"
             />
             <div>
               <div className="flex items-center gap-2">
@@ -94,13 +98,15 @@ export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInst
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Para Móvil, iPad y Tablet
+                Ordenador (Mac / Windows), Móvil y Tablet
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleDismiss}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+            aria-label="Cerrar"
           >
             <i className="ri-close-line text-lg"></i>
           </button>
@@ -113,57 +119,80 @@ export default function PWAInstallPrompt({ forceShow = false, onClose }: PWAInst
               <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs flex-shrink-0">
                 <i className="ri-check-line"></i>
               </div>
-              <span><strong>Mismas funciones completas:</strong> Agenda, pacientes, chat y facturas.</span>
+              <span><strong>Icono oficial ClinicNova:</strong> Acceso directo en tu Dock, Escritorio o Inicio.</span>
             </div>
             <div className="flex items-center gap-3 text-xs text-gray-700">
               <div className="w-6 h-6 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center text-xs flex-shrink-0">
-                <i className="ri-smartphone-line"></i>
+                <i className="ri-macbook-line"></i>
               </div>
-              <span><strong>Sin barra de navegador:</strong> Pantalla completa como app nativa.</span>
+              <span><strong>Ventana independiente:</strong> Sin pestañas ni barras del navegador.</span>
             </div>
             <div className="flex items-center gap-3 text-xs text-gray-700">
               <div className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs flex-shrink-0">
-                <i className="ri-notification-3-line"></i>
+                <i className="ri-flashlight-line"></i>
               </div>
-              <span><strong>Acceso instantáneo:</strong> Con el icono de ClinicNova en tu pantalla.</span>
+              <span><strong>Carga instantánea:</strong> Agenda, pacientes y alertas en tiempo real.</span>
             </div>
           </div>
 
-          {/* Instrucciones según SO */}
-          {isIOS ? (
-            <div className="p-3.5 bg-slate-50 rounded-xl border border-gray-200/70 text-xs space-y-2">
+          {/* Acción o guía según navegador y dispositivo */}
+          {deferredPrompt ? (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-sky-600 hover:from-blue-700 hover:to-sky-700 text-white font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <i className="ri-download-cloud-2-line text-lg"></i>
+                <span>Instalar ClinicNova en este dispositivo</span>
+              </button>
+            </div>
+          ) : isIOS ? (
+            <div className="p-3.5 bg-slate-50 rounded-xl border border-gray-200/80 text-xs space-y-2">
               <p className="font-semibold text-gray-800 flex items-center gap-1.5">
                 <i className="ri-apple-fill text-gray-900 text-sm"></i>
-                Pasos para iPhone o iPad:
+                Pasos en iPhone o iPad (Safari):
               </p>
               <ol className="list-decimal list-inside space-y-1 text-gray-600 leading-relaxed text-[11px]">
-                <li>Toca el botón <strong>Compartir</strong> <i className="ri-share-box-line text-sky-600 font-bold mx-0.5"></i> en la barra inferior de Safari.</li>
-                <li>Desplaza hacia abajo y selecciona <strong>«Añadir a la pantalla de inicio»</strong> <i className="ri-add-box-line text-sky-600 font-bold mx-0.5"></i>.</li>
-                <li>Toca <strong>«Añadir»</strong> arriba a la derecha y listo.</li>
+                <li>Toca <strong>Compartir</strong> <i className="ri-share-box-line text-sky-600 font-bold mx-0.5"></i> en la barra de Safari.</li>
+                <li>Elige <strong>«Añadir a la pantalla de inicio»</strong> <i className="ri-add-box-line text-sky-600 font-bold mx-0.5"></i>.</li>
+                <li>Pulsa <strong>«Añadir»</strong> arriba a la derecha.</li>
+              </ol>
+            </div>
+          ) : isMacSafari ? (
+            <div className="p-3.5 bg-slate-50 rounded-xl border border-gray-200/80 text-xs space-y-2">
+              <p className="font-semibold text-gray-800 flex items-center gap-1.5">
+                <i className="ri-apple-fill text-gray-900 text-sm"></i>
+                Añadir al Dock en Mac (Safari):
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-gray-600 leading-relaxed text-[11px]">
+                <li>En la barra superior de Safari abre <strong>Archivo → «Añadir al Dock…»</strong> (o pulsa <i className="ri-share-box-line text-sky-600 font-bold mx-0.5"></i> <strong>Compartir → Añadir al Dock</strong>).</li>
+                <li>Confirma el nombre <strong>ClinicNova</strong> y pulsa <strong>«Añadir»</strong>.</li>
               </ol>
             </div>
           ) : (
-            <div className="pt-2">
-              <button
-                onClick={handleInstallClick}
-                disabled={!deferredPrompt}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <i className="ri-download-cloud-2-line text-lg"></i>
-                <span>{deferredPrompt ? 'Instalar App en este Dispositivo' : 'App lista para instalar desde el menú de tu navegador'}</span>
-              </button>
+            <div className="p-3.5 bg-slate-50 rounded-xl border border-gray-200/80 text-xs space-y-2">
+              <p className="font-semibold text-gray-800 flex items-center gap-1.5">
+                <i className="ri-computer-line text-sky-600 text-sm"></i>
+                Añadir al inicio en Ordenador (Chrome / Edge):
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-gray-600 leading-relaxed text-[11px]">
+                <li>Haz clic en el icono de instalar <i className="ri-install-line text-sky-600 font-bold mx-0.5"></i> a la derecha de la barra de direcciones (URL).</li>
+                <li>O abre el menú <strong>⋮ → Guardar y compartir → «Instalar ClinicNova…»</strong>.</li>
+              </ol>
             </div>
           )}
         </div>
 
         {/* Footer */}
         <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
-          <span className="text-[11px] text-gray-400">Seguro y optimizado</span>
+          <span className="text-[11px] text-gray-400">Icono oficial HD verificado</span>
           <button
+            type="button"
             onClick={handleDismiss}
-            className="text-xs text-gray-500 hover:text-gray-800 font-medium cursor-pointer"
+            className="text-xs text-gray-600 hover:text-gray-900 font-semibold cursor-pointer px-2 py-1"
           >
-            Ahora no
+            Cerrar
           </button>
         </div>
       </div>

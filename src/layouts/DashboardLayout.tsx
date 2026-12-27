@@ -6,32 +6,49 @@ import MobileBottomNav from './components/MobileBottomNav';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useNoIndex } from '../hooks/useNoIndex';
-import { DoctorSessionProvider, useDoctorSession } from '../context/DoctorSessionContext';
+import { useDoctorSession } from '../context/DoctorSessionContext';
 
 function DashboardLayoutContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const { user, loading: cargandoUsuario } = useCurrentUser() ?? {};
-  // Usuario con sesión pero sin clínica asignada: no se muestra ninguna agenda (antes caía en la clínica 1)
   const sinClinica = !cargandoUsuario && !!user?.email && !user?.id_clinica;
-  const { activeProfile, activeDoctor, isDoctorMode, lockProfile } = useDoctorSession();
+  const { activeProfile, activeDoctor, isDoctorMode } = useDoctorSession();
 
-  // Detectar tamaño de pantalla y ajustar sidebar
+  // Detectar tamaño de pantalla y ajustar sidebar solo al cruzar el breakpoint lg (1024px)
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setSidebarOpen(true);
-      } else {
-        setSidebarOpen(false);
-      }
+    const mq = window.matchMedia('(min-width: 1024px)');
+    setSidebarOpen(mq.matches);
+    const handleChange = (e: MediaQueryListEvent) => {
+      setSidebarOpen(e.matches);
     };
-
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
   }, []);
 
-  // Sesión persistente: la sesión se mantiene siempre abierta sin auto-bloqueo por inactividad
+  // Pre-cargar en segundo plano las pestañas clave del móvil para cambio instantáneo (0ms)
+  useEffect(() => {
+    const prefetchCoreTabs = () => {
+      void import('../views/admin/dashboard/page');
+      void import('../views/admin/citas/page');
+      void import('../views/admin/pacientes/page');
+      void import('../views/admin/facturas/page');
+      void import('../views/admin/presupuestos/page');
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(prefetchCoreTabs, { timeout: 1500 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+
+    const timer = window.setTimeout(prefetchCoreTabs, 500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const userName = isDoctorMode
     ? (activeDoctor?.displayName || activeDoctor?.nombre || 'Doctor')
@@ -45,7 +62,7 @@ function DashboardLayoutContent() {
   const userRol = isDoctorMode ? 'Doctor (PIN)' : 'Director General (PIN)';
 
   const handleSidebarToggle = () => {
-    setSidebarOpen(!sidebarOpen);
+    setSidebarOpen((prev) => !prev);
   };
 
   const handleCloseSidebar = () => {
@@ -55,8 +72,7 @@ function DashboardLayoutContent() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden text-slate-900">
-      {/* Sidebar */}
+    <div className="flex h-dvh bg-slate-50 overflow-hidden text-slate-900">
       <Sidebar
         isOpen={sidebarOpen}
         onToggle={handleSidebarToggle}
@@ -67,9 +83,7 @@ function DashboardLayoutContent() {
         userInicial={userInicial}
       />
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden relative">
-        {/* TopBar */}
+      <div className="flex-1 flex flex-col overflow-hidden relative min-w-0">
         <TopBar
           onMenuClick={handleSidebarToggle}
           onOpenInstall={() => setShowInstallPrompt(true)}
@@ -78,37 +92,8 @@ function DashboardLayoutContent() {
           userInicial={userInicial}
         />
 
-        {/* Doctor Mode Banner */}
-        {isDoctorMode && activeDoctor && (
-          <div className="bg-gradient-to-r from-teal-800 via-teal-900 to-sky-950 text-white px-4 py-2.5 flex items-center justify-between text-xs sm:text-sm font-medium shadow-md border-b border-teal-600/40 z-20 animate-fade-in">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse flex-shrink-0"></span>
-              <span className="font-extrabold tracking-wide uppercase text-[11px] bg-teal-700/60 px-2 py-0.5 rounded border border-teal-500/40 hidden sm:inline">
-                Modo Doctor con PIN
-              </span>
-              <span className="font-bold text-white truncate">
-                {activeDoctor.displayName || activeDoctor.nombre}
-              </span>
-              <span className="text-teal-200/80 text-xs hidden md:inline truncate">
-                · {activeDoctor.especialidad || 'Odontología'} (Viendo solo tu agenda personal)
-              </span>
-            </div>
-            <button
-              onClick={() => {
-                lockProfile();
-                window.location.href = '/admin/perfiles';
-              }}
-              className="bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-900 border border-rose-200 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 flex-shrink-0"
-              title="Bloquear pantalla y volver al selector de perfiles"
-            >
-              <i className="ri-lock-line"></i>
-              <span>Bloquear / Cambiar Perfil</span>
-            </button>
-          </div>
-        )}
-
-        {/* Page Content with bottom padding for mobile navigation bar */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 pb-24 lg:pb-6">
+        {/* Contenido principal con espacio inferior para la barra de navegación móvil */}
+        <main className="flex-1 overflow-y-auto overscroll-y-contain px-3 py-3 sm:p-4 lg:p-6 pb-24 lg:pb-6">
           {sinClinica ? (
             <div className="max-w-md mx-auto mt-16 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm text-center">
               <h2 className="text-base font-bold text-slate-900 mb-1">Tu usuario no tiene clínica asignada</h2>
@@ -121,14 +106,12 @@ function DashboardLayoutContent() {
           )}
         </main>
 
-        {/* Barra de Navegación Inferior Nativa en Móvil */}
         <MobileBottomNav
           onOpenMenu={() => setSidebarOpen(true)}
           onOpenInstall={() => setShowInstallPrompt(true)}
         />
       </div>
 
-      {/* Modal / Banner de Instalación PWA en Móvil & Tablet */}
       <PWAInstallPrompt
         forceShow={showInstallPrompt}
         onClose={() => setShowInstallPrompt(false)}
