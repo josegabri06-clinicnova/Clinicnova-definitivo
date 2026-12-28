@@ -41,6 +41,7 @@ export default function CitasPage() {
   const cached = getViewCache<CitasCachePayload>(clinicId, 'citas');
 
   const activeClinicRef = useRef<number | null>(clinicId);
+  const fetchInFlightRef = useRef(false);
   useEffect(() => {
     activeClinicRef.current = currentUser.id_clinica ?? null;
   }, [currentUser.id_clinica]);
@@ -167,37 +168,49 @@ export default function CitasPage() {
       )
       .subscribe();
 
-    // Respaldo liviano solo cuando la app está visible (Realtime ya actualiza al instante)
+    // Respaldo rápido cada 5s cuando la app está visible (si Realtime falla por RLS/red, la agenda igual va al vuelo)
     const pollInterval = setInterval(() => {
       if (!document.hidden) {
         void loadAppointments(false);
       }
-    }, 45000);
+    }, 5000);
 
     const handleVisibilityChange = () => {
       if (!document.hidden) {
         void loadAppointments(false);
       }
     };
+    const handleWindowFocus = () => {
+      void loadAppointments(false);
+    };
+    const handleCitasUpdated = () => {
+      void loadAppointments(false);
+    };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('clinicnova:citas-updated', handleCitasUpdated);
 
     return () => {
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('clinicnova:citas-updated', handleCitasUpdated);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser.id_clinica]);
 
   const loadAppointments = async (showFullLoading = false) => {
+    if (fetchInFlightRef.current && !showFullLoading) return;
+    fetchInFlightRef.current = true;
     try {
       if (showFullLoading) {
         setLoading(true);
       }
       const targetClinicId = currentUser.id_clinica;
       if (!targetClinicId) return;
-      const res = await apiFetch(`/api/citas/manage?clinicId=${targetClinicId}`);
+      const res = await apiFetch(`/api/citas/manage?clinicId=${targetClinicId}`, { cache: 'no-store' });
       const data = await res.json();
       if (targetClinicId !== activeClinicRef.current) return;
 
@@ -262,6 +275,7 @@ export default function CitasPage() {
     } catch (error) {
       console.error('Error al cargar citas:', error);
     } finally {
+      fetchInFlightRef.current = false;
       if (showFullLoading) {
         setLoading(false);
       }

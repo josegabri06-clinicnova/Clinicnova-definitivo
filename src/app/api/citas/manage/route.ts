@@ -256,7 +256,10 @@ export async function GET(request: NextRequest) {
     const adelantos = await actividadAdelantos(clinicId).catch(() => ({
       motivo: "No se ha podido comprobar el servicio", filas: [], zona: "Europe/Madrid",
     }));
-    return NextResponse.json({ success: true, citas, doctores, adelantos });
+    return NextResponse.json(
+      { success: true, citas, doctores, adelantos },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (error: any) {
     if (error instanceof AuthError) return authErrorResponse(error);
     console.error("[Citas API] Excepción en GET:", error);
@@ -678,7 +681,7 @@ export async function POST(request: NextRequest) {
 
       const calLinks = getCalendarIntegrationLinks({
         id: appointmentId,
-        title: `Cita Dental en ${resolvedClinicName} - ${resolvedDoctorName}`,
+        title: `Cita en ${resolvedClinicName} - ${resolvedDoctorName}`,
         description: `Cita para ${targetName}.\nEspecialista: ${resolvedDoctorName}.\nMotivo: ${targetType}.\nClínica: ${resolvedClinicName}`,
         location: resolvedClinicName,
         startIso: dtInfo.gcalStart,

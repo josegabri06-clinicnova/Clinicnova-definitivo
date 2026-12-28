@@ -401,6 +401,7 @@ export default function TopBar({
               );
             }
           }
+          window.dispatchEvent(new CustomEvent('clinicnova:citas-updated'));
         }
       )
       .on(
@@ -412,24 +413,29 @@ export default function TopBar({
       )
       .subscribe();
 
-    // Respaldo liviano solo con la pestaña activa (Realtime ya entrega eventos al instante)
+    // Respaldo ágil cada 8s con la pestaña activa + refresco inmediato al volver al foco
     const pollInterval = setInterval(() => {
       if (!document.hidden) {
         fetchNotifications();
       }
-    }, 45000);
+    }, 8000);
 
     const handleVisibility = () => {
       if (!document.hidden) {
         fetchNotifications();
       }
     };
+    const handleFocus = () => {
+      fetchNotifications();
+    };
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
 
     return () => {
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeClinicId]);
