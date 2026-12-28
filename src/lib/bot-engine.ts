@@ -50,6 +50,7 @@ import {
 import { FlowBookingData, FlowModifyData, AppointmentRecord } from "./types";
 import {
   triggerSlotRecovery,
+  triggerSlotRecoveryFromVacatedSlot,
   responderAdelanto,
 } from "./slot-recovery";
 import { askClinicAssistant, isAiAssistantEnabled, isPlainGreeting, formatClinicSchedule } from "./ai-assistant";
@@ -1631,8 +1632,17 @@ export async function executeReplicaReschedule(
   }
 
   const tz = clinic.timezone || CLINIC_TIMEZONE;
+  const oldStart = appt.start_time;
+  const oldEnd = appt.end_time;
+  const oldWorkerId = Number(appt.worker_id || 1);
+  const reschedCal = appt.worker_id ? await getCalendarForWorker(appt.worker_id, clinic.id_clinica) : null;
+
   const startDt = DateTime.fromISO(`${newDate}T${newHour}:00`, { zone: tz });
-  const endDt = startDt.isValid ? startDt.plus({ minutes: 30 }) : null;
+  const oldDur =
+    oldStart && oldEnd && Date.parse(oldEnd) > Date.parse(oldStart)
+      ? Math.round((Date.parse(oldEnd) - Date.parse(oldStart)) / 60000)
+      : 30;
+  const endDt = startDt.isValid ? startDt.plus({ minutes: oldDur > 0 ? oldDur : 30 }) : null;
   const startIso = startDt.isValid ? startDt.toISO()! : "";
   const endIso = endDt && endDt.isValid ? endDt.toISO()! : "";
 
@@ -1642,8 +1652,7 @@ export async function executeReplicaReschedule(
         appt.google_calendar_event_id,
         startIso,
         endIso,
-        to,
-        appt.start_time
+        reschedCal || undefined
       );
     } catch (err) {
       console.error("[Bot Engine] Error actualizando Calendar en reschedule:", err);
@@ -1659,6 +1668,21 @@ export async function executeReplicaReschedule(
 
   clearSlotsCache(appt.appointment_date);
   clearSlotsCache(newDate);
+
+  if (oldStart && ["confirmada", "pendiente"].includes(String(appt.estado_cita || "confirmada").toLowerCase())) {
+    await triggerSlotRecoveryFromVacatedSlot({
+      clinicId: clinic.id_clinica,
+      workerId: oldWorkerId,
+      previousStart: oldStart,
+      previousEnd: oldEnd,
+      newStart: startIso,
+      newEnd: endIso,
+      newWorkerId: oldWorkerId,
+      patientPhone: appt.patient_phone || to,
+      patientName: appt.patient_name || patientName,
+      motivo: appt.reason || "Consulta General",
+    });
+  }
 
   const fechaFormateada = startDt.isValid
     ? startDt.setLocale("es").toFormat("EEEE, d 'de' MMMM 'de' yyyy")
@@ -1843,15 +1867,22 @@ export async function handleFlowSubmission(
       const endIso = endDt && endDt.isValid ? endDt.toISO()! : "";
 
       if (appt) {
+        const oldStartFlow = appt.start_time;
+        const oldEndFlow = appt.end_time;
+        const oldWorkerFlow = Number(appt.worker_id || 1);
+        const flowCal = appt.worker_id ? await getCalendarForWorker(appt.worker_id, clinic.id_clinica) : null;
+
         if (appt.google_calendar_event_id && startIso && endIso) {
           await updateCalendarAppointment(
             appt.google_calendar_event_id,
             startIso,
-            endIso
+            endIso,
+            flowCal || undefined
           );
           console.log(`[Bot Engine] 🔄 Evento Google Calendar actualizado: ${appt.google_calendar_event_id}`);
         } else if (startIso && endIso) {
           const newEventId = await createCalendarAppointment({
+            calendarId: flowCal || undefined,
             patientName: appt.patient_name,
             patientPhone: from,
             startIso,
@@ -1871,6 +1902,21 @@ export async function handleFlowSubmission(
           });
         }
         clearSlotsCache();
+
+        if (oldStartFlow && ["confirmada", "pendiente"].includes(String(appt.estado_cita || "confirmada").toLowerCase())) {
+          await triggerSlotRecoveryFromVacatedSlot({
+            clinicId: clinic.id_clinica,
+            workerId: oldWorkerFlow,
+            previousStart: oldStartFlow,
+            previousEnd: oldEndFlow,
+            newStart: startIso,
+            newEnd: endIso,
+            newWorkerId: oldWorkerFlow,
+            patientPhone: appt.patient_phone || from,
+            patientName: appt.patient_name || "Paciente",
+            motivo: appt.reason || "Consulta General",
+          });
+        }
 
         const fechaFormateada = startDt.isValid
           ? startDt.setLocale("es").toFormat("dd/MM/yyyy")

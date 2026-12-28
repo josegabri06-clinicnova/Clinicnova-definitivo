@@ -438,12 +438,48 @@ function errorGoogle(e: any, evento = false): ErrorAgenda {
 
 const opcionesGoogle = { timeout: 5000, retry: false };
 
-async function intervaloLibre(calendar: any, id: string, inicio: string, fin: string) {
+export interface ContextoCalendarioCompartido {
+  compartido?: boolean;
+  eventosOtrosDoctores?: string[];
+  otrosDoctores?: string[];
+  doctorActual?: string;
+}
+
+function eventoEsDeOtroDoctor(
+  item: { id?: string; summary?: string; description?: string },
+  ctx?: ContextoCalendarioCompartido
+): boolean {
+  if (!ctx?.compartido) return false;
+  const eventId = String(item.id || "").trim();
+  if (eventId && ctx.eventosOtrosDoctores?.includes(eventId)) {
+    return true;
+  }
+  const texto = `${item.summary || ""}\n${item.description || ""}`.toLowerCase();
+  const actual = (ctx.doctorActual || "").replace(/^(dr\.?|dra\.?)\s*/i, "").trim().toLowerCase();
+  if (actual && texto.includes(actual)) {
+    return false;
+  }
+  return Boolean(
+    ctx.otrosDoctores?.some((nombre) => {
+      const limpio = nombre.replace(/^(dr\.?|dra\.?)\s*/i, "").trim().toLowerCase();
+      return limpio.length >= 3 && texto.includes(limpio);
+    })
+  );
+}
+
+async function intervaloLibre(
+  calendar: any,
+  id: string,
+  inicio: string,
+  fin: string,
+  ctx?: ContextoCalendarioCompartido
+) {
   // Google puede tardar en retirar del índice el evento recién cancelado.
   // Una respuesta ocupada se vuelve a consultar, nunca se interpreta como libre.
   const timeMin = new Date(inicio).toISOString();
   const timeMax = new Date(fin).toISOString();
   for (let intento = 0; intento < 2; intento++) {
+    let requiereInspeccionEventos = false;
     try {
       const { data } = await calendar.freebusy.query({
         requestBody: { timeMin, timeMax, items: [{ id }] },
@@ -455,25 +491,43 @@ async function intervaloLibre(calendar: any, id: string, inicio: string, fin: st
           await new Promise(resolve => setTimeout(resolve, 750));
           continue;
         }
-        throw new ErrorAgenda("Google sigue mostrando el intervalo ocupado.");
+        // Si el calendario es exclusivo de un único doctor, cualquier bloque ocupado bloquea.
+        // Si varios doctores comparten el mismo Google Calendar, inspeccionamos los eventos reales
+        // para no bloquear al Dr. A por una cita del Dr. B.
+        if (!ctx?.compartido) {
+          throw new ErrorAgenda("Google sigue mostrando el intervalo ocupado.");
+        }
+        requiereInspeccionEventos = true;
       }
     } catch (e: any) {
       // Una cuenta con acceso a los eventos puede no tener el permiso FreeBusy.
       if (e instanceof ErrorAgenda || Number(e?.response?.status || e?.code) !== 403) throw errorGoogle(e);
+      requiereInspeccionEventos = true;
     }
 
-    // Comprobar el mismo calendario por eventos. Una respuesta incompleta bloquea el envío.
-    try {
-      const { data } = await calendar.events.list({
-        calendarId: id, timeMin, timeMax, singleEvents: true, showDeleted: false,
-        fields: "nextPageToken,items(status,transparency)",
-      }, opcionesGoogle);
-      if (!Array.isArray(data.items) || data.nextPageToken)
-        throw new ErrorAgenda("Google devolvió una lista de eventos incompleta.");
-      if (data.items.some((item: any) => item.status !== "cancelled" && item.transparency !== "transparent"))
-        throw new ErrorAgenda("Google muestra un evento ocupado en ese intervalo.");
-      return;
-    } catch (e) { throw errorGoogle(e); }
+    if (requiereInspeccionEventos || intento === 1) {
+      // Comprobar el mismo calendario por eventos. Una respuesta incompleta bloquea el envío.
+      try {
+        const fields = ctx?.compartido
+          ? "nextPageToken,items(id,status,transparency,summary,description)"
+          : "nextPageToken,items(status,transparency)";
+        const { data } = await calendar.events.list({
+          calendarId: id, timeMin, timeMax, singleEvents: true, showDeleted: false,
+          fields,
+        }, opcionesGoogle);
+        if (!Array.isArray(data.items) || data.nextPageToken)
+          throw new ErrorAgenda("Google devolvió una lista de eventos incompleta.");
+        const bloqueantes = data.items.filter(
+          (item: any) =>
+            item.status !== "cancelled" &&
+            item.transparency !== "transparent" &&
+            !eventoEsDeOtroDoctor(item, ctx)
+        );
+        if (bloqueantes.length > 0)
+          throw new ErrorAgenda("Google muestra un evento ocupado en ese intervalo.");
+        return;
+      } catch (e) { throw errorGoogle(e); }
+    }
   }
 }
 
@@ -481,7 +535,8 @@ async function intervaloLibre(calendar: any, id: string, inicio: string, fin: st
  * calendario explícito solo se permite el de creación si se verifica el evento. */
 export async function comprobarCalendarioAdelanto(
   calendarId: string | null, eventId: string | null,
-  anterior: string, anteriorFin: string, inicio: string, fin: string
+  anterior: string, anteriorFin: string, inicio: string, fin: string,
+  ctx?: ContextoCalendarioCompartido
 ) {
   const calendar = getCalendarClient();
   const real = eventId && !eventId.startsWith("simulated_") ? eventId : null;
@@ -515,7 +570,7 @@ export async function comprobarCalendarioAdelanto(
       version = data.etag;
     } catch (e) { throw errorGoogle(e, true); }
   }
-  await intervaloLibre(calendar, id, inicio, fin);
+  await intervaloLibre(calendar, id, inicio, fin, ctx);
   if (!real) return null;
   return async () => {
     await calendar.events.patch({

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireClinicUser, exigirDireccion, authErrorResponse, AuthError } from "@/lib/server-auth";
+import { adelantosHabilitadosEnClinica } from "@/lib/slot-recovery";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl =
@@ -64,6 +65,7 @@ export async function GET(request: NextRequest) {
         whatsapp_verified_name: clinica.whatsapp_verified_name || "",
         whatsapp_connection_status: clinica.whatsapp_connection_status || (clinica.phone_number_id ? "connected" : "disconnected"),
         automation_enabled: clinica.automation_enabled !== false,
+        adelantos_activos: adelantosHabilitadosEnClinica(clinica),
         activo: clinica.activo !== false,
       },
     });
@@ -101,6 +103,24 @@ export async function POST(request: NextRequest) {
     if (body.duracion_cita_minutos !== undefined) updatePayload.duracion_cita_minutos = Number(body.duracion_cita_minutos) || 60;
     if (body.horas_recordatorio !== undefined) updatePayload.horas_recordatorio = Number(body.horas_recordatorio) || 24;
     if (body.timezone !== undefined) updatePayload.timezone = body.timezone.trim() || "Europe/Madrid";
+
+    if (body.adelantos_activos !== undefined) {
+      const { data: actual } = await getAdminClient()
+        .from("clinicas")
+        .select("horario_atencion")
+        .eq("id_clinica", clinicId)
+        .maybeSingle();
+      const baseHorario =
+        actual?.horario_atencion &&
+        typeof actual.horario_atencion === "object" &&
+        !Array.isArray(actual.horario_atencion)
+          ? actual.horario_atencion
+          : {};
+      updatePayload.horario_atencion = {
+        ...baseHorario,
+        adelantos_activos: Boolean(body.adelantos_activos),
+      };
+    }
 
     const { data: updated, error } = await getAdminClient()
       .from("clinicas")

@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
-    const appointments = allAppointments || [];
+    const appointments = (allAppointments || []).filter(
+      (apt: any) => !String(apt.notas || "").includes("[hueco_sistema")
+    );
 
     // 2. Citas de hoy (filtradas en zona horaria Europe/Madrid)
     const todayAppointments = appointments.filter((apt: any) => {

@@ -190,7 +190,7 @@ test('el webhook procesa varios botones y un fallo de entrega en un mismo lote f
   const firma=cargar('src/lib/meta-signature.ts',{crypto});
   const api=cargar('src/app/api/webhook/whatsapp/route.ts',{
     'next/server':{NextResponse:Response},'@/lib/meta-signature':firma,
-    '@/lib/whatsapp':{markMessageAsRead:async()=>{}},
+    '@/lib/whatsapp':{markMessageAsRead:async()=>{},isSenderPhoneNumberDisabled:()=>false},
     '@/lib/slot-recovery':{falloEntregaAdelanto:async (...args)=>fallos.push(args)},
     '@/lib/bot-engine':{processIncomingMessage:async msg=>recibidos.push(msg.buttonId)},
     '@/lib/whatsapp-service':{getClientByPhoneNumberId:async()=>({id_clinica:7}),
@@ -379,4 +379,205 @@ test('el diagnóstico, Google y la plantilla de siete variables respetan los dos
   assert.deepEqual(horarios.at(-1),horarios[0]);
   assert.equal(mensajes[0].newTime,'09:00');
   assert.deepEqual(mensajes[0].original,['16/12/2099','10:00']);
+});
+
+test('calendario Google compartido entre varios doctores ignora eventos de otro doctor pero bloquea eventos propios o cierres',async()=>{
+  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL='prueba@example.invalid';
+  process.env.GOOGLE_PRIVATE_KEY='prueba';
+  let itemsLista=[];
+  const client={
+    freebusy:{query:async()=>({data:{calendars:{compartida:{busy:[{start:inicio,end:'2099-01-15T08:45:00Z'}]}}}}) },
+    events:{
+      get:async()=>({data:{id:'evt_mios',etag:'v1',start:{dateTime:anterior},end:{dateTime:anterior_fin}}}),
+      list:async()=>({data:{items:itemsLista}}),
+      patch:async()=>{},
+    },
+  };
+  const cal=cargar('src/lib/google-calendar.ts',{luxon,'./supabase':{},
+    googleapis:{google:{calendar:()=>client,auth:{JWT:class {}}}}});
+  const ctx={compartido:true,eventosOtrosDoctores:['evt_dr_manuel'],otrosDoctores:['Dr. Manuel'],doctorActual:'Dr. Jose'};
+  // 1) Evento pertenece a Dr. Manuel por ID en BD -> NO bloquea a Dr. Jose
+  itemsLista=[{id:'evt_dr_manuel',status:'confirmed',summary:'Cita Dental'}];
+  const mover1=await cal.comprobarCalendarioAdelanto('compartida','evt_mios',anterior,anterior_fin,inicio,'2099-01-15T08:45:00Z',ctx);
+  assert.equal(typeof mover1,'function');
+  // 2) Evento manual en Google nombra explícitamente a Dr. Manuel -> NO bloquea a Dr. Jose
+  itemsLista=[{id:'manual_1',status:'confirmed',summary:'Cita - Ana (Dr. Manuel)'}];
+  const mover2=await cal.comprobarCalendarioAdelanto('compartida','evt_mios',anterior,anterior_fin,inicio,'2099-01-15T08:45:00Z',ctx);
+  assert.equal(typeof mover2,'function');
+  // 3) Cierre general de clínica o evento del propio Dr. Jose -> SÍ bloquea
+  itemsLista=[{id:'festivo',status:'confirmed',summary:'Clínica cerrada festivo'}];
+  await assert.rejects(
+    cal.comprobarCalendarioAdelanto('compartida','evt_mios',anterior,anterior_fin,inicio,'2099-01-15T08:45:00Z',ctx),
+    /ocupado/
+  );
+});
+
+test('relevo automático: al rechazar una oferta se envía automáticamente al siguiente candidato elegible',async()=>{
+  const oferta4 = '11111111-2222-4333-8444-555555555555';
+  const tel4 = '34600000099';
+  const huellaRechazo = '\\x' + crypto.createHash('sha256').update(telefono).digest('hex');
+  const mensajes = [], insertadas = [];
+  const db = createClient('https://prueba.invalid','prueba',{
+    auth:{persistSession:false,autoRefreshToken:false},
+    global:{fetch:async(url,init)=>{
+      const u = new URL(url), q = Object.fromEntries(u.searchParams);
+      const ruta = u.pathname.split('/').pop();
+      const body = init.body && JSON.parse(init.body);
+      if (ruta === 'responder_adelanto') return Response.json('rechazada');
+      if (ruta === 'clinicas') return Response.json([{phone_number_id:'123',nombre_clinica:'Clínica',timezone:'Europe/Madrid'}]);
+      if (ruta === 'trabajadores_v2') return Response.json([{id_trabajador:2,id_calendario_google:'agenda',nombre:'Dr. Jose',activo:true}]);
+      if (ruta === 'ofertas_adelanto') {
+        if (init.method === 'POST') {
+          insertadas.push(body);
+          return Response.json({id:oferta4,fin:'2099-01-15T09:00:00.000Z'});
+        }
+        if (init.method === 'PATCH') return Response.json([{id:oferta4}]);
+        if (q.huella) return Response.json([{estado:'enviada',vence:inicio,origen:30,destino:3,id_trabajador:2,inicio,fin:'2099-01-15T09:00:00Z',anterior,anterior_fin}]);
+        return Response.json([{id:oferta,destino:3,estado:'rechazada',vence:inicio,huella:huellaRechazo}]);
+      }
+      if (ruta === 'citas_generadas_v2') {
+        if (q.id_cita === 'eq.30') {
+          return Response.json([{id_cita:30,id_clinica:7,id_trabajador:2,estado:'Cancelada',fecha:inicio,fecha_fin:'2099-01-15T09:00:00Z',telefono:'34600000001'}]);
+        }
+        return Response.json([
+          {id_cita:3,id_clinica:7,id_trabajador:2,estado:'Confirmada',fecha:anterior,fecha_fin:anterior_fin,telefono},
+          {id_cita:44,id_clinica:7,id_trabajador:2,estado:'Confirmada',fecha:'2099-01-18T08:00:00Z',fecha_fin:'2099-01-18T08:45:00Z',telefono:tel4,nombre_cliente:'Carlos',id_googlecalendar:'evt44'},
+        ]);
+      }
+      return Response.json([]);
+    }}
+  });
+  const servicio = cargar('src/lib/slot-recovery.ts',{
+    'node:crypto':crypto, luxon, './adelanto':adelanto, './plantilla-adelanto':plantilla,
+    './server-auth':{getServiceClient:()=>db},
+    './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>true,PIE_BAJA:' BAJA'},
+    './google-calendar':{ErrorAgenda:class extends Error{},clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async()=>async()=>{}},
+    './recordatorios-cita':{reservaHaceDeRecordatorio:()=>false},
+    './whatsapp':{
+      isCustomer24hWindowOpen:async()=>true,
+      sendInteractiveButtons:async(...args)=>{mensajes.push({tipo:'oferta',args});return {messages:[{id:'m_relevo'}]};},
+      sendOfficialSlotRecoveryTemplate:async()=>({messages:[{id:'m_tpl'}]}),
+      sendTextMessage:async(...args)=>{mensajes.push({tipo:'texto',args});return {messages:[{id:'m_txt'}]};},
+    },
+  });
+  await servicio.responderAdelanto('rec_no_'+oferta, telefono, 7, '123');
+  assert.equal(insertadas.length, 1);
+  assert.equal(insertadas[0].destino, 44);
+  const enviosOferta = mensajes.filter(m => m.tipo === 'oferta');
+  assert.equal(enviosOferta.length, 1);
+  assert.equal(enviosOferta[0].args[0], tel4);
+  assert.equal(enviosOferta[0].args[2][0].id, 'rec_yes_' + oferta4);
+});
+
+test('aceptar estampa sello visual ROI en notas y lanza cascada de 1 salto (deteniéndose en el segundo salto)',async()=>{
+  for (const esSegundoSalto of [false, true]) {
+    const parchesCitas = [], huecosCascada = [];
+    const huellaOk = '\\x' + crypto.createHash('sha256').update(telefono).digest('hex');
+    const db = createClient('https://prueba.invalid','prueba',{
+      auth:{persistSession:false,autoRefreshToken:false},
+      global:{fetch:async(url,init)=>{
+        const u = new URL(url), q = Object.fromEntries(u.searchParams);
+        const ruta = u.pathname.split('/').pop();
+        const body = init.body && JSON.parse(init.body);
+        if (ruta === 'responder_adelanto') return Response.json('aceptada');
+        if (ruta === 'preparar_adelantos') return Response.json([]);
+        if (ruta === 'clinicas') return Response.json([{phone_number_id:'123',nombre_clinica:'Clínica',timezone:'Europe/Madrid'}]);
+        if (ruta === 'trabajadores_v2') return Response.json([{id_trabajador:2,id_calendario_google:'agenda',nombre:'Dr. Jose',activo:true}]);
+        if (ruta === 'ofertas_adelanto') {
+          if (init.method === 'PATCH') return new Response(null,{status:204});
+          if (q.huella === 'eq.' + huellaOk) {
+            return Response.json([{estado:'enviada',vence:inicio,origen:30,destino:3,id_trabajador:2,inicio,fin:'2099-01-15T09:00:00Z',anterior,anterior_fin}]);
+          }
+          return Response.json([]);
+        }
+        if (ruta === 'citas_generadas_v2') {
+          if (init.method === 'POST') {
+            huecosCascada.push(body);
+            return Response.json({id_cita:999});
+          }
+          if (init.method === 'PATCH') {
+            parchesCitas.push(body);
+            return Response.json([{id_cita:3}]);
+          }
+          return Response.json([
+            {id_cita:30,id_trabajador:2,estado:'Cancelada',fecha:inicio,fecha_fin:'2099-01-15T09:00:00Z',notas:esSegundoSalto?'[hueco_sistema:cascada][cascada:1]':''},
+            {id_cita:3,id_trabajador:2,estado:'Confirmada',fecha:anterior,fecha_fin:anterior_fin,id_googlecalendar:'event',telefono,notas:'Paciente VIP'}
+          ]);
+        }
+        return Response.json([]);
+      }}
+    });
+    const servicio = cargar('src/lib/slot-recovery.ts',{
+      'node:crypto':crypto, luxon, './adelanto':adelanto, './plantilla-adelanto':plantilla,
+      './server-auth':{getServiceClient:()=>db},
+      './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>true,PIE_BAJA:' BAJA'},
+      './google-calendar':{ErrorAgenda:class extends Error{},clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async()=>async()=>{}},
+      './recordatorios-cita':{reservaHaceDeRecordatorio:()=>false},
+      './whatsapp':{isCustomer24hWindowOpen:async()=>true,sendInteractiveButtons:async()=>({messages:[{id:'m1'}]}),
+        sendOfficialSlotRecoveryTemplate:async()=>({messages:[{id:'m1'}]}),sendTextMessage:async()=>({messages:[{id:'m1'}]})},
+    });
+    await servicio.responderAdelanto('rec_yes_'+oferta, telefono, 7, '123');
+    assert.equal(parchesCitas.length, 1);
+    assert.match(parchesCitas[0].notas, /Cita adelantada por Motor Anti-Huecos/);
+    if (!esSegundoSalto) {
+      assert.equal(huecosCascada.length, 1);
+      assert.match(huecosCascada[0].notas, /\[cascada:1\]/);
+    } else {
+      assert.equal(huecosCascada.length, 0);
+    }
+  }
+});
+
+test('interruptor por clínica en horario_atencion pausa envíos y reagendar hueco futuro registra hueco_sistema',async()=>{
+  let clinicaActiva = false;
+  const insertados = [], rpcs = [];
+  const db = createClient('https://prueba.invalid','prueba',{
+    auth:{persistSession:false,autoRefreshToken:false},
+    global:{fetch:async(url,init)=>{
+      const u = new URL(url), ruta = u.pathname.split('/').pop();
+      const body = init.body && JSON.parse(init.body);
+      if (ruta === 'clinicas') {
+        return Response.json([{phone_number_id:'123',nombre_clinica:'Clínica',horario_atencion:{adelantos_activos:clinicaActiva}}]);
+      }
+      if (ruta === 'citas_generadas_v2' && init.method === 'POST') {
+        insertados.push(body);
+        return Response.json({id_cita:555});
+      }
+      if (ruta === 'preparar_adelantos') {
+        rpcs.push(body);
+        return Response.json([]);
+      }
+      return Response.json([]);
+    }}
+  });
+  const servicio = cargar('src/lib/slot-recovery.ts',{
+    'node:crypto':crypto, luxon, './adelanto':adelanto, './plantilla-adelanto':plantilla,
+    './server-auth':{getServiceClient:()=>db},
+    './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>true,PIE_BAJA:' BAJA'},
+    './google-calendar':{ErrorAgenda:class extends Error{},clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async()=>async()=>{}},
+    './recordatorios-cita':{reservaHaceDeRecordatorio:()=>false},
+    './whatsapp':{isCustomer24hWindowOpen:async()=>true,sendInteractiveButtons:async()=>null,
+      sendOfficialSlotRecoveryTemplate:async()=>null,sendTextMessage:async()=>null},
+  });
+  // 1) Con el interruptor de la clínica apagado -> no prepara ni inserta nada
+  await servicio.triggerSlotRecoveryFromVacatedSlot({
+    clinicId:7, workerId:2, previousStart:'2099-02-10T10:00:00+01:00', previousEnd:'2099-02-10T11:00:00+01:00',
+    newStart:'2099-02-20T17:00:00+01:00', newEnd:'2099-02-20T18:00:00+01:00', newWorkerId:2, patientPhone:telefono,
+  });
+  assert.equal(insertados.length, 0);
+  // 2) Con el interruptor encendido -> si el nuevo horario solapa el antiguo, tampoco crea hueco
+  clinicaActiva = true;
+  await servicio.triggerSlotRecoveryFromVacatedSlot({
+    clinicId:7, workerId:2, previousStart:'2099-02-10T10:00:00+01:00', previousEnd:'2099-02-10T11:00:00+01:00',
+    newStart:'2099-02-10T10:30:00+01:00', newEnd:'2099-02-10T11:30:00+01:00', newWorkerId:2, patientPhone:telefono,
+  });
+  assert.equal(insertados.length, 0);
+  // 3) Reagendamiento real a otro día -> inserta hueco_sistema:reagendada y llama a preparar_adelantos
+  await servicio.triggerSlotRecoveryFromVacatedSlot({
+    clinicId:7, workerId:2, previousStart:'2099-02-10T10:00:00+01:00', previousEnd:'2099-02-10T11:00:00+01:00',
+    newStart:'2099-02-20T17:00:00+01:00', newEnd:'2099-02-20T18:00:00+01:00', newWorkerId:2, patientPhone:telefono,
+  });
+  assert.equal(insertados.length, 1);
+  assert.equal(insertados[0].notas, '[hueco_sistema:reagendada]');
+  assert.deepEqual(rpcs, [{p_clinica:7, p_origen:555}]);
 });

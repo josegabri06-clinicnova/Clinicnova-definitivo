@@ -218,6 +218,7 @@ export default function TopBar({
 
       if (citasRes.data) {
         citasRes.data.forEach((c: any) => {
+          if (String(c.notas || '').includes('[hueco_sistema')) return;
           const estadoNorm = (c.estado || '').toLowerCase().trim();
           const notasNorm = (c.notas || '').toLowerCase();
           const createdAt = c.created_at ? new Date(c.created_at).getTime() : 0;
@@ -326,7 +327,7 @@ export default function TopBar({
 
           if (!payload) return;
           const { eventType, new: newRow, old: oldRow } = payload;
-          if (!newRow) return;
+          if (!newRow || String(newRow.notas || '').includes('[hueco_sistema')) return;
 
           const patient = newRow.nombre_cliente || 'Paciente';
           const motivo = newRow.motivo || 'Consulta';

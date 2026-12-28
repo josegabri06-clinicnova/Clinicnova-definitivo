@@ -138,7 +138,9 @@ export default function Patient360Drawer({
 
       setRecord(clinicalRec);
       setDocuments(docs);
-      setAppointments(apptsRes.data || []);
+      setAppointments(
+        (apptsRes.data || []).filter((a: any) => !String(a.notas || '').includes('[hueco_sistema'))
+      );
 
       // Si el paciente tiene más zonas corporales que piezas tratadas, sugerir modo estética
       if (

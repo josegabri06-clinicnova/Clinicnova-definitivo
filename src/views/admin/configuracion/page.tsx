@@ -122,6 +122,8 @@ export default function Configuracion() {
   const [whatsappRelinking, setWhatsappRelinking] = useState(false);
   const [whatsappLinked, setWhatsappLinked] = useState(false);
   const [whatsappActionLoading, setWhatsappActionLoading] = useState<'pause' | 'resume' | 'disconnect' | null>(null);
+  const [slotRecoveryEnabled, setSlotRecoveryEnabled] = useState(true);
+  const [slotRecoverySaving, setSlotRecoverySaving] = useState(false);
   const [disconnectClearCredentials, setDisconnectClearCredentials] = useState(false);
   const [disconnectDeactivateClinic, setDisconnectDeactivateClinic] = useState(false);
   const disconnectDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -193,6 +195,7 @@ export default function Configuracion() {
             automation_enabled: c.automation_enabled !== false,
             clinic_active: c.activo !== false,
           });
+          setSlotRecoveryEnabled(c.adelantos_activos !== false);
         }
       } catch (err) {
         console.error('Error al cargar la configuración de la clínica:', err);
@@ -369,6 +372,7 @@ export default function Configuracion() {
           maps: clinic.maps,
           duracion_cita_minutos: Number(clinic.durationMinutes) || 60,
           horas_recordatorio: Number(clinic.reminderHours) || 24,
+          adelantos_activos: slotRecoveryEnabled,
         }),
       });
 
@@ -385,6 +389,38 @@ export default function Configuracion() {
       setErrorMessage(err.message || 'Error inesperado al guardar los cambios');
     } finally {
       setSavingClinic(false);
+    }
+  };
+
+  const handleToggleSlotRecovery = async (nextVal: boolean) => {
+    setSlotRecoveryEnabled(nextVal);
+    setSlotRecoverySaving(true);
+    setErrorMessage('');
+    try {
+      const res = await apiFetch('/api/clinicas/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_clinica: activeClinicId,
+          adelantos_activos: nextVal,
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) {
+        throw new Error(json.error || 'No se pudo actualizar el Motor Anti-Huecos');
+      }
+      setSuccessMessageText(
+        nextVal
+          ? '⚡ Motor Anti-Huecos activado para esta clínica'
+          : '⏸ Motor Anti-Huecos pausado para esta clínica'
+      );
+      setShowSuccessMessage(true);
+      setTimeout(() => setShowSuccessMessage(false), 3500);
+    } catch (err: any) {
+      setSlotRecoveryEnabled(!nextVal);
+      setErrorMessage(err.message || 'Error al actualizar el Motor Anti-Huecos');
+    } finally {
+      setSlotRecoverySaving(false);
     }
   };
 
@@ -1136,6 +1172,82 @@ export default function Configuracion() {
                         </form>
                       </div>
                     </dialog>
+                  </div>
+
+                  {/* Motor Anti-Huecos Inteligente (Adelanto Automático de Citas) */}
+                  <div
+                    className={`rounded-xl border-2 p-5 mt-5 transition-colors ${
+                      slotRecoveryEnabled && whatsapp.automation_enabled && whatsapp.connection_status !== 'disconnected'
+                        ? 'border-indigo-200 bg-gradient-to-br from-indigo-50/50 via-white to-sky-50/40'
+                        : 'border-slate-200 bg-slate-50/60'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div className="space-y-1.5 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white inline-flex items-center justify-center shadow-2xs">
+                            <i className="ri-flashlight-fill text-base" aria-hidden="true"></i>
+                          </span>
+                          <h3 className="text-base font-bold text-gray-900">
+                            Motor Anti-Huecos Automático (Adelanto de Citas)
+                          </h3>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                              slotRecoveryEnabled && whatsapp.automation_enabled && whatsapp.connection_status !== 'disconnected'
+                                ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                                : 'bg-slate-200/80 text-slate-700 border-slate-300'
+                            }`}
+                          >
+                            {slotRecoveryEnabled && whatsapp.automation_enabled && whatsapp.connection_status !== 'disconnected'
+                              ? 'Activo 24/7'
+                              : 'En Pausa'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-600 leading-relaxed">
+                          Cuando un paciente <strong>cancela o cambia de fecha</strong> una cita próxima, ClinicNova avisa automáticamente por WhatsApp a pacientes con cita en los próximos 14 días para cubrir el hueco al instante:
+                        </p>
+                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px] text-slate-700">
+                          <li className="flex items-center gap-1.5">
+                            <i className="ri-check-line text-emerald-600 font-bold"></i>
+                            <span>Bloqueo transaccional: solo el 1º en aceptar gana la plaza</span>
+                          </li>
+                          <li className="flex items-center gap-1.5">
+                            <i className="ri-check-line text-emerald-600 font-bold"></i>
+                            <span>Relevo automático al siguiente paciente si rechazan</span>
+                          </li>
+                          <li className="flex items-center gap-1.5">
+                            <i className="ri-check-line text-emerald-600 font-bold"></i>
+                            <span>Cascada inteligente (1 salto) para cubrir el nuevo hueco</span>
+                          </li>
+                          <li className="flex items-center gap-1.5">
+                            <i className="ri-check-line text-emerald-600 font-bold"></i>
+                            <span>Compatible con Google Calendar individual o compartido</span>
+                          </li>
+                        </ul>
+                      </div>
+
+                      <div className="flex items-center gap-3 self-end sm:self-center flex-shrink-0">
+                        <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                          <span className="text-xs font-semibold text-gray-700">
+                            {slotRecoverySaving
+                              ? 'Guardando...'
+                              : slotRecoveryEnabled
+                                ? 'Habilitado'
+                                : 'Pausado'}
+                          </span>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={slotRecoveryEnabled}
+                            disabled={slotRecoverySaving}
+                            onChange={(e) => handleToggleSlotRecovery(e.target.checked)}
+                            className="sr-only peer"
+                            aria-label="Activar o pausar Motor Anti-Huecos Automático"
+                          />
+                          <span className="w-12 h-7 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-400 rounded-full peer peer-checked:bg-indigo-600 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-6 after:w-6 after:shadow-xs after:transition-transform peer-checked:after:translate-x-5"></span>
+                        </label>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Botón Guardar Cambios */}

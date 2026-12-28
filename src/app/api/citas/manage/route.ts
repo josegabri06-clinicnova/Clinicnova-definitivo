@@ -28,7 +28,12 @@ import {
   deleteCalendarAppointment,
   clearSlotsCache,
 } from "@/lib/google-calendar";
-import { actividadAdelantos, triggerSlotRecovery } from "@/lib/slot-recovery";
+import {
+  actividadAdelantos,
+  esHuecoSistema,
+  triggerSlotRecovery,
+  triggerSlotRecoveryFromVacatedSlot,
+} from "@/lib/slot-recovery";
 import { getCalendarIntegrationLinks } from "@/lib/calendar-links";
 import { DateTime } from "luxon";
 import { getDoctorPalette } from "@/lib/doctor-palette";
@@ -198,7 +203,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
-    const rawCitas = data || [];
+    const rawCitas = (data || []).filter((c: any) => !esHuecoSistema(c.notas));
 
     // Auto-completar citas pasadas que no fueron canceladas ni marcadas como No Show
     try {
@@ -572,6 +577,30 @@ export async function POST(request: NextRequest) {
       }
 
       clearSlotsCache(dtInfo.dateOnly);
+      if (anterior?.isValid) {
+        clearSlotsCache(anterior.toISODate() || undefined);
+      }
+
+      // Si la cita activa se movió liberando un hueco futuro, lanzar el Motor Anti-Huecos sobre el tramo liberado
+      if (
+        previousRecord?.fecha &&
+        ["confirmada", "pendiente"].includes(String(previousRecord.estado || "").toLowerCase()) &&
+        !["cancelada", "cancelled"].includes(String(estado || "Confirmada").toLowerCase())
+      ) {
+        await triggerSlotRecoveryFromVacatedSlot({
+          clinicId: resolvedClinicId,
+          workerId: Number(previousRecord.id_trabajador || workerId),
+          previousStart: previousRecord.fecha,
+          previousEnd: previousRecord.fecha_fin,
+          newStart: dtInfo.isoStart,
+          newEnd: dtInfo.isoEnd,
+          newWorkerId: workerId,
+          patientPhone: previousRecord.telefono || cleanPhone,
+          patientName: previousRecord.nombre_cliente || targetName,
+          motivo: previousRecord.motivo || targetType,
+          clienteId: previousRecord.id_cliente || clienteId,
+        });
+      }
 
     } else if ((action === "status_change" || action === "cancel") && id_cita) {
       const newStatus = action === "cancel" ? "Cancelada" : estado;
