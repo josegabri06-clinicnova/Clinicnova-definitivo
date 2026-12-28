@@ -1358,7 +1358,9 @@ export default function Configuracion() {
 
           {/* TAB 2: EQUIPO Y DOCTORES */}
           {activeTab === 'team' && (
-            activeClinicId ? <TeamManagementSection clinicId={activeClinicId} /> : null
+            activeClinicId ? (
+              <TeamManagementSection clinicId={activeClinicId} tipoClinica={clinic.tipoClinica} />
+            ) : null
           )}
 
           {/* TAB: PLANES & FACTURACIÓN SAAS */}

@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '@/utils/api-client';
+import {
+  obtenerEspecialidadesPorTipo,
+  obtenerPerfilClinica,
+  TipoClinicaId,
+} from '@/lib/especialidades-clinica';
 
 interface Doctor {
   id_trabajador: number;
@@ -23,9 +28,14 @@ interface Doctor {
 
 interface TeamManagementSectionProps {
   clinicId: number;
+  tipoClinica?: TipoClinicaId;
 }
 
-export default function TeamManagementSection({ clinicId }: TeamManagementSectionProps) {
+export default function TeamManagementSection({ clinicId, tipoClinica }: TeamManagementSectionProps) {
+  const perfilClinica = obtenerPerfilClinica({ tipo_clinica: tipoClinica || 'fisioterapia_policlinica' });
+  const especialidadesDestacadas = perfilClinica.especialidadesSugeridas;
+  const todasLasEspecialidades = obtenerEspecialidadesPorTipo(tipoClinica);
+
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -38,7 +48,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
   // Form State
   const [formData, setFormData] = useState({
     nombre: '',
-    especialidad: 'Odontología General',
+    especialidad: perfilClinica.defaultSpecialty,
     email: '',
     telefono: '',
     crearSubcuenta: true,
@@ -74,7 +84,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
     setEditingDoctor(null);
     setFormData({
       nombre: '',
-      especialidad: 'Odontología General',
+      especialidad: perfilClinica.defaultSpecialty,
       email: '',
       telefono: '',
       crearSubcuenta: true,
@@ -87,7 +97,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
     setEditingDoctor(doc);
     setFormData({
       nombre: doc.nombre,
-      especialidad: doc.especialidad || 'Odontología General',
+      especialidad: doc.especialidad || perfilClinica.defaultSpecialty,
       email: doc.email || '',
       telefono: doc.telefono || '',
       crearSubcuenta: false,
@@ -364,7 +374,7 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
                         </span>
                       </div>
                       <p className="text-xs text-teal-700 font-medium mt-0.5 truncate">
-                        {doc.especialidad || 'Odontología General'}
+                        {doc.especialidad || perfilClinica.defaultSpecialty}
                       </p>
                     </div>
                   </div>
@@ -484,19 +494,20 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
                   <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
                     Especialidad *
                   </label>
-                  <select
+                  <input
+                    type="text"
+                    list="lista-especialidades-team"
+                    placeholder={perfilClinica.placeholderSpecialty}
                     value={formData.especialidad}
                     onChange={(e) => setFormData({ ...formData, especialidad: e.target.value })}
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 text-sm bg-white"
-                  >
-                    <option value="Odontología General">Odontología General</option>
-                    <option value="Ortodoncia">Ortodoncia</option>
-                    <option value="Implantología y Cirugía">Implantología y Cirugía</option>
-                    <option value="Endodoncia">Endodoncia</option>
-                    <option value="Periodoncia">Periodoncia</option>
-                    <option value="Odontopediatría">Odontopediatría</option>
-                    <option value="Estética Dental">Estética Dental</option>
-                  </select>
+                    required
+                  />
+                  <datalist id="lista-especialidades-team">
+                    {todasLasEspecialidades.map((esp) => (
+                      <option key={esp} value={esp} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>
@@ -513,13 +524,34 @@ export default function TeamManagementSection({ clinicId }: TeamManagementSectio
                 </div>
               </div>
 
+              {/* Accesos rápidos según el tipo de clínica */}
+              <div className="flex flex-wrap gap-1.5">
+                {especialidadesDestacadas.slice(0, 7).map((esp) => {
+                  const active = formData.especialidad.trim().toLowerCase() === esp.toLowerCase();
+                  return (
+                    <button
+                      key={esp}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, especialidad: esp })}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer border ${
+                        active
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200'
+                      }`}
+                    >
+                      {esp}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
                   Correo Electrónico (Para Login / Subcuenta)
                 </label>
                 <input
                   type="email"
-                  placeholder="doctor@clinicadental.com"
+                  placeholder="especialista@tuclinica.es"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 text-sm"

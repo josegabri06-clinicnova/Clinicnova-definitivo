@@ -41,6 +41,7 @@ export interface PerfilTipoClinica {
   treatments: ClinicTreatment[];
   budgetSuggestions: string[];
   roles: ClinicRoleOption[];
+  especialidadesSugeridas: string[];
 }
 
 export const PERFILES_TIPO_CLINICA: Record<TipoClinicaId, PerfilTipoClinica> = {
@@ -133,6 +134,18 @@ export const PERFILES_TIPO_CLINICA: Record<TipoClinicaId, PerfilTipoClinica> = {
       { value: "medico", label: "Médico de Familia / Especialista" },
       { value: "recepcionista", label: "Recepcionista" },
       { value: "administrador", label: "Administrador" },
+    ],
+    especialidadesSugeridas: [
+      "Fisioterapia Avanzada",
+      "Médico Rehabilitador",
+      "Podología",
+      "Nutrición Clínica y Deportiva",
+      "Psicología",
+      "Medicina de Familia",
+      "Osteopatía",
+      "Readaptación Deportiva",
+      "Suelo Pélvico",
+      "Traumatología",
     ],
   },
 
@@ -228,6 +241,16 @@ export const PERFILES_TIPO_CLINICA: Record<TipoClinicaId, PerfilTipoClinica> = {
       { value: "recepcionista", label: "Recepcionista" },
       { value: "administrador", label: "Administrador" },
     ],
+    especialidadesSugeridas: [
+      "Odontología General",
+      "Ortodoncia",
+      "Implantología y Cirugía",
+      "Endodoncia",
+      "Periodoncia",
+      "Odontopediatría",
+      "Estética Dental",
+      "Higiene Bucodental",
+    ],
   },
 
   estetica: {
@@ -314,6 +337,15 @@ export const PERFILES_TIPO_CLINICA: Record<TipoClinicaId, PerfilTipoClinica> = {
       { value: "recepcionista", label: "Recepcionista" },
       { value: "administrador", label: "Administrador" },
     ],
+    especialidadesSugeridas: [
+      "Medicina Estética Facial",
+      "Medicina Estética Corporal",
+      "Dermatología",
+      "Medicina Capilar",
+      "Láser Médico",
+      "Enfermería Estética",
+      "Nutrición Estética",
+    ],
   },
 
   medicina_general: {
@@ -390,6 +422,18 @@ export const PERFILES_TIPO_CLINICA: Record<TipoClinicaId, PerfilTipoClinica> = {
       { value: "psicologo", label: "Psicólogo/a" },
       { value: "recepcionista", label: "Recepcionista" },
       { value: "administrador", label: "Administrador" },
+    ],
+    especialidadesSugeridas: [
+      "Medicina General",
+      "Medicina de Familia",
+      "Traumatología",
+      "Cardiología",
+      "Pediatría",
+      "Ginecología",
+      "Psicología",
+      "Enfermería",
+      "Fisioterapia",
+      "Nutrición",
     ],
   },
 };
@@ -495,4 +539,12 @@ export function obtenerRolesPorTipo(tipo?: TipoClinicaId): ClinicRoleOption[] {
     return PERFILES_TIPO_CLINICA[tipo].roles;
   }
   return TODOS_LOS_ROLES_CLINICA;
+}
+
+export function obtenerEspecialidadesPorTipo(tipo?: TipoClinicaId): string[] {
+  const propias = tipo && PERFILES_TIPO_CLINICA[tipo]
+    ? PERFILES_TIPO_CLINICA[tipo].especialidadesSugeridas
+    : [];
+  const todas = LISTA_TIPOS_CLINICA.flatMap((p) => p.especialidadesSugeridas);
+  return Array.from(new Set([...propias, ...todas]));
 }

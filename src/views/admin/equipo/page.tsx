@@ -431,6 +431,25 @@ export default function EquipoPage() {
                   {ESPECIALIDADES.map((e) => <option key={e} value={e} />)}
                 </datalist>
               </label>
+              <div className="flex flex-wrap gap-1.5 -mt-2">
+                {ESPECIALIDADES.slice(0, 7).map((esp) => {
+                  const active = formData.especialidad.trim().toLowerCase() === esp.toLowerCase();
+                  return (
+                    <button
+                      key={esp}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, especialidad: esp })}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer border ${
+                        active
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200'
+                      }`}
+                    >
+                      {esp}
+                    </button>
+                  );
+                })}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
                   <span className="text-xs font-semibold text-gray-700">Teléfono</span>
