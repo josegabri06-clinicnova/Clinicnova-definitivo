@@ -22,6 +22,7 @@ function getAdminClient() {
 
 import { DOCTOR_PALETTES, getDoctorPalette } from "@/lib/doctor-palette";
 import { requireClinicUser, authErrorResponse, AuthError } from "@/lib/server-auth";
+import { obtenerPerfilClinica, resolverTipoClinica } from "@/lib/especialidades-clinica";
 import { leerPerfil, motivoPinDebil, generarPinSeguro, minutosBloqueo } from "@/lib/pin";
 import { fijarPinDoctor, leerPinesDoctores, pinAntiguo } from "@/lib/pines-store";
 import { writeAudit } from "@/lib/audit";
@@ -68,17 +69,26 @@ export async function GET(request: NextRequest) {
     const user = await requireClinicUser(request);
     const clinicId = user.clinicId;
 
-    const { data: workers, error } = await getAdminClient()
-      .from("trabajadores_v2")
-      .select("*")
-      .eq("id_clinica", clinicId)
-      .order("id_trabajador", { ascending: true });
+    const [{ data: workers, error }, { data: clinicaData }] = await Promise.all([
+      getAdminClient()
+        .from("trabajadores_v2")
+        .select("*")
+        .eq("id_clinica", clinicId)
+        .order("id_trabajador", { ascending: true }),
+      getAdminClient()
+        .from("clinicas")
+        .select("nombre_clinica, descripcion, horario_atencion")
+        .eq("id_clinica", clinicId)
+        .maybeSingle(),
+    ]);
 
     if (error) {
       console.error("[API Clinicas Equipo GET] Error:", error);
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
+    const tipoClinica = resolverTipoClinica(clinicaData || undefined);
+    const perfilClinica = obtenerPerfilClinica(clinicaData || undefined);
     const pines = await leerPinesDoctores(clinicId);
     const formattedWorkers = (workers || []).map((w, index) => {
       const palette = getDoctorPalette(w.id_trabajador || index);
@@ -98,7 +108,7 @@ export async function GET(request: NextRequest) {
         email: w.email || "",
         telefono: w.telefono || "",
         rol: w.rol || "doctor",
-        especialidad: w.especialidad || "Odontología General",
+        especialidad: w.especialidad || perfilClinica.defaultSpecialty,
         id_calendario_google: w.id_calendario_google || "",
         activo: w.activo !== false,
         tienePin,
@@ -109,6 +119,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      tipo_clinica: tipoClinica,
       doctores: formattedWorkers,
       total: formattedWorkers.length,
       activos: formattedWorkers.filter(w => w.activo).length,
@@ -131,10 +142,10 @@ export async function POST(request: NextRequest) {
       nombre,
       email,
       telefono,
-      especialidad = "Odontología General",
-      rol = "doctor",
+      especialidad,
+      rol,
       id_calendario_google,
-      activo = true,
+      activo,
       password, // Para crear subcuenta de acceso
       crearSubcuenta = false,
       pin,
@@ -260,7 +271,7 @@ export async function POST(request: NextRequest) {
           nombre: cleanName,
           email: cleanEmail || null,
           telefono: (telefono || "").trim() || null,
-          especialidad: (especialidad || "Odontología General").trim(),
+          especialidad: (especialidad || "Consulta General").trim(),
           rol: rolNuevo,
           id_calendario_google: (id_calendario_google || "").trim() || null,
           activo: activo !== false,

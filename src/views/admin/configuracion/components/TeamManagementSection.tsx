@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '@/utils/api-client';
 import {
-  obtenerEspecialidadesPorTipo,
   obtenerPerfilClinica,
   TipoClinicaId,
 } from '@/lib/especialidades-clinica';
+import SpecialtySelect from '@/components/SpecialtySelect';
 
 interface Doctor {
   id_trabajador: number;
@@ -32,12 +32,16 @@ interface TeamManagementSectionProps {
 }
 
 export default function TeamManagementSection({ clinicId, tipoClinica }: TeamManagementSectionProps) {
-  const perfilClinica = obtenerPerfilClinica({ tipo_clinica: tipoClinica || 'fisioterapia_policlinica' });
-  const especialidadesDestacadas = perfilClinica.especialidadesSugeridas;
-  const todasLasEspecialidades = obtenerEspecialidadesPorTipo(tipoClinica);
+  const [resolvedTipo, setResolvedTipo] = useState<TipoClinicaId>(tipoClinica || 'fisioterapia_policlinica');
+  useEffect(() => {
+    if (tipoClinica) setResolvedTipo(tipoClinica);
+  }, [tipoClinica]);
+
+  const perfilClinica = obtenerPerfilClinica({ tipo_clinica: resolvedTipo });
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingSpecialtyId, setUpdatingSpecialtyId] = useState<number | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
   const [saving, setSaving] = useState(false);
@@ -67,6 +71,9 @@ export default function TeamManagementSection({ clinicId, tipoClinica }: TeamMan
       const data = await res.json();
       if (data.success && Array.isArray(data.doctores)) {
         setDoctors(data.doctores);
+        if (!tipoClinica && data.tipo_clinica) {
+          setResolvedTipo(data.tipo_clinica);
+        }
       }
     } catch (err: any) {
       console.error('Error cargando equipo:', err);
@@ -79,6 +86,37 @@ export default function TeamManagementSection({ clinicId, tipoClinica }: TeamMan
   useEffect(() => {
     fetchTeam();
   }, [clinicId]);
+
+  const handleQuickSpecialtyChange = async (doc: Doctor, nextEsp: string) => {
+    const clean = nextEsp.trim();
+    if (!clean || clean === doc.especialidad) return;
+    const prev = doc.especialidad;
+    setDoctors((list) =>
+      list.map((d) => (d.id_trabajador === doc.id_trabajador ? { ...d, especialidad: clean } : d))
+    );
+    setUpdatingSpecialtyId(doc.id_trabajador);
+    try {
+      const res = await apiFetch('/api/clinicas/equipo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update',
+          id_trabajador: doc.id_trabajador,
+          especialidad: clean,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'No se pudo actualizar la especialidad');
+      showToast(`Especialidad de ${doc.nombre} actualizada a ${clean}`);
+    } catch (err: any) {
+      setDoctors((list) =>
+        list.map((d) => (d.id_trabajador === doc.id_trabajador ? { ...d, especialidad: prev } : d))
+      );
+      showToast(err?.message || 'Error al cambiar especialidad', 'error');
+    } finally {
+      setUpdatingSpecialtyId(null);
+    }
+  };
 
   const handleOpenCreateModal = () => {
     setEditingDoctor(null);
@@ -334,7 +372,7 @@ export default function TeamManagementSection({ clinicId, tipoClinica }: TeamMan
             <i className="ri-user-heart-line text-2xl text-gray-400"></i>
           </div>
           <p className="text-sm font-semibold text-gray-800">No hay doctores dados de alta</p>
-          <p className="text-xs text-gray-500 mt-1">Añade a los odontólogos y especialistas de tu clínica para empezar.</p>
+          <p className="text-xs text-gray-500 mt-1">Añade a los especialistas de tu clínica para empezar.</p>
           <button
             type="button"
             onClick={handleOpenCreateModal}
@@ -373,9 +411,15 @@ export default function TeamManagementSection({ clinicId, tipoClinica }: TeamMan
                           {doc.activo ? 'Activo' : 'Inactivo'}
                         </span>
                       </div>
-                      <p className="text-xs text-teal-700 font-medium mt-0.5 truncate">
-                        {doc.especialidad || perfilClinica.defaultSpecialty}
-                      </p>
+                      <div className="mt-1.5">
+                        <SpecialtySelect
+                          compact
+                          tipoClinica={resolvedTipo}
+                          value={doc.especialidad || perfilClinica.defaultSpecialty}
+                          disabled={updatingSpecialtyId === doc.id_trabajador}
+                          onChange={(nextEsp) => handleQuickSpecialtyChange(doc, nextEsp)}
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -494,20 +538,11 @@ export default function TeamManagementSection({ clinicId, tipoClinica }: TeamMan
                   <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
                     Especialidad *
                   </label>
-                  <input
-                    type="text"
-                    list="lista-especialidades-team"
-                    placeholder={perfilClinica.placeholderSpecialty}
+                  <SpecialtySelect
+                    tipoClinica={resolvedTipo}
                     value={formData.especialidad}
-                    onChange={(e) => setFormData({ ...formData, especialidad: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 text-sm bg-white"
-                    required
+                    onChange={(nextEsp) => setFormData({ ...formData, especialidad: nextEsp })}
                   />
-                  <datalist id="lista-especialidades-team">
-                    {todasLasEspecialidades.map((esp) => (
-                      <option key={esp} value={esp} />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div>
@@ -522,27 +557,6 @@ export default function TeamManagementSection({ clinicId, tipoClinica }: TeamMan
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 text-sm"
                   />
                 </div>
-              </div>
-
-              {/* Accesos rápidos según el tipo de clínica */}
-              <div className="flex flex-wrap gap-1.5">
-                {especialidadesDestacadas.slice(0, 7).map((esp) => {
-                  const active = formData.especialidad.trim().toLowerCase() === esp.toLowerCase();
-                  return (
-                    <button
-                      key={esp}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, especialidad: esp })}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer border ${
-                        active
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200'
-                      }`}
-                    >
-                      {esp}
-                    </button>
-                  );
-                })}
               </div>
 
               <div>

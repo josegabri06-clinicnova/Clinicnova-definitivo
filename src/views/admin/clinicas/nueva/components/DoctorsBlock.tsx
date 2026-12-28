@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DoctorForm } from '@/views/admin/clinicas/nueva/types';
 import { obtenerPerfilClinica, obtenerRolesPorTipo, TipoClinicaId } from '@/lib/especialidades-clinica';
+import SpecialtySelect from '@/components/SpecialtySelect';
 
 interface DoctorsBlockProps {
   doctores: DoctorForm[];
@@ -117,12 +118,10 @@ export default function DoctorsBlock({
 
               <div>
                 <label className={labelClass}>Especialidad</label>
-                <input
-                  type="text"
-                  value={doctor.especialidad}
-                  onChange={(e) => onChange(doctor.id, 'especialidad', e.target.value)}
-                  placeholder={perfil.placeholderSpecialty}
-                  className={inputClass}
+                <SpecialtySelect
+                  tipoClinica={tipoClinica}
+                  value={doctor.especialidad || perfil.defaultSpecialty}
+                  onChange={(nextEsp) => onChange(doctor.id, 'especialidad', nextEsp)}
                 />
               </div>
 

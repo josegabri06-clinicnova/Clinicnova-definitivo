@@ -4,6 +4,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDoctorSession, DoctorProfile } from '@/context/DoctorSessionContext';
 import { apiFetch } from '@/utils/api-client';
 import { motivoPinDebil } from '@/utils/pin-rules';
+import { obtenerPerfilClinica, TipoClinicaId } from '@/lib/especialidades-clinica';
+import SpecialtySelect from '@/components/SpecialtySelect';
 
 interface Doctor extends DoctorProfile {
   id_clinica: number;
@@ -74,14 +76,18 @@ export default function EquipoPage() {
   const { user } = useCurrentUser();
   const { impersonateDoctor } = useDoctorSession();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [tipoClinica, setTipoClinica] = useState<TipoClinicaId>('fisioterapia_policlinica');
+  const [updatingSpecialtyId, setUpdatingSpecialtyId] = useState<number | null>(null);
   const [directorTienePin, setDirectorTienePin] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  const perfilClinica = obtenerPerfilClinica({ tipo_clinica: tipoClinica });
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
-  const [formData, setFormData] = useState({ nombre: '', especialidad: ESPECIALIDADES[0], email: '', telefono: '', pin: '', id_calendario_google: '' });
+  const [formData, setFormData] = useState({ nombre: '', especialidad: '', email: '', telefono: '', pin: '', id_calendario_google: '' });
   const [creadoPin, setCreadoPin] = useState<{ nombre: string; pin: string } | null>(null);
 
   const [modalPin, setModalPin] = useState<ModalPin | null>(null);
@@ -100,6 +106,7 @@ export default function EquipoPage() {
       .then(([equipo, perfiles]) => {
         if (!equipo.success) throw new Error(equipo.error || 'No se pudo cargar el equipo');
         setDoctors(equipo.doctores || []);
+        if (equipo.tipo_clinica) setTipoClinica(equipo.tipo_clinica as TipoClinicaId);
         if (perfiles?.success) setDirectorTienePin(Boolean(perfiles.director?.tienePin));
       })
       .catch((err) => showToast(err instanceof Error ? err.message : 'Error al cargar el equipo', 'error'))
@@ -121,8 +128,29 @@ export default function EquipoPage() {
   // ---------------------------------------------------------------- Doctores
   const abrirCrear = () => {
     setEditingDoctor(null);
-    setFormData({ nombre: '', especialidad: ESPECIALIDADES[0], email: '', telefono: '', pin: pinAleatorio(), id_calendario_google: '' });
+    setFormData({ nombre: '', especialidad: perfilClinica.defaultSpecialty, email: '', telefono: '', pin: pinAleatorio(), id_calendario_google: '' });
     setIsModalOpen(true);
+  };
+
+  const cambiarEspecialidadRapido = async (doc: Doctor, nextEsp: string) => {
+    const clean = nextEsp.trim();
+    if (!clean || clean === doc.especialidad) return;
+    const prev = doc.especialidad;
+    setDoctors((list) =>
+      list.map((d) => (d.id_trabajador === doc.id_trabajador ? { ...d, especialidad: clean } : d))
+    );
+    setUpdatingSpecialtyId(doc.id_trabajador);
+    try {
+      await accionEquipo({ action: 'update', id_trabajador: doc.id_trabajador, especialidad: clean });
+      showToast(`Especialidad de ${doc.nombre} actualizada a ${clean}`);
+    } catch (err) {
+      setDoctors((list) =>
+        list.map((d) => (d.id_trabajador === doc.id_trabajador ? { ...d, especialidad: prev } : d))
+      );
+      showToast(err instanceof Error ? err.message : 'No se pudo cambiar la especialidad', 'error');
+    } finally {
+      setUpdatingSpecialtyId(null);
+    }
   };
 
   const abrirEditar = (doc: Doctor) => {
@@ -328,7 +356,7 @@ export default function EquipoPage() {
         <div className="text-center py-16 bg-white border-2 border-dashed border-gray-200 rounded-2xl p-8">
           <i className="ri-user-heart-line text-4xl text-teal-600"></i>
           <h3 className="mt-3 text-lg font-bold text-gray-900">Aún no hay doctores</h3>
-          <p className="text-sm text-gray-500 mt-1">Añade a los odontólogos de la clínica y dale a cada uno su PIN.</p>
+          <p className="text-sm text-gray-500 mt-1">Añade a los especialistas de la clínica y dale a cada uno su PIN.</p>
           <button type="button" onClick={abrirCrear} className="mt-5 px-5 py-2.5 bg-teal-600 text-white rounded-xl text-sm font-bold hover:bg-teal-700 cursor-pointer">
             Añadir el primer doctor
           </button>
@@ -345,7 +373,15 @@ export default function EquipoPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-base font-bold text-gray-900 truncate">{doc.displayName || doc.nombre}</h3>
-                    <p className="text-xs text-gray-500 truncate">{doc.especialidad || 'Odontología General'}</p>
+                    <div className="mt-1">
+                      <SpecialtySelect
+                        compact
+                        tipoClinica={tipoClinica}
+                        value={doc.especialidad || perfilClinica.defaultSpecialty}
+                        disabled={updatingSpecialtyId === doc.id_trabajador}
+                        onChange={(nextEsp) => cambiarEspecialidadRapido(doc, nextEsp)}
+                      />
+                    </div>
                     {!doc.activo && <span className="inline-block mt-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Pausado</span>}
                   </div>
                   <div className="flex items-center shrink-0">
@@ -417,38 +453,15 @@ export default function EquipoPage() {
                 <span className="text-xs font-semibold text-gray-700">Nombre y apellidos *</span>
                 <input type="text" placeholder="Ej.: Laura Martínez" value={formData.nombre} onChange={(e) => setFormData({ ...formData, nombre: e.target.value })} className="mt-1 w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" required />
               </label>
-              <label className="block">
-                <span className="text-xs font-semibold text-gray-700">Especialidad</span>
-                <input
-                  type="text"
-                  list="lista-especialidades-equipo"
-                  placeholder="Ej.: Fisioterapia Avanzada, Médico Rehabilitador, Podología..."
-                  value={formData.especialidad}
-                  onChange={(e) => setFormData({ ...formData, especialidad: e.target.value })}
-                  className="mt-1 w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+              <div className="block">
+                <span className="text-xs font-semibold text-gray-700 block mb-1">
+                  Especialidad ({perfilClinica.shortLabel})
+                </span>
+                <SpecialtySelect
+                  tipoClinica={tipoClinica}
+                  value={formData.especialidad || perfilClinica.defaultSpecialty}
+                  onChange={(nextEsp) => setFormData({ ...formData, especialidad: nextEsp })}
                 />
-                <datalist id="lista-especialidades-equipo">
-                  {ESPECIALIDADES.map((e) => <option key={e} value={e} />)}
-                </datalist>
-              </label>
-              <div className="flex flex-wrap gap-1.5 -mt-2">
-                {ESPECIALIDADES.slice(0, 7).map((esp) => {
-                  const active = formData.especialidad.trim().toLowerCase() === esp.toLowerCase();
-                  return (
-                    <button
-                      key={esp}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, especialidad: esp })}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer border ${
-                        active
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200'
-                      }`}
-                    >
-                      {esp}
-                    </button>
-                  );
-                })}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
