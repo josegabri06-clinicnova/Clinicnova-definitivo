@@ -39,11 +39,11 @@ export default function DoctorsManagementModal({
   // Nuevo doctor form state
   const [newDoctor, setNewDoctor] = useState({
     nombre: '',
-    rol: 'dentista',
+    rol: 'especialista',
     especialidad: '',
     email: '',
     telefono: '',
-    id_calendario_google: 'josegabri06@gmail.com',
+    id_calendario_google: '',
     activo: true,
   });
 
@@ -200,11 +200,11 @@ export default function DoctorsManagementModal({
       }
       setNewDoctor({
         nombre: '',
-        rol: 'dentista',
+        rol: 'especialista',
         especialidad: '',
         email: '',
         telefono: '',
-        id_calendario_google: 'josegabri06@gmail.com',
+        id_calendario_google: '',
         activo: true,
       });
       setShowAddForm(false);
@@ -321,11 +321,10 @@ export default function DoctorsManagementModal({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Google Calendar ID (Email) *</label>
+                  <label className="block font-semibold text-gray-700 mb-1">Google Calendar ID (opcional)</label>
                   <input
-                    type="email"
-                    required
-                    placeholder="josegabri06@gmail.com"
+                    type="text"
+                    placeholder="Dejar vacío para agenda nativa ClinicNova"
                     value={newDoctor.id_calendario_google}
                     onChange={(e) => setNewDoctor({ ...newDoctor, id_calendario_google: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-medium"
@@ -338,11 +337,17 @@ export default function DoctorsManagementModal({
                     onChange={(e) => setNewDoctor({ ...newDoctor, rol: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-medium"
                   >
+                    <option value="fisioterapeuta">Fisioterapeuta</option>
+                    <option value="medico_rehabilitador">Médico Rehabilitador</option>
+                    <option value="podologo">Podólogo/a</option>
+                    <option value="nutricionista">Nutricionista</option>
+                    <option value="psicologo">Psicólogo/a</option>
+                    <option value="medico">Médico General / Especialista</option>
+                    <option value="medico_estetico">Médico Estético</option>
                     <option value="dentista">Dentista / Odontólogo</option>
                     <option value="cirujano">Cirujano</option>
                     <option value="ortodoncista">Ortodoncista</option>
                     <option value="higienista">Higienista</option>
-                    <option value="medico">Médico General</option>
                     <option value="especialista">Especialista</option>
                   </select>
                 </div>
@@ -481,7 +486,7 @@ export default function DoctorsManagementModal({
                             <p className="text-xs text-gray-500 flex items-center gap-1.5 mt-0.5 truncate">
                               <i className="ri-calendar-event-line text-sky-500"></i>
                               <span className="font-mono text-[11px]">
-                                {worker.id_calendario_google || 'josegabri06@gmail.com (Default)'}
+                                {worker.id_calendario_google || 'Agenda nativa ClinicNova'}
                               </span>
                             </p>
                           </div>

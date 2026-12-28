@@ -126,7 +126,6 @@ export async function getClinicByPhoneOrId(
 /** Clínica registrada para ese id o número de WhatsApp, o null si no existe (sin valores de reserva). */
 export async function buscarClinica(identifier?: string | number | null): Promise<ClinicConfig | null> {
   if (!supabase || !identifier) return null;
-  const mapsPorDefecto = "https://maps.app.goo.gl/SSq6mbeb1fefePz76";
 
   try {
     const idStr = String(identifier).trim();
@@ -145,13 +144,13 @@ export async function buscarClinica(identifier?: string | number | null): Promis
     if (!error && data) {
       return {
         id_clinica: data.id_clinica,
-        nombre_clinica: data.nombre_clinica || "Clínica Dental",
+        nombre_clinica: data.nombre_clinica || "Clínica",
         telefono: data.whatsapp_display_phone_number || data.telefono,
         phone_number_id: data.whatsapp_phone_number_id || data.phone_number_id,
         timezone: data.timezone || "Europe/Madrid",
         horario_atencion: data.horario_atencion,
         horas_recordatorio: data.horas_recordatorio || 24,
-        maps: data.maps || mapsPorDefecto,
+        maps: data.maps || undefined,
         activo: data.activo !== false,
         automation_enabled: data.automation_enabled !== false,
         whatsapp_connection_status: data.whatsapp_connection_status || (data.phone_number_id ? "connected" : "disconnected"),

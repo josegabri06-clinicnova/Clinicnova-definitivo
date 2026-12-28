@@ -11,6 +11,7 @@ import { launchWhatsAppSignup, WHATSAPP_DIRECT_ONBOARD_URL } from '../../../util
 import MetaConnectButton from '@/components/meta/MetaConnectButton';
 import { preferences as defaultPreferences } from '../../../mocks/configuracion';
 import TeamManagementSection from './components/TeamManagementSection';
+import { LISTA_TIPOS_CLINICA, TipoClinicaId } from '@/lib/especialidades-clinica';
 
 interface UserData {
   id_trabajador: number | null;
@@ -24,6 +25,7 @@ interface UserData {
 interface ClinicState {
   id_clinica: number;
   name: string;
+  tipoClinica: TipoClinicaId;
   cif: string;
   address: string;
   city: string;
@@ -45,7 +47,7 @@ export default function Configuracion() {
   // Estados de Google Reviews Booster
   const [reviewSettings, setReviewSettings] = useState({
     enabled: true,
-    googleReviewUrl: 'https://g.page/r/dentok-murcia/review',
+    googleReviewUrl: '',
     customMessage: '¡Hola {paciente}! 🌟 Esperamos que tu consulta con {doctor} en {clinica} haya ido de maravilla. ¿Nos dejarías tu opinión y 5 estrellas en Google? Nos ayuda muchísimo: {enlace}',
   });
   const [testReviewSending, setTestReviewSending] = useState(false);
@@ -53,6 +55,7 @@ export default function Configuracion() {
   const [clinic, setClinic] = useState<ClinicState>({
     id_clinica: 1,
     name: '',
+    tipoClinica: 'fisioterapia_policlinica',
     cif: '',
     address: '',
     city: '',
@@ -173,6 +176,7 @@ export default function Configuracion() {
           setClinic({
             id_clinica: c.id_clinica || clinicId,
             name: c.nombre_clinica || '',
+            tipoClinica: (c.tipo_clinica as TipoClinicaId) || 'dental',
             cif: c.nif || '',
             address: c.direccion || '',
             city: c.ciudad || '',
@@ -185,6 +189,9 @@ export default function Configuracion() {
             durationMinutes: Number(c.duracion_cita_minutos) || 60,
             logo: '/original-icon.png',
           });
+          if (c.maps) {
+            setReviewSettings((prev) => ({ ...prev, googleReviewUrl: c.maps }));
+          }
 
           setWhatsapp({
             id_clinica: c.id_clinica || clinicId,
@@ -374,6 +381,7 @@ export default function Configuracion() {
           maps: clinic.maps,
           duracion_cita_minutos: Number(clinic.durationMinutes) || 60,
           horas_recordatorio: Number(clinic.reminderHours) || 24,
+          tipo_clinica: clinic.tipoClinica,
           adelantos_activos: slotRecoveryEnabled,
           adelantos_margen_min: slotRecoveryMarginMin,
         }),
@@ -739,8 +747,29 @@ export default function Configuracion() {
                           value={clinic.name}
                           onChange={(e) => setClinic({ ...clinic, name: e.target.value })}
                           className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-sm bg-white text-gray-900 placeholder:text-gray-400 font-medium transition-colors shadow-2xs"
-                          placeholder="Ej: Clínica Dental Central"
+                          placeholder="Ej: Clínica Verae / Clínica Central"
                         />
+                      </div>
+
+                      {/* Tipo de Clínica / Vertical */}
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-900 mb-2">
+                          Especialidad / Tipo de Clínica
+                        </label>
+                        <select
+                          value={clinic.tipoClinica}
+                          onChange={(e) => setClinic({ ...clinic, tipoClinica: e.target.value as TipoClinicaId })}
+                          className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-sm bg-white text-gray-900 font-medium transition-colors shadow-2xs"
+                        >
+                          {LISTA_TIPOS_CLINICA.map((tipo) => (
+                            <option key={tipo.id} value={tipo.id}>
+                              {tipo.emoji} {tipo.label}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-gray-500 mt-1">
+                          Adapta los mensajes de WhatsApp, tratamientos del portal, presupuestos y Ficha 360°.
+                        </p>
                       </div>
 
                       {/* CIF/NIF */}

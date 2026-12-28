@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { getClinicByPhoneOrId } from "./supabase";
+import { obtenerEmojiClinica } from "./especialidades-clinica";
 import { BASE_ENLACES_PACIENTE } from "./enlaces-paciente";
 import { urlPortal } from "./enlaces-firmados";
 import { isCustomer24hWindowOpen, sendCtaUrlMessage, sendTemplateMessage, sendOfficialWelcomePortalTemplate, sendTextMessage } from "./whatsapp";
@@ -128,7 +129,7 @@ export async function enviarPresupuestoWhatsApp(p: Presupuesto, modo: "envio" | 
         `\n\n¿Te surge alguna duda? Respóndenos y te ayudamos encantados.`;
     const res = await sendCtaUrlMessage({
       to: telefonoIntl,
-      header: `🦷 ${clinic.nombre_clinica}`.slice(0, 60),
+      header: `${obtenerEmojiClinica(clinic)} ${clinic.nombre_clinica}`.slice(0, 60),
       body: cuerpo,
       footer: "Presupuesto personalizado",
       buttonText: "Ver presupuesto",

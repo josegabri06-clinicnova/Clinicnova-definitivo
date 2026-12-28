@@ -62,6 +62,9 @@ interface ClinicInfo {
   city: string;
   schedule: string;
   timezone: string;
+  emoji?: string;
+  tipoClinica?: string;
+  footerLabel?: string;
 }
 
 interface TimeSlot {
@@ -115,7 +118,7 @@ class PortalErrorBoundary extends React.Component<
         <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 text-center">
           <div className="max-w-md bg-white p-7 rounded-2xl border border-slate-200 shadow-xl space-y-4">
             <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-xl mx-auto">
-              🦷
+              🩺
             </div>
             <h2 className="text-lg font-bold text-slate-900">Agenda Médica Oficial</h2>
             <p className="text-xs text-slate-500">
@@ -235,12 +238,15 @@ function PatientPortalContent() {
         if (data.clinic) {
           setClinic({
             id: Number(data.clinic.id) || 0,
-            name: typeof data.clinic.name === "string" ? data.clinic.name : "Clínica Dental",
+            name: typeof data.clinic.name === "string" ? data.clinic.name : "Centro de Salud",
             phone: typeof data.clinic.phone === "string" ? data.clinic.phone : "",
             address: typeof data.clinic.address === "string" ? data.clinic.address : "",
             city: typeof data.clinic.city === "string" ? data.clinic.city : "",
             schedule: formatDisplaySchedule(data.clinic.schedule),
             timezone: typeof data.clinic.timezone === "string" ? data.clinic.timezone : "Europe/Madrid",
+            emoji: typeof data.clinic.emoji === "string" ? data.clinic.emoji : "🩺",
+            tipoClinica: typeof data.clinic.tipoClinica === "string" ? data.clinic.tipoClinica : undefined,
+            footerLabel: typeof data.clinic.footerLabel === "string" ? data.clinic.footerLabel : undefined,
           });
         }
         if (Array.isArray(data.doctors)) {
@@ -679,7 +685,7 @@ function PatientPortalContent() {
 
             {/* Icono / Identidad visual */}
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white flex items-center justify-center text-2xl shadow-md mb-4">
-              🦷
+              {clinic.emoji || "🩺"}
             </div>
 
             {/* Título de bienvenida con el nombre dinámico de la clínica */}

@@ -54,7 +54,7 @@ function CalendarContent() {
       <header className="max-w-xl mx-auto w-full flex items-center justify-between py-4 border-b border-slate-800/80">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-            <span className="text-xl">🦷</span>
+            <span className="text-xl">🩺</span>
           </div>
           <div>
             <h1 className="text-lg font-bold tracking-tight text-white">{data.clinicName}</h1>

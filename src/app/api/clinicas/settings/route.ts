@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireClinicUser, exigirDireccion, authErrorResponse, AuthError } from "@/lib/server-auth";
 import { adelantosHabilitadosEnClinica, margenMinimoAdelantoEnClinica } from "@/lib/slot-recovery";
+import { esTipoClinicaValido, resolverTipoClinica } from "@/lib/especialidades-clinica";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl =
@@ -67,6 +68,7 @@ export async function GET(request: NextRequest) {
         automation_enabled: clinica.automation_enabled !== false,
         adelantos_activos: adelantosHabilitadosEnClinica(clinica),
         adelantos_margen_min: margenMinimoAdelantoEnClinica(clinica),
+        tipo_clinica: resolverTipoClinica(clinica),
         activo: clinica.activo !== false,
       },
     });
@@ -105,7 +107,11 @@ export async function POST(request: NextRequest) {
     if (body.horas_recordatorio !== undefined) updatePayload.horas_recordatorio = Number(body.horas_recordatorio) || 24;
     if (body.timezone !== undefined) updatePayload.timezone = body.timezone.trim() || "Europe/Madrid";
 
-    if (body.adelantos_activos !== undefined || body.adelantos_margen_min !== undefined) {
+    if (
+      body.adelantos_activos !== undefined ||
+      body.adelantos_margen_min !== undefined ||
+      body.tipo_clinica !== undefined
+    ) {
       const { data: actual } = await getAdminClient()
         .from("clinicas")
         .select("horario_atencion")
@@ -126,6 +132,9 @@ export async function POST(request: NextRequest) {
         if (Number.isFinite(parsedMargin) && parsedMargin >= 30 && parsedMargin <= 360) {
           nextHorario.adelantos_margen_min = Math.round(parsedMargin);
         }
+      }
+      if (body.tipo_clinica !== undefined && esTipoClinicaValido(body.tipo_clinica)) {
+        nextHorario.tipo_clinica = body.tipo_clinica;
       }
       updatePayload.horario_atencion = nextHorario;
     }

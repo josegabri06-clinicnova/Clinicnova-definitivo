@@ -40,7 +40,10 @@ test('la petición HTTP de plantilla lleva cinco variables y dos payloads distin
   process.env.META_WA_ACCESS_TOKEN = 'prueba';
   process.env.META_WA_PHONE_NUMBER_ID = '999';
   const wa = cargar('src/lib/whatsapp.ts', {
-    './enlaces-firmados': {}, './supabase': {}, './chat-store': { recordChatMessage: async () => {} },
+    './enlaces-firmados': {},
+    './supabase': {},
+    './especialidades-clinica': cargar('src/lib/especialidades-clinica.ts', {}),
+    './chat-store': { recordChatMessage: async () => {} },
   });
   let peticion;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -226,7 +229,12 @@ test('distingue formatos de cinco y siete variables, idioma, orden de botones y 
   assert.equal(plantilla.revisarFormato([siete]).compatible,false);
 });
 test('la plantilla histórica de siete campos conserva la fecha y hora originales y los payloads',async t=>{
-  const wa=cargar('src/lib/whatsapp.ts',{'./enlaces-firmados':{},'./supabase':{},'./chat-store':{recordChatMessage:async()=>{}}});
+  const wa=cargar('src/lib/whatsapp.ts',{
+    './enlaces-firmados':{},
+    './supabase':{},
+    './especialidades-clinica':cargar('src/lib/especialidades-clinica.ts',{}),
+    './chat-store':{recordChatMessage:async()=>{}},
+  });
   let datos;
   t.mock.method(globalThis,'fetch',async(url,init)=>{
     datos=JSON.parse(init.body).template;
@@ -620,4 +628,21 @@ test('margen mínimo de 90 minutos: no envía ofertas para huecos inminentes (30
   await servicio.triggerSlotRecovery(cancelar);
   assert.equal(mensajes.length, 0);
   assert.equal(parches[0].estado, 'caducada');
+});
+
+test('multi-especialidad: policlínica/fisioterapia (Clínica Verae) no muestra emojis ni tratamientos dentales', () => {
+  const esp = cargar('src/lib/especialidades-clinica.ts', {});
+  const perfilVerae = esp.obtenerPerfilClinica({ nombre_clinica: 'Clínica Verae' });
+  assert.equal(perfilVerae.id, 'fisioterapia_policlinica');
+  assert.equal(perfilVerae.emoji, '🩺');
+  assert.equal(perfilVerae.defaultClinicalMode, 'estetica');
+  assert.equal(perfilVerae.treatments.some(t => /dental|muela|implante|🦷/i.test(t.fullTitle)), false);
+  assert.equal(perfilVerae.treatments.some(t => /fisioterapia/i.test(t.fullTitle)), true);
+
+  const perfilExplicito = esp.obtenerPerfilClinica({
+    nombre_clinica: 'Centro Salud Norte',
+    horario_atencion: { tipo_clinica: 'fisioterapia_policlinica' },
+  });
+  assert.equal(perfilExplicito.id, 'fisioterapia_policlinica');
+  assert.equal(esp.obtenerEmojiClinica({ nombre_clinica: 'Clínica Dental Sur' }), '🦷');
 });

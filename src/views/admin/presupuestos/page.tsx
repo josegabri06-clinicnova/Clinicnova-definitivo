@@ -5,6 +5,7 @@ import { supabase } from '../../../lib/supabase';
 import { apiFetch } from '@/utils/api-client';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { getViewCache, setViewCache } from '@/utils/view-cache';
+import { obtenerPerfilClinica } from '@/lib/especialidades-clinica';
 
 type Estado = 'borrador' | 'enviado' | 'visto' | 'aceptado' | 'rechazado' | 'caducado';
 
@@ -438,6 +439,7 @@ function PresupuestoForm({ prefill, onClose, onError, onEnviado }: {
   const [guardando, setGuardando] = useState(false);
   const [pacientes, setPacientes] = useState<PacienteLite[]>([]);
   const [doctores, setDoctores] = useState<string[]>([]);
+  const [sugerencias, setSugerencias] = useState<string[]>(SUGERENCIAS);
   const [busquedaPaciente, setBusquedaPaciente] = useState('');
   const { user, loading: userLoading } = useCurrentUser();
   const clinicId = user.id_clinica;
@@ -445,12 +447,15 @@ function PresupuestoForm({ prefill, onClose, onError, onEnviado }: {
   useEffect(() => {
     if (userLoading || !clinicId) return;
     (async () => {
-      const [{ data: pac }, { data: docs }] = await Promise.all([
+      const [{ data: pac }, { data: docs }, { data: cli }] = await Promise.all([
         supabase.from('clientes').select('id_cliente, nombre, telefono').eq('id_clinica', clinicId).order('nombre').limit(2000),
         supabase.from('trabajadores_v2').select('nombre').eq('id_clinica', clinicId).eq('activo', true).order('nombre'),
+        supabase.from('clinicas').select('nombre_clinica, descripcion, horario_atencion').eq('id_clinica', clinicId).maybeSingle(),
       ]);
       setPacientes((pac as PacienteLite[]) || []);
       setDoctores(((docs as { nombre: string }[]) || []).map((d) => d.nombre).filter(Boolean));
+      const perfil = obtenerPerfilClinica(cli || undefined);
+      if (perfil.budgetSuggestions.length > 0) setSugerencias(perfil.budgetSuggestions);
     })();
   }, [userLoading, clinicId]);
 
@@ -543,8 +548,8 @@ function PresupuestoForm({ prefill, onClose, onError, onEnviado }: {
           </section>
 
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Tratamientos</h3>
-            <datalist id="sugerencias-tratamientos">{SUGERENCIAS.map((s) => <option key={s} value={s} />)}</datalist>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Tratamientos / Bonos</h3>
+            <datalist id="sugerencias-tratamientos">{sugerencias.map((s) => <option key={s} value={s} />)}</datalist>
             <div className="space-y-2">
               {lineas.map((l, i) => (
                 <div key={i} className="grid grid-cols-12 gap-2 items-center">

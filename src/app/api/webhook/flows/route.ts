@@ -9,6 +9,7 @@ import {
   getWorkersForClinic,
   resolverTrabajador,
 } from "@/lib/supabase";
+import { obtenerTratamientosClinica } from "@/lib/especialidades-clinica";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
@@ -253,16 +254,21 @@ export async function POST(request: NextRequest) {
           "1";
         const selectedWorkerId = (await resolverTrabajador(clinic.id_clinica, rawDoctor)) ?? undefined;
 
-        // Extraer tratamiento seleccionado y calcular duración (30 min para revisiones/limpiezas, 60 min para extracciones, cirugías y otro)
+        // Extraer tratamiento seleccionado y calcular duración desde el catálogo de la clínica
+        const clinicTreatments = obtenerTratamientosClinica(clinic);
         const rawTratamiento = String(data.tratamiento || data.motivo || data.tipo_tratamiento || "").trim().toLowerCase();
-        let targetDuration = 60;
+        const matchedTreat = clinicTreatments.find(
+          (t) => t.id.toLowerCase() === rawTratamiento || t.title.toLowerCase() === rawTratamiento
+        );
+        let targetDuration = matchedTreat?.durationMinutes || Number((clinic as any).duracion_cita_minutos) || 60;
         if (
-          rawTratamiento === "revision" ||
-          rawTratamiento === "limpieza" ||
-          rawTratamiento.includes("revision") ||
-          rawTratamiento.includes("limpieza") ||
-          rawTratamiento.includes("valoracion") ||
-          rawTratamiento.includes("30")
+          !matchedTreat &&
+          (rawTratamiento === "revision" ||
+            rawTratamiento === "limpieza" ||
+            rawTratamiento.includes("revision") ||
+            rawTratamiento.includes("limpieza") ||
+            rawTratamiento.includes("valoracion") ||
+            rawTratamiento.includes("30"))
         ) {
           targetDuration = 30;
         } else {
@@ -340,16 +346,11 @@ export async function POST(request: NextRequest) {
             tarde: formattedAfternoon.length > 0 ? formattedAfternoon : fallbackSlot,
             trabajadores_disponibles: dynamicWorkers,
             doctores_disponibles: dynamicWorkers,
-            // Tratamientos interactivos con duraciones (30 min vs 1 hora)
-            tratamientos_disponibles: [
-              { id: "revision", title: "🔍 Revisión / Valoración inicial (30 min)" },
-              { id: "limpieza", title: "✨ Limpieza dental / Higiene (30 min)" },
-              { id: "extraccion", title: "🦷 Extracción muela del juicio / Cirugía (1 hora)" },
-              { id: "empaste", title: "🛠️ Empaste / Reconstrucción (1 hora)" },
-              { id: "endodoncia", title: "⚡ Endodoncia / Conducto (1 hora)" },
-              { id: "implante", title: "🔩 Implante dental / Prótesis (1 hora)" },
-              { id: "otro", title: "✏️ Otro tratamiento (especificar)" },
-            ],
+            // Tratamientos interactivos dinámicos según la especialidad de la clínica
+            tratamientos_disponibles: clinicTreatments.map((t) => ({
+              id: t.id,
+              title: t.fullTitle,
+            })),
             fecha: targetDate,
             nueva_fecha: targetDate,
             min_date: todayIso,

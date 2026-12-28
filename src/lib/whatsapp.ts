@@ -5,6 +5,7 @@
 
 import { sufijoPortal, urlPortal } from "./enlaces-firmados";
 import { buscarClinica } from "./supabase";
+import { obtenerEmojiClinica } from "./especialidades-clinica";
 
 const GRAPH_API_URL = "https://graph.facebook.com/v21.0";
 
@@ -460,7 +461,7 @@ export async function sendOfficialConfirmationTemplate({
     );
     return sendTextMessage(
       to,
-      `¡Hola ${safeName}! 👋 Te confirmamos que tu cita en *${safeClinic}* ha sido agendada con éxito:\n\n📅 Fecha: ${safeDate}\n⏰ Hora: ${safeTime}\n🦷 Consulta: ${safeService}\n\n📍 Te esperamos en nuestra clínica. Puedes gestionar tu cita aquí: ${urlPortal(targetClinicId, cleanPhone, { tab: "citas" })}`,
+      `¡Hola ${safeName}! 👋 Te confirmamos que tu cita en *${safeClinic}* ha sido agendada con éxito:\n\n📅 Fecha: ${safeDate}\n⏰ Hora: ${safeTime}\n🩺 Consulta: ${safeService}\n\n📍 Te esperamos en nuestra clínica. Puedes gestionar tu cita aquí: ${urlPortal(targetClinicId, cleanPhone, { tab: "citas" })}`,
       phoneNumberId
     );
   }
@@ -558,7 +559,7 @@ export async function sendOfficialModificationTemplate({
     );
     return sendTextMessage(
       to,
-      `🔄 ¡Hola ${patientName}! Te confirmamos que tu cita en *${clinicName}* ha sido modificada con éxito:\n\n📅 Fecha: ${date}\n⏰ Hora: ${time}\n🦷 Consulta: ${service}\n\n¡Te esperamos en nuestra clínica!`,
+      `🔄 ¡Hola ${patientName}! Te confirmamos que tu cita en *${clinicName}* ha sido modificada con éxito:\n\n📅 Fecha: ${date}\n⏰ Hora: ${time}\n🩺 Consulta: ${service}\n\n¡Te esperamos en nuestra clínica!`,
       phoneNumberId
     );
   }
@@ -1356,7 +1357,7 @@ export async function sendPatientPortalInvitation({
       type: "cta_url",
       header: {
         type: "text",
-        text: `🦷 ${clinicName}`,
+        text: `${obtenerEmojiClinica(clinic)} ${clinicName}`,
       },
       body: {
         text: bodyText,
@@ -1478,7 +1479,7 @@ export async function sendAppointmentConfirmationCtaMessage({
       type: "cta_url",
       header: {
         type: "text",
-        text: `🦷 ${clinicName}`,
+        text: `${obtenerEmojiClinica(clinic)} ${clinicName}`,
       },
       body: {
         text: bodyText,
@@ -1723,7 +1724,7 @@ export async function sendAppointmentModificationCtaMessage({
       type: "cta_url",
       header: {
         type: "text",
-        text: `🦷 ${clinicName}`,
+        text: `${obtenerEmojiClinica(clinic)} ${clinicName}`,
       },
       body: {
         text: bodyText,
@@ -1832,7 +1833,7 @@ export async function sendAppointmentCancellationCtaMessage({
       type: "cta_url",
       header: {
         type: "text",
-        text: `🦷 ${clinicName}`,
+        text: `${obtenerEmojiClinica(clinic)} ${clinicName}`,
       },
       body: {
         text: bodyText,

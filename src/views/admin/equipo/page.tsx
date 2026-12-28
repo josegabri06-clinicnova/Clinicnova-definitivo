@@ -16,6 +16,16 @@ interface Doctor extends DoctorProfile {
 }
 
 const ESPECIALIDADES = [
+  'Fisioterapia Avanzada',
+  'Médico Rehabilitador',
+  'Podología',
+  'Nutrición Clínica y Deportiva',
+  'Psicología',
+  'Medicina de Familia',
+  'Osteopatía',
+  'Traumatología',
+  'Medicina Estética',
+  'Dermatología',
   'Odontología General',
   'Ortodoncia e Implantes',
   'Implantología y Cirugía',
@@ -409,9 +419,17 @@ export default function EquipoPage() {
               </label>
               <label className="block">
                 <span className="text-xs font-semibold text-gray-700">Especialidad</span>
-                <select value={formData.especialidad} onChange={(e) => setFormData({ ...formData, especialidad: e.target.value })} className="mt-1 w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none">
-                  {ESPECIALIDADES.map((e) => <option key={e} value={e}>{e}</option>)}
-                </select>
+                <input
+                  type="text"
+                  list="lista-especialidades-equipo"
+                  placeholder="Ej.: Fisioterapia Avanzada, Médico Rehabilitador, Podología..."
+                  value={formData.especialidad}
+                  onChange={(e) => setFormData({ ...formData, especialidad: e.target.value })}
+                  className="mt-1 w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+                <datalist id="lista-especialidades-equipo">
+                  {ESPECIALIDADES.map((e) => <option key={e} value={e} />)}
+                </datalist>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">

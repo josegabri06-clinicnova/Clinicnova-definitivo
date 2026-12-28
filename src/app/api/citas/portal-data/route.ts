@@ -1,7 +1,7 @@
 import { limitarPorIp } from "@/lib/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { supabase, buscarClinica, getCalendarForWorker, normalizeAppointmentStatus } from "@/lib/supabase";
-import { FLOW_REPLICA_TREATMENTS } from "@/lib/bot-engine";
+import { obtenerPerfilClinica, obtenerTratamientosClinica } from "@/lib/especialidades-clinica";
 import { DateTime } from "luxon";
 import { accesoPortalDesdePeticion } from "@/lib/enlaces-firmados";
 
@@ -22,6 +22,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, enlaceInvalido: true, error: "Enlace no válido." }, { status: 404 });
     }
     const clinic = clinicaEncontrada;
+    const perfilClinica = obtenerPerfilClinica(clinic);
+    const clinicTreatments = obtenerTratamientosClinica(clinic);
 
     // 2. Obtener doctores activos de la clínica
     let doctors: any[] = [];
@@ -37,18 +39,17 @@ export async function GET(request: NextRequest) {
         doctors = workersData.map((w) => ({
           id: w.id_trabajador,
           name: w.nombre,
-          specialty: w.especialidad || "Odontología General",
-          role: w.rol || "dentista",
+          specialty: w.especialidad || perfilClinica.defaultSpecialty,
+          role: w.rol || "especialista",
           hasCustomCalendar: !!w.id_calendario_google,
         }));
       }
     }
 
-    // Si no hay doctores registrados, proveer doctores por defecto
+    // Si no hay doctores registrados, proveer un especialista genérico de la clínica
     if (doctors.length === 0) {
       doctors = [
-        { id: 1, name: "Dr. Jose", specialty: "Odontología General", role: "dentista" },
-        { id: 2, name: "Dr. Manuel", specialty: "Cirugía e Implantes", role: "dentista" },
+        { id: 1, name: "Especialista de turno", specialty: perfilClinica.defaultSpecialty, role: "especialista" },
       ];
     }
 
@@ -99,21 +100,31 @@ export async function GET(request: NextRequest) {
     const safeSchedule =
       typeof clinic.horario_atencion === "string" && clinic.horario_atencion.trim()
         ? clinic.horario_atencion.trim()
-        : "L-V 09:00 - 14:30 / 16:00 - 20:30 h";
+        : clinic.horario_atencion && typeof clinic.horario_atencion === "object"
+          ? (() => {
+              const h = clinic.horario_atencion as any;
+              const l = h.lunes?.inicio && h.lunes?.fin ? `L-J ${h.lunes.inicio} - ${h.lunes.fin}` : "";
+              const v = h.viernes?.inicio && h.viernes?.fin ? `V ${h.viernes.inicio} - ${h.viernes.fin}` : "";
+              return [l, v].filter(Boolean).join(" · ") || "L-V 09:00 - 20:00 h";
+            })()
+          : "L-V 09:00 - 14:30 / 16:00 - 20:30 h";
 
     return NextResponse.json({
       success: true,
       clinic: {
         id: Number(clinic.id_clinica),
-        name: typeof clinic.nombre_clinica === "string" ? clinic.nombre_clinica : "Clínica Dental",
+        name: typeof clinic.nombre_clinica === "string" ? clinic.nombre_clinica : perfilClinica.defaultClinicFallbackName,
         phone: typeof clinic.telefono === "string" ? clinic.telefono : "",
         address: typeof (clinic as any).direccion === "string" ? (clinic as any).direccion : "",
         city: typeof (clinic as any).ciudad === "string" ? (clinic as any).ciudad : "",
         schedule: safeSchedule,
         timezone: typeof clinic.timezone === "string" ? clinic.timezone : "Europe/Madrid",
+        emoji: perfilClinica.emoji,
+        tipoClinica: perfilClinica.id,
+        footerLabel: perfilClinica.footerLabel,
       },
       doctors,
-      treatments: FLOW_REPLICA_TREATMENTS,
+      treatments: clinicTreatments,
       activeAppointments,
       // Teléfono del paciente del enlace secreto (null si se entra sin enlace)
       paciente: acceso ? { telefono: acceso.telefono } : null,

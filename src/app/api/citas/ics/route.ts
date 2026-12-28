@@ -41,14 +41,14 @@ export async function GET(req: NextRequest) {
         const patientName = appt.nombre_cliente || "Paciente";
         const motivo = appt.motivo || "Consulta / Revisión";
 
-        title = `Cita Dental en ${clinicName} - ${doctorName}`;
+        title = `Cita en ${clinicName} - ${doctorName}`;
         description =
           `Cita médica para: ${patientName}\\n` +
           `Especialista: ${doctorName}\\n` +
           `Motivo: ${motivo}\\n` +
           `Clínica: ${clinicName}\\n` +
           `Estado: Confirmada`;
-        location = `${clinicName} - Tu Clínica Dental de Confianza`;
+        location = `${clinicName}`;
         startIso = appt.fecha || startIso;
         endIso = appt.fecha_fin || "";
       }

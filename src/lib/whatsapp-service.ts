@@ -17,7 +17,7 @@ import {
 } from "./types";
 
 const GRAPH_API_URL = "https://graph.facebook.com/v21.0";
-const PROD_ENDPOINT_URI = process.env.META_FLOWS_ENDPOINT_URI || "https://clinicnovaa.vercel.app/api/webhook/flows";
+const PROD_ENDPOINT_URI = process.env.META_FLOWS_ENDPOINT_URI || "https://clinic-nova.com/api/webhook/flows";
 
 function getSystemToken(): string {
   const token = process.env.META_WA_ACCESS_TOKEN || "";
@@ -63,7 +63,7 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
     components: [
       {
         type: "BODY",
-        text: "¡Hola {{1}}! 👋 Te confirmamos que tu cita en *{{2}}* ha sido agendada con éxito:\n\n📅 Fecha: {{3}}\n⏰ Hora: {{4}}\n🦷 Consulta: {{5}}\n\n📍 Te esperamos en nuestra clínica. Si necesitas modificarla o tienes alguna duda, puedes responder directamente a este mensaje.",
+        text: "¡Hola {{1}}! 👋 Te confirmamos que tu cita en *{{2}}* ha sido agendada con éxito:\n\n📅 Fecha: {{3}}\n⏰ Hora: {{4}}\n🩺 Consulta: {{5}}\n\n📍 Te esperamos en nuestra clínica. Si necesitas modificarla o tienes alguna duda, puedes responder directamente a este mensaje.",
         example: {
           body_text: [["Carlos", "Clinica Prueba", "20/10/2026", "10:00 h", "Consulta General"]],
         },
@@ -101,7 +101,7 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
     components: [
       {
         type: "BODY",
-        text: "¡Hola {{1}}! 🔄 Tu cita en *{{2}}* ha sido modificada con éxito:\n\n📅 Nueva Fecha: {{3}}\n⏰ Nueva Hora: {{4}}\n🦷 Consulta: {{5}}\n\nTu agenda ha sido actualizada en nuestro sistema. Si necesitas cualquier otro cambio, respóndenos a este mensaje.",
+        text: "¡Hola {{1}}! 🔄 Tu cita en *{{2}}* ha sido modificada con éxito:\n\n📅 Nueva Fecha: {{3}}\n⏰ Nueva Hora: {{4}}\n🩺 Consulta: {{5}}\n\nTu agenda ha sido actualizada en nuestro sistema. Si necesitas cualquier otro cambio, respóndenos a este mensaje.",
         example: {
           body_text: [["Carlos", "Clinica Prueba", "22/10/2026", "11:00 h", "Consulta General"]],
         },
@@ -234,7 +234,7 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
     components: [
       {
         type: "BODY",
-        text: "¡Hola! 👋 Bienvenido/a a {{1}} 🦷\n\n¿Quieres agendar una cita?\nPulsa el botón de abajo 👇\n\nHorario: {{2}}\n¡Te esperamos!",
+        text: "¡Hola! 👋 Bienvenido/a a {{1}} 🩺\n\n¿Quieres agendar una cita?\nPulsa el botón de abajo 👇\n\nHorario: {{2}}\n¡Te esperamos!",
         example: {
           body_text: [["Clinica Clinicnova", "L-V 08:00-14:00 / 16:00-21:00"]],
         },
@@ -334,7 +334,7 @@ export const MASTER_TEMPLATES: MasterTemplate[] = [
           {
             type: "URL",
             text: "Dejar mi reseña",
-            url: "https://maps.app.goo.gl/SSq6mbeb1fefePz76",
+            url: "{{CLINIC_MAPS_URL}}",
           },
         ],
       },
@@ -435,7 +435,7 @@ export async function getClientWhatsAppConfig(clientId: number): Promise<WhatsAp
 
     return {
       id_clinica: data.id_clinica,
-      nombre_clinica: data.nombre_clinica || "Clínica Dental",
+      nombre_clinica: data.nombre_clinica || "Clínica",
       telefono: data.telefono || data.whatsapp_display_phone_number || "",
       whatsapp_waba_id: data.whatsapp_waba_id || data.waba_id,
       whatsapp_phone_number_id: data.whatsapp_phone_number_id || data.phone_number_id,
@@ -476,7 +476,7 @@ export async function getClientByPhoneNumberId(phoneNumberId?: string): Promise<
     if (!error && data) {
       return {
         id_clinica: data.id_clinica,
-        nombre_clinica: data.nombre_clinica || "Clínica Dental",
+        nombre_clinica: data.nombre_clinica || "Clínica",
         telefono: data.telefono || data.whatsapp_display_phone_number || "",
         whatsapp_waba_id: data.whatsapp_waba_id || data.waba_id,
         whatsapp_phone_number_id: data.whatsapp_phone_number_id || data.phone_number_id,
@@ -802,8 +802,33 @@ export async function syncClientTemplates(clientId: number): Promise<number> {
         continue;
       }
 
-      // Si falta en Meta, construir el payload inyectando el Flow ID correspondiente
+      // Si falta en Meta, construir el payload inyectando el Flow ID o URL real de la clínica
       const components = JSON.parse(JSON.stringify(masterTpl.components));
+
+      if (masterTpl.key === "review_google_post_visita") {
+        let clinicMapsUrl = "";
+        if (supabase) {
+          const { data: cMaps } = await supabase
+            .from("clinicas")
+            .select("maps")
+            .eq("id_clinica", clientId)
+            .maybeSingle();
+          clinicMapsUrl = String(cMaps?.maps || "").trim();
+        }
+        if (!clinicMapsUrl) {
+          console.log(`[MetaWhatsAppService] ⏸️ Plantilla '${masterTpl.name}' omitida para cliente #${clientId}: aún no tiene enlace de Google Maps configurado.`);
+          continue;
+        }
+        for (const comp of components) {
+          if (comp.type === "BUTTONS" && Array.isArray(comp.buttons)) {
+            for (const btn of comp.buttons) {
+              if (btn.type === "URL" && btn.url === "{{CLINIC_MAPS_URL}}") {
+                btn.url = clinicMapsUrl;
+              }
+            }
+          }
+        }
+      }
 
       if (masterTpl.requiresFlowKey) {
         const clientFlow = await getClientFlow(clientId, masterTpl.requiresFlowKey);

@@ -1,10 +1,10 @@
 import { apiFetch } from '@/utils/api-client';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { supabase } from '@/lib/supabase';
 import { useIsSuperAdmin } from '@/hooks/useIsSuperAdmin';
 import { useMetaWhatsAppSignup } from '@/hooks/useMetaWhatsAppSignup';
 import { launchWhatsAppSignup, normalizeWhatsAppPhone, readStoredCapture, clearStoredCapture } from '@/utils/whatsappEmbeddedSignup';
+import { obtenerPerfilClinica, obtenerRolesPorTipo, TipoClinicaId } from '@/lib/especialidades-clinica';
 import GeneralDataBlock from './components/GeneralDataBlock';
 import WhatsAppConnectBlock from './components/WhatsAppConnectBlock';
 import DoctorsBlock from './components/DoctorsBlock';
@@ -20,13 +20,21 @@ import {
   HorarioDia,
 } from './types';
 
-const createDoctor = (): DoctorForm => ({
+const createDoctor = (defaultRol = 'fisioterapeuta'): DoctorForm => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   nombre: '',
   id_calendario_google: '',
   especialidad: '',
-  rol: 'dentista',
+  rol: defaultRol,
 });
+
+interface CreatedSummary {
+  clinicId: number;
+  clinicName: string;
+  accessEmail: string;
+  accessPassword: string;
+  doctores: Array<{ id_trabajador: number; nombre: string; especialidad: string; pin: string }>;
+}
 
 export default function NuevaClinicaPage() {
   const navigate = useNavigate();
@@ -34,6 +42,7 @@ export default function NuevaClinicaPage() {
 
   const [clinica, setClinica] = useState<ClinicaFormData>({
     nombre_clinica: '',
+    tipo_clinica: 'fisioterapia_policlinica',
     telefono: '',
     email: '',
     phone_number_id: '',
@@ -42,18 +51,35 @@ export default function NuevaClinicaPage() {
     verified_name: '',
     direccion: '',
     ciudad: '',
+    maps: '',
     timezone: 'Europe/Madrid',
     horas_recordatorio: 24,
+    duracion_cita_minutos: 45,
     horario_atencion: { ...HORARIO_POR_DEFECTO },
   });
-  const [doctores, setDoctores] = useState<DoctorForm[]>([createDoctor()]);
+  const [doctores, setDoctores] = useState<DoctorForm[]>([createDoctor('fisioterapeuta')]);
   const [access, setAccess] = useState<AccessFormData>({ email: '', password: '' });
+  const [serviceAccountEmail, setServiceAccountEmail] = useState<string | null>(null);
+  const [createdSummary, setCreatedSummary] = useState<CreatedSummary | null>(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [whatsappLinked, setWhatsappLinked] = useState(false);
   const [whatsappConnecting, setWhatsappConnecting] = useState(false);
   const [whatsappError, setWhatsappError] = useState('');
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    apiFetch('/api/admin/clinicas')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && d.serviceAccountEmail) {
+          setServiceAccountEmail(d.serviceAccountEmail);
+        }
+      })
+      .catch(() => {});
+  }, [isSuperAdmin]);
 
   // Listener unificado del Meta Embedded Signup: captura el WABA ID y el Phone
   // Number ID del evento y avisa al backend de ClinicNova (Vercel) para el
@@ -184,14 +210,10 @@ export default function NuevaClinicaPage() {
     if (!clinica.nombre_clinica.trim()) return 'El nombre de la clínica es obligatorio.';
     if (!clinica.telefono.trim()) return 'El teléfono de WhatsApp es obligatorio.';
     if (!clinica.email.trim()) return 'El email de contacto es obligatorio.';
-    if (!clinica.phone_number_id.trim()) return 'El Meta Phone Number ID es obligatorio.';
 
-    if (!doctores.length) return 'Añade al menos un doctor.';
+    if (!doctores.length) return 'Añade al menos un especialista.';
     for (let i = 0; i < doctores.length; i += 1) {
-      if (!doctores[i].nombre.trim()) return `El nombre del doctor ${i + 1} es obligatorio.`;
-      if (!doctores[i].id_calendario_google.trim()) {
-        return `El email de Google Calendar del doctor ${i + 1} es obligatorio.`;
-      }
+      if (!doctores[i].nombre.trim()) return `El nombre del especialista ${i + 1} es obligatorio.`;
     }
 
     if (!access.email.trim()) return 'El email de acceso del cliente es obligatorio.';
@@ -218,23 +240,28 @@ export default function NuevaClinicaPage() {
       const payload = {
         clinica: {
           nombre_clinica: clinica.nombre_clinica.trim(),
+          tipo_clinica: clinica.tipo_clinica,
           telefono: clinica.telefono.trim(),
           email: clinica.email.trim(),
-          phone_number_id: clinica.phone_number_id.trim(),
+          phone_number_id: clinica.phone_number_id.trim() || null,
           waba_id: clinica.waba_id.trim() || null,
           display_phone_number: clinica.display_phone_number.trim() || null,
           verified_name: clinica.verified_name.trim() || null,
           direccion: clinica.direccion.trim() || null,
           ciudad: clinica.ciudad.trim() || null,
+          maps: clinica.maps.trim() || null,
           timezone: clinica.timezone,
           horas_recordatorio: Number(clinica.horas_recordatorio) || 24,
+          duracion_cita_minutos: Number(clinica.duracion_cita_minutos) || 45,
           horario_atencion: clinica.horario_atencion,
+          adelantos_activos: true,
+          adelantos_margen_min: 90,
         },
         doctores: doctores.map((doctor) => ({
           nombre: doctor.nombre.trim(),
-          id_calendario_google: doctor.id_calendario_google.trim(),
+          id_calendario_google: doctor.id_calendario_google.trim() || null,
           especialidad: doctor.especialidad.trim() || null,
-          rol: doctor.rol || 'dentista',
+          rol: doctor.rol || obtenerRolesPorTipo(clinica.tipo_clinica)[0]?.value || 'especialista',
         })),
         access: {
           email: access.email.trim(),
@@ -242,70 +269,29 @@ export default function NuevaClinicaPage() {
         },
       };
 
-      let success = false;
-      const { data, error: fnError } = await supabase.functions.invoke('crear-clinica', {
-        body: payload,
+      const res = await apiFetch('/api/admin/clinicas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
+      const json = await res.json();
 
-      if (!fnError && data?.success) {
-        success = true;
-      } else {
-        // Fallback directo a Supabase DB con permisos
-        const { data: newClinic, error: clinicErr } = await supabase
-          .from('clinicas')
-          .insert({
-            nombre_clinica: payload.clinica.nombre_clinica,
-            telefono: payload.clinica.telefono,
-            email: payload.clinica.email,
-            phone_number_id: payload.clinica.phone_number_id,
-            waba_id: payload.clinica.waba_id,
-            whatsapp_waba_id: payload.clinica.waba_id,
-            whatsapp_phone_number_id: payload.clinica.phone_number_id,
-            whatsapp_display_phone_number: payload.clinica.display_phone_number,
-            whatsapp_verified_name: payload.clinica.verified_name,
-            whatsapp_connection_status: payload.clinica.phone_number_id ? 'connected' : null,
-            direccion: payload.clinica.direccion,
-            ciudad: payload.clinica.ciudad,
-            timezone: payload.clinica.timezone,
-            horas_recordatorio: payload.clinica.horas_recordatorio,
-            horario_atencion: payload.clinica.horario_atencion,
-            duracion_cita_minutos: 60,
-            activo: true,
-          })
-          .select()
-          .single();
-
-        if (clinicErr) throw clinicErr;
-
-        if (newClinic && payload.doctores.length > 0) {
-          const workersToInsert = payload.doctores.map((d) => ({
-            id_clinica: newClinic.id_clinica,
-            nombre: d.nombre,
-            id_calendario_google: d.id_calendario_google || 'josegabri06@gmail.com',
-            especialidad: d.especialidad,
-            rol: d.rol,
-            activo: true,
-            horario_trabajo: payload.clinica.horario_atencion,
-          }));
-          await supabase.from('trabajadores_v2').insert(workersToInsert);
-        }
-        success = true;
-        if (newClinic?.id_clinica && (payload.clinica.waba_id || payload.clinica.phone_number_id)) {
-          apiFetch('/api/whatsapp/provision', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ clientId: newClinic.id_clinica }),
-          }).catch((e) => console.warn('[Provisioning] Error:', e));
-        }
-      }
-
-      if (!success) {
-        throw new Error('No se pudo crear la clínica. Inténtalo de nuevo.');
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || 'No se pudo crear la clínica. Revisa los datos e inténtalo de nuevo.');
       }
 
       clearStoredCapture();
-      setToast({ type: 'success', message: '¡Clínica creada y configurada con éxito! Plantillas de WhatsApp sincronizadas.' });
-      setTimeout(() => navigate('/admin/clinicas'), 1400);
+      setToast({
+        type: 'success',
+        message: '¡Clínica creada con acceso real, especialistas y Motor Anti-Huecos activo!',
+      });
+      setCreatedSummary({
+        clinicId: Number(json.clinica?.id_clinica || 0),
+        clinicName: payload.clinica.nombre_clinica,
+        accessEmail: payload.access.email,
+        accessPassword: payload.access.password,
+        doctores: Array.isArray(json.doctores) ? json.doctores : [],
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error inesperado al crear la clínica.';
       setError(message);
@@ -385,7 +371,12 @@ export default function NuevaClinicaPage() {
 
           <DoctorsBlock
             doctores={doctores}
-            onAdd={() => setDoctores((prev) => [...prev, createDoctor()])}
+            tipoClinica={clinica.tipo_clinica}
+            serviceAccountEmail={serviceAccountEmail}
+            onAdd={() => {
+              const defaultRol = obtenerRolesPorTipo(clinica.tipo_clinica)[0]?.value || 'especialista';
+              setDoctores((prev) => [...prev, createDoctor(defaultRol)]);
+            }}
             onRemove={(id) =>
               setDoctores((prev) => (prev.length > 1 ? prev.filter((d) => d.id !== id) : prev))
             }
@@ -437,6 +428,13 @@ export default function NuevaClinicaPage() {
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3">
+                <dt className="text-gray-500">Vertical</dt>
+                <dd className="text-gray-900 font-medium text-right truncate max-w-[170px]">
+                  {obtenerPerfilClinica({ tipo_clinica: clinica.tipo_clinica }).emoji}{' '}
+                  {obtenerPerfilClinica({ tipo_clinica: clinica.tipo_clinica }).shortLabel}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
                 <dt className="text-gray-500">WhatsApp</dt>
                 <dd className="text-gray-900 font-medium text-right truncate max-w-[160px]">
                   {clinica.telefono.trim() || '—'}
@@ -448,12 +446,11 @@ export default function NuevaClinicaPage() {
                   {clinica.phone_number_id.trim() ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs font-semibold">
                       <i className="ri-checkbox-circle-fill"></i>
-                      ✓ Conectado
+                      Conectado
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-semibold">
-                      <i className="ri-close-circle-fill"></i>
-                      No vinculado
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
+                      Pendiente (opcional)
                     </span>
                   )}
                 </dd>
@@ -502,6 +499,91 @@ export default function NuevaClinicaPage() {
           </div>
         </aside>
       </form>
+
+      {createdSummary && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">
+                <i className="ri-checkbox-circle-fill"></i>
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">¡{createdSummary.clinicName} lista!</h2>
+                <p className="text-xs text-gray-500">
+                  ID #{createdSummary.clinicId} · Guarda estas credenciales y PINs antes de cerrar.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-sm">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Acceso del Director</p>
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500">URL:</span>
+                <span className="font-mono font-semibold text-gray-900">https://clinic-nova.com/admin/login</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500">Email:</span>
+                <span className="font-mono font-semibold text-gray-900">{createdSummary.accessEmail}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500">Contraseña:</span>
+                <span className="font-mono font-semibold text-gray-900">{createdSummary.accessPassword}</span>
+              </div>
+            </div>
+
+            {createdSummary.doctores.length > 0 && (
+              <div className="rounded-xl bg-teal-50/70 border border-teal-200 p-4 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-teal-800">
+                  PINs iniciales por especialista (uso único)
+                </p>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                  {createdSummary.doctores.map((doc) => (
+                    <div key={doc.id_trabajador} className="flex items-center justify-between text-sm bg-white px-3 py-2 rounded-lg border border-teal-100">
+                      <div>
+                        <p className="font-semibold text-gray-900">{doc.nombre}</p>
+                        <p className="text-[11px] text-gray-500">{doc.especialidad}</p>
+                      </div>
+                      <span className="font-mono text-base font-extrabold tracking-widest text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-md border border-teal-200">
+                        {doc.pin}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const lines = [
+                    `Acceso ClinicNova — ${createdSummary.clinicName}`,
+                    `URL: https://clinic-nova.com/admin/login`,
+                    `Email: ${createdSummary.accessEmail}`,
+                    `Contraseña temporal: ${createdSummary.accessPassword}`,
+                    '',
+                    'PINs de especialistas:',
+                    ...createdSummary.doctores.map((d) => `- ${d.nombre} (${d.especialidad}): ${d.pin}`),
+                  ].join('\n');
+                  navigator.clipboard?.writeText(lines);
+                  setCopiedCredentials(true);
+                  setTimeout(() => setCopiedCredentials(false), 2500);
+                }}
+                className="flex-1 px-4 py-2.5 rounded-xl border border-gray-300 text-gray-800 font-semibold text-sm hover:bg-gray-50 cursor-pointer"
+              >
+                {copiedCredentials ? '✓ Credenciales copiadas' : 'Copiar credenciales y PINs'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/admin/clinicas')}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-teal-600 text-white font-bold text-sm hover:bg-teal-700 cursor-pointer"
+              >
+                Ir a Clínicas
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && <Toast type={toast.type} message={toast.message} />}
     </div>

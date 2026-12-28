@@ -1,3 +1,8 @@
+import {
+  TODOS_LOS_ROLES_CLINICA,
+  TipoClinicaId,
+} from '@/lib/especialidades-clinica';
+
 export interface HorarioDia {
   inicio: string;
   fin: string;
@@ -21,6 +26,7 @@ export interface DoctorForm {
 
 export interface ClinicaFormData {
   nombre_clinica: string;
+  tipo_clinica: TipoClinicaId;
   telefono: string;
   email: string;
   phone_number_id: string;
@@ -29,8 +35,10 @@ export interface ClinicaFormData {
   verified_name: string;
   direccion: string;
   ciudad: string;
+  maps: string;
   timezone: string;
   horas_recordatorio: number;
+  duracion_cita_minutos: number;
   horario_atencion: HorarioAtencion;
 }
 
@@ -61,14 +69,7 @@ export const TIMEZONES: string[] = [
   'America/New_York',
 ];
 
-export const ROLES_DOCTOR: { value: string; label: string }[] = [
-  { value: 'dentista', label: 'Dentista' },
-  { value: 'ortodoncista', label: 'Ortodoncista' },
-  { value: 'implantologo', label: 'Implantólogo' },
-  { value: 'higienista', label: 'Higienista' },
-  { value: 'recepcionista', label: 'Recepcionista' },
-  { value: 'administrador', label: 'Administrador' },
-];
+export const ROLES_DOCTOR: { value: string; label: string }[] = TODOS_LOS_ROLES_CLINICA;
 
 export const HORARIO_POR_DEFECTO: HorarioAtencion = {
   lunes: { inicio: '09:00', fin: '20:00' },

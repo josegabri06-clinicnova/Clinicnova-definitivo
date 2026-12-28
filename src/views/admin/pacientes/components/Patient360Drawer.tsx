@@ -20,6 +20,8 @@ import {
 import OdontogramView from '../../../../components/clinical/OdontogramView';
 import { logAccess, apiFetch, abrirArchivoPrivado } from '@/utils/api-client';
 import BodyMapView from '../../../../components/clinical/BodyMapView';
+import { useDoctorSession } from '../../../../context/DoctorSessionContext';
+import { obtenerPerfilClinica } from '../../../../lib/especialidades-clinica';
 
 interface Patient360DrawerProps {
   patient: {
@@ -42,10 +44,13 @@ export default function Patient360Drawer({
 }: Patient360DrawerProps) {
   const navigate = useNavigate();
   const { user: usuarioActual } = useCurrentUser();
+  const { activeDoctor } = useDoctorSession();
   // Clínica del paciente o, si no viene, la clínica activa (nunca otra por defecto)
   const clinicaPaciente = Number(patient.id_clinica || usuarioActual.id_clinica) || 0;
   const [activeTab, setActiveTab] = useState<TabType>('historial');
-  const [clinicalMode, setClinicalMode] = useState<'dental' | 'estetica'>('dental');
+  const [clinicalMode, setClinicalMode] = useState<'dental' | 'estetica'>('estetica');
+  const [defaultSpecialty, setDefaultSpecialty] = useState('Consulta General');
+  const [defaultDocTitle, setDefaultDocTitle] = useState('Informe / Consulta Clínica');
 
   const [record, setRecord] = useState<PatientClinicalRecord | null>(null);
   const [documents, setDocuments] = useState<PatientDocumentInvoice[]>([]);
@@ -82,8 +87,8 @@ export default function Patient360Drawer({
   const [showAddNoteModal, setShowAddNoteModal] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [noteForm, setNoteForm] = useState({
-    doctor_nombre: 'Dra. García (Odontología)',
-    especialidad: 'Odontología General',
+    doctor_nombre: activeDoctor?.nombre || usuarioActual.nombre || 'Especialista',
+    especialidad: activeDoctor?.especialidad || 'Consulta General',
     motivo_consulta: 'Revisión y tratamiento',
     diagnostico: '',
     tratamiento_realizado: '',
@@ -97,7 +102,7 @@ export default function Patient360Drawer({
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docForm, setDocForm] = useState({
     tipo: 'factura' as PatientDocumentInvoice['tipo'],
-    titulo: 'Tratamiento Odontológico / Consulta',
+    titulo: 'Consulta / Tratamiento Clínico',
     numeroFactura: '',
     importe: 120,
     estadoPago: 'pagada' as 'pagada' | 'pendiente' | 'borrador',
@@ -125,7 +130,7 @@ export default function Patient360Drawer({
   const loadAllPatientData = async () => {
     try {
       setLoading(true);
-      const [clinicalRec, docs, apptsRes] = await Promise.all([
+      const [clinicalRec, docs, apptsRes, clinicRes] = await Promise.all([
         getPatientClinicalRecord(patient.id_cliente),
         getPatientDocumentsAndInvoices(patient.id_cliente, patient.nombre, patient.telefono, clinicaPaciente),
         supabase
@@ -134,7 +139,27 @@ export default function Patient360Drawer({
           .eq('id_clinica', clinicaPaciente)
           .or(`id_cliente.eq.${patient.id_cliente},telefono.eq.${patient.telefono}`)
           .order('fecha', { ascending: false }),
+        clinicaPaciente
+          ? supabase
+              .from('clinicas')
+              .select('nombre_clinica, descripcion, horario_atencion')
+              .eq('id_clinica', clinicaPaciente)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
       ]);
+
+      const perfil = obtenerPerfilClinica(clinicRes?.data || undefined);
+      setDefaultSpecialty(activeDoctor?.especialidad || perfil.defaultSpecialty);
+      setDefaultDocTitle(perfil.defaultDocumentTitle);
+      setNoteForm((prev) => ({
+        ...prev,
+        doctor_nombre: activeDoctor?.nombre || usuarioActual.nombre || prev.doctor_nombre,
+        especialidad: activeDoctor?.especialidad || perfil.defaultSpecialty,
+      }));
+      setDocForm((prev) => ({
+        ...prev,
+        titulo: prev.titulo === 'Consulta / Tratamiento Clínico' ? perfil.defaultDocumentTitle : prev.titulo,
+      }));
 
       setRecord(clinicalRec);
       setDocuments(docs);
@@ -142,12 +167,15 @@ export default function Patient360Drawer({
         (apptsRes.data || []).filter((a: any) => !String(a.notas || '').includes('[hueco_sistema'))
       );
 
-      // Si el paciente tiene más zonas corporales que piezas tratadas, sugerir modo estética
-      if (
-        clinicalRec.zonas_corporales.length > 0 &&
-        Object.keys(clinicalRec.odontograma).length === 0
-      ) {
+      // Elegir vista por defecto según el tipo de clínica (Odontograma solo en clínicas dentales o con piezas registradas)
+      const tieneOdontograma = Object.keys(clinicalRec.odontograma).length > 0;
+      const tieneZonas = clinicalRec.zonas_corporales.length > 0;
+      if (tieneZonas && !tieneOdontograma) {
         setClinicalMode('estetica');
+      } else if (tieneOdontograma && !tieneZonas) {
+        setClinicalMode('dental');
+      } else {
+        setClinicalMode(perfil.defaultClinicalMode);
       }
 
       // Inicializar formulario de alertas
@@ -191,8 +219,8 @@ export default function Patient360Drawer({
 
       setShowAddNoteModal(false);
       setNoteForm({
-        doctor_nombre: 'Dra. García (Odontología)',
-        especialidad: 'Odontología General',
+        doctor_nombre: activeDoctor?.nombre || usuarioActual.nombre || 'Especialista',
+        especialidad: defaultSpecialty,
         motivo_consulta: 'Revisión y tratamiento',
         diagnostico: '',
         tratamiento_realizado: '',

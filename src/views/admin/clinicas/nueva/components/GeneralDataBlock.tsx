@@ -5,6 +5,7 @@ import {
   HorarioDia,
   TIMEZONES,
 } from '@/views/admin/clinicas/nueva/types';
+import { LISTA_TIPOS_CLINICA, obtenerPerfilClinica } from '@/lib/especialidades-clinica';
 
 interface GeneralDataBlockProps {
   data: ClinicaFormData;
@@ -38,13 +39,52 @@ export default function GeneralDataBlock({
       <div className="px-5 md:px-6 py-6 space-y-5">
         <div>
           <label className={labelClass}>
+            Tipo de Clínica / Vertical <span className="text-red-500">*</span>
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {LISTA_TIPOS_CLINICA.map((tipo) => {
+              const selected = data.tipo_clinica === tipo.id;
+              return (
+                <button
+                  key={tipo.id}
+                  type="button"
+                  onClick={() => {
+                    onChange('tipo_clinica', tipo.id);
+                    onChange('duracion_cita_minutos', tipo.defaultDurationMinutes);
+                  }}
+                  className={`text-left px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center gap-2.5 ${
+                    selected
+                      ? 'border-teal-500 bg-teal-50/70 ring-1 ring-teal-500/30'
+                      : 'border-gray-200 bg-white hover:border-gray-300'
+                  }`}
+                >
+                  <span className="text-xl flex-shrink-0">{tipo.emoji}</span>
+                  <div className="min-w-0">
+                    <p className={`text-xs font-bold truncate ${selected ? 'text-teal-900' : 'text-gray-900'}`}>
+                      {tipo.label}
+                    </p>
+                    <p className="text-[11px] text-gray-500 truncate">
+                      {tipo.defaultClinicalMode === 'dental' ? 'Odontograma' : 'Mapa corporal / Fisio'} · {tipo.defaultDurationMinutes} min
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-gray-400 mt-1.5">
+            Adapta automáticamente los mensajes del bot de WhatsApp, el Portal del Paciente, los tratamientos, los presupuestos y la Ficha 360°.
+          </p>
+        </div>
+
+        <div>
+          <label className={labelClass}>
             Nombre de la Clínica <span className="text-red-500">*</span>
           </label>
           <input
             type="text"
             value={data.nombre_clinica}
             onChange={(e) => onChange('nombre_clinica', e.target.value)}
-            placeholder="Ej: Clínica Dental Madrid Centro"
+            placeholder={obtenerPerfilClinica({ tipo_clinica: data.tipo_clinica }).placeholderClinicName}
             className={inputClass}
           />
         </div>
@@ -94,10 +134,24 @@ export default function GeneralDataBlock({
               type="text"
               value={data.ciudad}
               onChange={(e) => onChange('ciudad', e.target.value)}
-              placeholder="Ej: Madrid"
+              placeholder="Ej: Murcia / Alcantarilla"
               className={inputClass}
             />
           </div>
+        </div>
+
+        <div>
+          <label className={labelClass}>Enlace de Google Maps / Reseñas (opcional)</label>
+          <input
+            type="url"
+            value={data.maps}
+            onChange={(e) => onChange('maps', e.target.value)}
+            placeholder="https://maps.app.goo.gl/..."
+            className={inputClass}
+          />
+          <p className="text-xs text-gray-400 mt-1">
+            Si lo indicas, el booster de reseñas post-visita enviará automáticamente este enlace a los pacientes.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

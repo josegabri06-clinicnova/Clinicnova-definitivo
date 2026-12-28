@@ -69,6 +69,11 @@ import {
 } from "./privacidad-paciente";
 import { fechaCitaLegible } from "./recordatorios-cita";
 import { urlPortal } from "./enlaces-firmados";
+import {
+  obtenerEmojiClinica,
+  obtenerPerfilClinica,
+  obtenerTratamientosClinica,
+} from "./especialidades-clinica";
 
 const CLINIC_TIMEZONE = process.env.CLINIC_TIMEZONE || "Europe/Madrid";
 
@@ -237,9 +242,10 @@ export async function processIncomingMessage({
 
   // 6. Réplica en Código: Mantener Cita sin cambios (btn_keep_ID)
   if (buttonId && buttonId.startsWith("btn_keep_")) {
+    const emoji = obtenerEmojiClinica(clinic);
     return sendTextMessage(
       from,
-      `✅ ¡Perfecto! Tu cita se mantiene confirmada y programada sin ningún cambio.\n\n¡Te esperamos puntuales en *${clinic.nombre_clinica}*! 🦷✨`,
+      `✅ ¡Perfecto! Tu cita se mantiene confirmada y programada sin ningún cambio.\n\n¡Te esperamos puntuales en *${clinic.nombre_clinica}*! ${emoji}✨`,
       targetPhoneId
     );
   }
@@ -488,13 +494,14 @@ export async function processIncomingMessage({
   if (isInfoIntent) {
     // Datos reales de la clínica (antes el horario y las especialidades estaban fijos en el código)
     const c: any = clinic;
+    const emoji = obtenerEmojiClinica(clinic);
     const horario = formatClinicSchedule(c.horario_atencion);
     const direccion = [c.direccion, c.ciudad].filter(Boolean).join(", ");
     await sendTextMessage(
       from,
       `📍 *${clinic.nombre_clinica}*\n\n` +
       (horario ? `• ⏰ *Horario de atención:* ${horario}\n` : "") +
-      (c.descripcion ? `• 🦷 ${c.descripcion}\n` : "") +
+      (c.descripcion ? `• ${emoji} ${c.descripcion}\n` : "") +
       (direccion ? `• 📍 *Dirección:* ${direccion}\n` : "") +
       (c.maps ? `• 🗺️ *Cómo llegar:* ${c.maps}\n` : "") +
       (c.telefono ? `• 📞 *Teléfono:* ${c.telefono}` : ""),
@@ -574,7 +581,8 @@ export async function sendAppointmentConfirmationRequest(
     });
   }
 
-  const tratamiento = appt.reason && appt.reason !== "Consulta" ? `\n• 🦷 ${appt.reason}` : "";
+  const emoji = obtenerEmojiClinica(clinic);
+  const tratamiento = appt.reason && appt.reason !== "Consulta" ? `\n• ${emoji} ${appt.reason}` : "";
   const fechaCapital = fechaLegible.charAt(0).toUpperCase() + fechaLegible.slice(1);
   const intro = motivo === "reserva"
     ? `te hemos reservado esta cita en *${clinicName}*:`
@@ -753,7 +761,7 @@ export async function sendAppointmentReminder24h(appt: AppointmentRecord) {
         { id: `btn_confirmar_${apptId}`, title: "✅ Confirmar Asistir" },
         { id: `btn_cancelar_ask_${apptId}`, title: "❌ No asistiré" },
       ],
-      `🦷 ${clinic.nombre_clinica}`,
+      `${obtenerEmojiClinica(clinic)} ${clinic.nombre_clinica}`,
       "Confirmación 24h",
       clinic.phone_number_id
     );
@@ -816,8 +824,9 @@ export async function sendPostVisitReviewRequest(appt: AppointmentRecord) {
   }
 
   // 2. Fallback a mensaje con enlace directo
+  const emoji = obtenerEmojiClinica(clinic);
   const bodyText =
-    `👋 ¡Hola *${paciente}*! Esperamos que tu consulta de hoy en *${clinic.nombre_clinica}* haya sido excelente y te sientas muy bien. 🦷✨\n\n` +
+    `👋 ¡Hola *${paciente}*! Esperamos que tu consulta de hoy en *${clinic.nombre_clinica}* haya sido excelente y te sientas muy bien. ${emoji}✨\n\n` +
     `Tu opinión es fundamental para nosotros y ayuda a que nuevos pacientes confíen en nuestro equipo. ¿Nos regalarías 30 segundos con una reseña en Google? ⭐⭐⭐⭐⭐\n\n` +
     `👉 *Dejar mi reseña:* ${reviewUrl}\n\n` +
     `¡Muchísimas gracias por tu confianza y que tengas un excelente día!` +
@@ -842,10 +851,11 @@ export async function send3MonthRecall(appt: AppointmentRecord) {
   const clientFlow = await getClientFlow(clinic.id_clinica || 1, "appointment_booking");
   const targetFlowId = clientFlow?.meta_flow_id || BOOKING_FLOW_ID;
 
-  const headerText = `🦷 ${clinic.nombre_clinica}`;
+  const perfil = obtenerPerfilClinica(clinic);
+  const headerText = `${perfil.emoji} ${clinic.nombre_clinica}`;
   const bodyText =
     `¡Hola *${paciente}*! 👋\n\n` +
-    `Han pasado ya 3 meses desde tu última visita a *${clinic.nombre_clinica}*. Para garantizar tu salud bucodental y asegurar que todo evolucione de forma óptima, nuestro equipo recomienda una revisión trimestral de seguimiento y control. 🦷✨\n\n` +
+    `Han pasado ya 3 meses desde tu última visita a *${clinic.nombre_clinica}*. Para ${perfil.followUpHealthText}, nuestro equipo recomienda una revisión trimestral de seguimiento y control. ${perfil.emoji}✨\n\n` +
     `Pulsa el botón de abajo para ver los huecos disponibles y agendar tu cita directamente por WhatsApp:`;
 
   console.log(`[Bot Engine] 🔄 Enviando recordatorio recall trimestral (3 meses) a ${appt.patient_phone} (${clinic.nombre_clinica})`);
@@ -944,7 +954,9 @@ export async function startReplicaBookingFlow(
   phoneNumberId?: string,
   patientName: string = "Paciente"
 ) {
-  const rows = FLOW_REPLICA_TREATMENTS.map((t) => ({
+  const perfil = obtenerPerfilClinica(clinic);
+  const treatments = obtenerTratamientosClinica(clinic);
+  const rows = treatments.map((t) => ({
     id: `treat_${t.id}`,
     title: t.title.slice(0, 24),
     description: t.description.slice(0, 72),
@@ -954,17 +966,17 @@ export async function startReplicaBookingFlow(
 
   return sendInteractiveList(
     to,
-    `¡Hola *${patientName}*! 👋 Bienvenido/a a *${safeClinicName}* 🦷\n\n` +
-    `Por favor, selecciona a continuación el *tratamiento o motivo* de tu consulta médica para consultar los huecos disponibles con nuestros doctores:`,
-    "🦷 Ver tratamientos",
+    `¡Hola *${patientName}*! 👋 Bienvenido/a a *${safeClinicName}* ${perfil.emoji}\n\n` +
+    `Por favor, selecciona a continuación el *tratamiento o motivo* de tu consulta médica para consultar los huecos disponibles con nuestros especialistas:`,
+    `${perfil.emoji} Ver servicios`,
     [
       {
-        title: "Tratamientos disponibles",
+        title: "Servicios disponibles",
         rows,
       },
     ],
     `Agendar Cita`,
-    `${safeClinicName} · Cuidado Dental`,
+    `${safeClinicName} · ${perfil.footerLabel}`,
     phoneNumberId
   );
 }
@@ -980,7 +992,9 @@ export async function startReplicaDoctorSelection(
   treatId: string = "revision",
   patientName: string = "Paciente"
 ) {
-  const treat = FLOW_REPLICA_TREATMENTS.find((t) => t.id === treatId) || FLOW_REPLICA_TREATMENTS[0];
+  const perfil = obtenerPerfilClinica(clinic);
+  const treatments = obtenerTratamientosClinica(clinic);
+  const treat = treatments.find((t) => t.id === treatId) || treatments[0];
 
   await updateSession({
     patientPhone: to,
@@ -1009,8 +1023,8 @@ export async function startReplicaDoctorSelection(
 
     return sendInteractiveButtons(
       to,
-      `Has seleccionado: *${treat.fullTitle}* 🦷\n\n` +
-      `¿Deseas atenderte con algún doctor en particular o te asignamos el primer hueco disponible con cualquiera de nuestros especialistas?`,
+      `Has seleccionado: *${treat.fullTitle}* ${perfil.emoji}\n\n` +
+      `¿Deseas atenderte con algún especialista en particular o te asignamos el primer hueco disponible con cualquiera de nuestro equipo?`,
       buttons,
       undefined,
       "Especialista",
@@ -1032,9 +1046,9 @@ export async function startReplicaDoctorSelection(
 
   return sendInteractiveList(
     to,
-    `Has seleccionado: *${treat.fullTitle}* 🦷\n\n` +
+    `Has seleccionado: *${treat.fullTitle}* ${perfil.emoji}\n\n` +
     `Selecciona a continuación el especialista con quien deseas agendar tu consulta en *${clinic.nombre_clinica}*:`,
-    "👨‍⚕️ Ver doctores",
+    "👨‍⚕️ Ver equipo",
     [
       {
         title: "Equipo médico disponible",
@@ -1042,7 +1056,7 @@ export async function startReplicaDoctorSelection(
       },
     ],
     "Especialistas",
-    `${clinic.nombre_clinica} · Cuidado Dental`,
+    `${clinic.nombre_clinica} · ${perfil.footerLabel}`,
     phoneNumberId
   );
 }
@@ -1059,7 +1073,9 @@ export async function startReplicaSlotSelection(
   patientName: string = "Paciente"
 ) {
   const tz = clinic.timezone || CLINIC_TIMEZONE;
-  const treat = FLOW_REPLICA_TREATMENTS.find((t) => t.id === treatId) || FLOW_REPLICA_TREATMENTS[0];
+  const perfil = obtenerPerfilClinica(clinic);
+  const treatments = obtenerTratamientosClinica(clinic);
+  const treat = treatments.find((t) => t.id === treatId) || treatments[0];
   const duration = treat.durationMinutes || 30;
 
   let doctorName = "Cualquier especialista";
@@ -1148,13 +1164,13 @@ export async function startReplicaSlotSelection(
   return sendInteractiveList(
     to,
     `📅 *Horarios Disponibles — ${clinic.nombre_clinica}*\n\n` +
-    `• 🦷 *Tratamiento:* ${treat.fullTitle}\n` +
+    `• ${perfil.emoji} *Tratamiento:* ${treat.fullTitle}\n` +
     `• 👨‍⚕️ *Especialista:* ${doctorName}\n\n` +
     `Selecciona a continuación el día y hora que mejor te convenga para tu consulta:`,
     "🕒 Ver horarios",
     sections,
     `Cita ${clinic.nombre_clinica}`,
-    `${clinic.nombre_clinica} · Cuidado Dental`,
+    `${clinic.nombre_clinica} · ${perfil.footerLabel}`,
     phoneNumberId
   );
 }
@@ -1176,7 +1192,9 @@ export async function executeReplicaBooking(
   const workerIdStr = parts[2] || "1";
   const treatId = parts[3] || "revision";
 
-  const treat = FLOW_REPLICA_TREATMENTS.find((t) => t.id === treatId) || FLOW_REPLICA_TREATMENTS[0];
+  const perfil = obtenerPerfilClinica(clinic);
+  const treatments = obtenerTratamientosClinica(clinic);
+  const treat = treatments.find((t) => t.id === treatId) || treatments[0];
   const treatTitle = treat.fullTitle;
   const durationMinutes = treat.durationMinutes || 30;
 
@@ -1248,9 +1266,9 @@ export async function executeReplicaBooking(
 
   return sendTextMessage(
     from,
-    `🎉 *¡Cita confirmada con éxito en ${clinic.nombre_clinica}!* 🦷\n\n` +
+    `🎉 *¡Cita confirmada con éxito en ${clinic.nombre_clinica}!* ${perfil.emoji}\n\n` +
     `• 👤 *Paciente:* ${patientName || "Paciente"}\n` +
-    `• 🦷 *Tratamiento:* ${treatTitle}\n` +
+    `• ${perfil.emoji} *Tratamiento:* ${treatTitle}\n` +
     `• 👨‍⚕️ *Especialista:* ${doctor}\n` +
     `• 📅 *Fecha:* ${fechaCap}\n` +
     `• ⏰ *Hora:* ${hour} h\n` +
@@ -1309,12 +1327,13 @@ export async function startReplicaManageFlow(
     const reasonLabel = appt.reason || "Consulta General";
 
     // Política de 4 horas
+    const emojiManage = obtenerEmojiClinica(clinic);
     if (dt && dt.isValid && dt <= nowClinic.plus({ hours: 4 })) {
       return sendTextMessage(
         to,
         `⚠️ *Aviso de Gestión de Cita — ${clinic.nombre_clinica}*\n\n` +
         `Hemos localizado tu cita con *${docLabel}* para el *${fechaLabel}* (en menos de 4 horas).\n\n` +
-        `Por política del centro, las anulaciones o modificaciones con menos de 4 horas de antelación no pueden realizarse automáticamente por WhatsApp. Por favor, comunícate directamente con recepción al 📞 *${clinic.telefono}*. 🦷`,
+        `Por política del centro, las anulaciones o modificaciones con menos de 4 horas de antelación no pueden realizarse automáticamente por WhatsApp. Por favor, comunícate directamente con recepción al 📞 *${clinic.telefono}*. ${emojiManage}`,
         phoneNumberId
       );
     }
@@ -1339,8 +1358,8 @@ export async function startReplicaManageFlow(
       to,
       `📋 *Tu cita activa en ${clinic.nombre_clinica}:*\n\n` +
       `• 📅 *Fecha:* ${fechaLabel}\n` +
-      `• 👨‍⚕️ *Doctor:* ${docLabel}\n` +
-      `• 🦷 *Tratamiento:* ${reasonLabel}\n\n` +
+      `• 👨‍⚕️ *Especialista:* ${docLabel}\n` +
+      `• ${emojiManage} *Tratamiento:* ${reasonLabel}\n\n` +
       `¿Qué gestión deseas realizar con tu cita?`,
       [
         { id: `btn_modificar_${appt.id}`, title: "✏️ Modificar fecha" },
@@ -1493,7 +1512,7 @@ export async function executeReplicaCancellation(
       `• 📅 *Cita cancelada:* ${fechaLabel}\n` +
       `• 👨‍⚕️ *Doctor:* ${appt.doctor_name || "Especialista"}\n` +
       `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
-      `El hueco en el calendario ha quedado liberado. Si deseas volver a agendar en el futuro, escribe *"Reservar"*. ¡Muchas gracias! 🦷`,
+      `El hueco en el calendario ha quedado liberado. Si deseas volver a agendar en el futuro, escribe *"Reservar"*. ¡Muchas gracias! ${obtenerEmojiClinica(clinic)}`,
       phoneNumberId
     );
   }
@@ -1587,6 +1606,7 @@ export async function startReplicaRescheduleFlow(
     sections.push({ title: `📅 ${day2Cap}`.slice(0, 24), rows: rowsDay2 });
   }
 
+  const perfilResched = obtenerPerfilClinica(clinic);
   return sendInteractiveList(
     to,
     `🔄 *Modificar Cita — ${clinic.nombre_clinica}*\n\n` +
@@ -1594,7 +1614,7 @@ export async function startReplicaRescheduleFlow(
     "🕒 Nuevos horarios",
     sections,
     "Reagendar Cita",
-    `${clinic.nombre_clinica} · Cuidado Dental`,
+    `${clinic.nombre_clinica} · ${perfilResched.footerLabel}`,
     phoneNumberId
   );
 }
@@ -1691,7 +1711,7 @@ export async function executeReplicaReschedule(
 
   return sendTextMessage(
     to,
-    `🔄 *¡Tu cita ha sido modificada con éxito en ${clinic.nombre_clinica}!* 🦷\n\n` +
+    `🔄 *¡Tu cita ha sido modificada con éxito en ${clinic.nombre_clinica}!* ${obtenerEmojiClinica(clinic)}\n\n` +
     `• 👤 *Paciente:* ${appt.patient_name || patientName}\n` +
     `• 📅 *Nueva Fecha:* ${fechaCap}\n` +
     `• ⏰ *Nueva Hora:* ${newHour} h\n` +
@@ -1829,7 +1849,7 @@ export async function handleFlowSubmission(
           `• 📅 *Cita cancelada:* ${fechaLabel}\n` +
           `• 👨‍⚕️ *Doctor:* ${appt.doctor_name || "Especialista"}\n` +
           `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
-          `El hueco ha quedado liberado en nuestro calendario. Si en el futuro deseas volver a agendar una cita, escribe *"Hola"* o pulsa en *"Reservar cita"*. ¡Muchas gracias! 🦷`,
+          `El hueco ha quedado liberado en nuestro calendario. Si en el futuro deseas volver a agendar una cita, escribe *"Hola"* o pulsa en *"Reservar cita"*. ¡Muchas gracias! ${obtenerEmojiClinica(clinic)}`,
           clinic.phone_number_id
         );
       } else {
@@ -1924,7 +1944,7 @@ export async function handleFlowSubmission(
 
         const calLinks = getCalendarIntegrationLinks({
           id: appt.id,
-          title: `Cita Dental en ${clinic.nombre_clinica} - ${appt.doctor_name || "Especialista"}`,
+          title: `Cita en ${clinic.nombre_clinica} - ${appt.doctor_name || "Especialista"}`,
           description: `Cita médica reprogramada para: ${appt.patient_name || "Paciente"}.\nEspecialista: ${appt.doctor_name || "Especialista"}.\nClínica: ${clinic.nombre_clinica}`,
           location: clinic.nombre_clinica,
           startIso,
@@ -1939,7 +1959,7 @@ export async function handleFlowSubmission(
           `• ⏰ *Nueva Hora:* ${cleanHour} h\n` +
           `• 📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
           `${calLinks.whatsAppSnippet}\n\n` +
-          `Tu nuevo horario ya está registrado en nuestro sistema. ¡Te esperamos! 🦷`,
+          `Tu nuevo horario ya está registrado en nuestro sistema. ¡Te esperamos! ${obtenerEmojiClinica(clinic)}`,
           clinic.phone_number_id
         );
       }
@@ -2084,7 +2104,7 @@ export async function handleFlowSubmission(
   // 3. Generar enlaces de calendario para Apple y Android
   const calLinks = getCalendarIntegrationLinks({
     id: savedCitaId || undefined,
-    title: `Cita Dental en ${clinic.nombre_clinica} - ${doctorName}`,
+    title: `Cita en ${clinic.nombre_clinica} - ${doctorName}`,
     description: `Cita para ${nombreCompleto}.\nEspecialista: ${doctorName}.\nMotivo: ${motivo}.\nClínica: ${clinic.nombre_clinica}`,
     location: clinic.nombre_clinica,
     startIso,
@@ -2092,18 +2112,19 @@ export async function handleFlowSubmission(
   });
 
   // 4. Confirmar al paciente por WhatsApp con enlaces de calendario
-  const duracionText = duracionMinutos === 30 ? "30 minutos" : "1 hora";
+  const emojiConfirm = obtenerEmojiClinica(clinic);
+  const duracionText = duracionMinutos === 30 ? "30 minutos" : duracionMinutos === 45 ? "45 minutos" : "1 hora";
   const mensajeConfirmacion =
     `🎉 *¡Cita confirmada con éxito en ${clinic.nombre_clinica}!* \n\n` +
     `• 👤 *Paciente:* ${nombreCompleto}\n` +
-    `• 🦷 *Tratamiento:* ${motivo}\n` +
+    `• ${emojiConfirm} *Tratamiento:* ${motivo}\n` +
     `• ⏱️ *Duración:* ${duracionText}\n` +
-    `• 👨‍⚕️ *Doctor:* ${doctorName}\n` +
+    `• 👨‍⚕️ *Especialista:* ${doctorName}\n` +
     `• 📅 *Fecha:* ${fechaFormateada}\n` +
     `• ⏰ *Hora:* ${horaFormateada} h\n\n` +
     `📍 *Ubicación:* ${clinic.nombre_clinica}\n\n` +
     `${calLinks.whatsAppSnippet}\n\n` +
-    `Si necesitas anular o modificar tu cita, puedes hacerlo en cualquier momento pulsando en *"Gestionar cita"*. ¡Te esperamos! 🦷`;
+    `Si necesitas anular o modificar tu cita, puedes hacerlo en cualquier momento pulsando en *"Gestionar cita"*. ¡Te esperamos! ${emojiConfirm}`;
 
   return sendTextMessage(from, mensajeConfirmacion, clinic.phone_number_id);
 }
@@ -2141,12 +2162,13 @@ async function handleFreeTextWithAI({
     // sin equipo: la IA responde con el resto de datos
   }
 
+  const treatmentsAi = obtenerTratamientosClinica(clinic);
   const decision = await askClinicAssistant({
     clinic,
     text,
     patientName,
     doctors,
-    treatments: FLOW_REPLICA_TREATMENTS.map((t) => t.fullTitle.replace(/^[^A-Za-zÁÉÍÓÚáéíóúÑñ]+/, "")),
+    treatments: treatmentsAi.map((t) => t.fullTitle.replace(/^[^A-Za-zÁÉÍÓÚáéíóúÑñ]+/, "")),
   });
   if (!decision) return null;
 
