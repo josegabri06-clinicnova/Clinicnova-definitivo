@@ -548,7 +548,7 @@ export async function POST(request: NextRequest) {
 
       // Actualizar Google Calendar con la nueva duración y especialista
       try {
-        const calSummary = `🩺 Cita Dental - ${targetName} (${resolvedDoctorName})`;
+        const calSummary = `🩺 Cita - ${targetName} (${resolvedDoctorName})`;
         const calDescription = `Paciente: ${targetName}\nTeléfono WhatsApp: ${cleanPhone}\nDoctor / Especialista: ${resolvedDoctorName}\nMotivo: ${targetType}\nNotas: ${notas}`;
 
         if (savedRecord?.id_googlecalendar) {

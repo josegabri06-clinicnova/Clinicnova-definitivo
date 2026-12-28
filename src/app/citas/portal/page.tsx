@@ -209,6 +209,7 @@ function PatientPortalContent() {
 
   // Manage Modal State (Cancel / Modify)
   const [modifyModalAppt, setModifyModalAppt] = useState<Appointment | null>(null);
+  const [cancelModalAppt, setCancelModalAppt] = useState<Appointment | null>(null);
   const [modifyDate, setModifyDate] = useState("");
   const [modifySlots, setModifySlots] = useState<TimeSlot[]>([]);
   const [loadingModifySlots, setLoadingModifySlots] = useState(false);
@@ -505,20 +506,26 @@ function PatientPortalContent() {
     }
   };
 
-  // Anular Cita
-  const handleCancelAppointment = async (appt: Appointment) => {
+  // Anular Cita: abre modal propio (window.confirm falla silenciosamente en el WebView de WhatsApp iOS)
+  const handleCancelAppointment = (appt: Appointment) => {
     const tz = clinic.timezone || "Europe/Madrid";
     const apptDt = DateTime.fromISO(`${appt.date}T${appt.time}:00`, { zone: tz });
     const nowClinic = DateTime.now().setZone(tz);
 
     if (apptDt.isValid && apptDt <= nowClinic.plus({ hours: 4 })) {
-      alert(`Por política del centro, no es posible anular con menos de 4 horas de antelación desde el portal. Llama directamente a recepción al ${clinic.phone || "la clínica"}.`);
+      showToast(
+        `No es posible anular con menos de 4 horas de antelación desde el portal. Llama a recepción${clinic.phone ? ` al ${formatDisplayPhone(clinic.phone)}` : ""}.`,
+        "error"
+      );
       return;
     }
 
-    if (!confirm(`¿Deseas anular la cita del ${appt.dateFormatted} a las ${appt.time} h?`)) {
-      return;
-    }
+    setCancelModalAppt(appt);
+  };
+
+  const handleConfirmCancelAppointment = async () => {
+    if (!cancelModalAppt) return;
+    const appt = cancelModalAppt;
 
     try {
       setActionLoading(true);
@@ -538,9 +545,10 @@ function PatientPortalContent() {
       }
 
       setActiveAppointments((prev) => prev.filter((a) => a.id !== appt.id));
-      showToast("Tu cita ha sido anulada.");
+      setCancelModalAppt(null);
+      showToast("Tu cita ha sido anulada correctamente.");
     } catch (err: any) {
-      showToast(err.message || "Error al anular cita", "error");
+      showToast(err.message || "Error al anular la cita", "error");
     } finally {
       setActionLoading(false);
     }
@@ -580,7 +588,7 @@ function PatientPortalContent() {
 
   const handleExecuteModify = async () => {
     if (!modifyModalAppt || !modifyDate || !selectedModifySlot) {
-      alert("Selecciona un nuevo día y turno.");
+      showToast("Selecciona un nuevo día y turno.", "error");
       return;
     }
 
@@ -1319,6 +1327,70 @@ function PatientPortalContent() {
           </div>
         )}
       </main>
+
+      {/* Modal Confirmar Anulación (compatible con WebView de WhatsApp iOS/Android) */}
+      {cancelModalAppt && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !actionLoading && setCancelModalAppt(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">¿Anular esta cita?</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  El hueco quedará liberado automáticamente en la agenda de {clinic.name}.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setCancelModalAppt(null)}
+                className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs font-bold shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200/80 space-y-1 text-xs">
+              <p className="font-bold text-slate-900">{cancelModalAppt.treatment}</p>
+              <p className="text-slate-700">
+                {capitalizeFirst(cancelModalAppt.dateFormatted)} · <strong>{cancelModalAppt.time} h</strong>
+              </p>
+              <p className="text-slate-500">{cancelModalAppt.doctor}</p>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setCancelModalAppt(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                Mantener cita
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleConfirmCancelAppointment}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors shadow-sm disabled:opacity-60 flex items-center justify-center gap-1.5"
+              >
+                {actionLoading ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Anulando...</span>
+                  </>
+                ) : (
+                  <span>Sí, anular cita</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Reprogramar Fecha */}
       {modifyModalAppt && (
