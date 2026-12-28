@@ -123,6 +123,7 @@ export default function Configuracion() {
   const [whatsappLinked, setWhatsappLinked] = useState(false);
   const [whatsappActionLoading, setWhatsappActionLoading] = useState<'pause' | 'resume' | 'disconnect' | null>(null);
   const [slotRecoveryEnabled, setSlotRecoveryEnabled] = useState(true);
+  const [slotRecoveryMarginMin, setSlotRecoveryMarginMin] = useState(90);
   const [slotRecoverySaving, setSlotRecoverySaving] = useState(false);
   const [disconnectClearCredentials, setDisconnectClearCredentials] = useState(false);
   const [disconnectDeactivateClinic, setDisconnectDeactivateClinic] = useState(false);
@@ -196,6 +197,7 @@ export default function Configuracion() {
             clinic_active: c.activo !== false,
           });
           setSlotRecoveryEnabled(c.adelantos_activos !== false);
+          setSlotRecoveryMarginMin(Number(c.adelantos_margen_min) || 90);
         }
       } catch (err) {
         console.error('Error al cargar la configuración de la clínica:', err);
@@ -373,6 +375,7 @@ export default function Configuracion() {
           duracion_cita_minutos: Number(clinic.durationMinutes) || 60,
           horas_recordatorio: Number(clinic.reminderHours) || 24,
           adelantos_activos: slotRecoveryEnabled,
+          adelantos_margen_min: slotRecoveryMarginMin,
         }),
       });
 
@@ -389,6 +392,35 @@ export default function Configuracion() {
       setErrorMessage(err.message || 'Error inesperado al guardar los cambios');
     } finally {
       setSavingClinic(false);
+    }
+  };
+
+  const handleChangeSlotRecoveryMargin = async (nextMin: number) => {
+    const prevMin = slotRecoveryMarginMin;
+    setSlotRecoveryMarginMin(nextMin);
+    setSlotRecoverySaving(true);
+    setErrorMessage('');
+    try {
+      const res = await apiFetch('/api/clinicas/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_clinica: activeClinicId,
+          adelantos_margen_min: nextMin,
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) {
+        throw new Error(json.error || 'No se pudo guardar el margen de antelación');
+      }
+      setSuccessMessageText(`⚡ Antelación mínima de ofertas ajustada a ${nextMin} minutos`);
+      setShowSuccessMessage(true);
+      setTimeout(() => setShowSuccessMessage(false), 3500);
+    } catch (err: any) {
+      setSlotRecoveryMarginMin(prevMin);
+      setErrorMessage(err.message || 'Error al guardar el margen de antelación');
+    } finally {
+      setSlotRecoverySaving(false);
     }
   };
 
@@ -1224,6 +1256,24 @@ export default function Configuracion() {
                             <span>Compatible con Google Calendar individual o compartido</span>
                           </li>
                         </ul>
+
+                        <div className="pt-2.5 flex flex-wrap items-center gap-2.5">
+                          <label htmlFor="slot-recovery-margin" className="text-xs font-semibold text-slate-700">
+                            Antelación mínima para ofrecer un hueco:
+                          </label>
+                          <select
+                            id="slot-recovery-margin"
+                            value={slotRecoveryMarginMin}
+                            disabled={slotRecoverySaving || !slotRecoveryEnabled}
+                            onChange={(e) => handleChangeSlotRecoveryMargin(Number(e.target.value))}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-400 focus:border-indigo-500 disabled:opacity-60 cursor-pointer"
+                          >
+                            <option value={60}>60 min (1 hora antes)</option>
+                            <option value={90}>90 min (1h 30m · Recomendado)</option>
+                            <option value={120}>120 min (2 horas antes)</option>
+                            <option value={180}>180 min (3 horas antes)</option>
+                          </select>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-3 self-end sm:self-center flex-shrink-0">

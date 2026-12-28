@@ -20,6 +20,7 @@ import {
 
 export const MARCA_HUECO_SISTEMA = "[hueco_sistema";
 export const MARCA_CASCADA_1 = "[cascada:1]";
+export const MARGEN_MINIMO_ADELANTO_DEFAULT = 90;
 const MAX_OFERTAS_ACTIVAS = 3;
 const MAX_OFERTAS_POR_HUECO = 9;
 
@@ -35,6 +36,20 @@ export function adelantosHabilitadosEnClinica(clinicaRow: any): boolean {
     return false;
   }
   return true;
+}
+
+export function margenMinimoAdelantoEnClinica(clinicaRow: any): number {
+  const horario =
+    clinicaRow?.horario_atencion &&
+    typeof clinicaRow.horario_atencion === "object" &&
+    !Array.isArray(clinicaRow.horario_atencion)
+      ? clinicaRow.horario_atencion
+      : null;
+  const raw = Number(clinicaRow?.adelantos_margen_min ?? horario?.adelantos_margen_min);
+  if (Number.isFinite(raw) && raw >= 30 && raw <= 360) {
+    return Math.round(raw);
+  }
+  return MARGEN_MINIMO_ADELANTO_DEFAULT;
 }
 
 type Propuesta = {
@@ -156,22 +171,25 @@ async function leerClinicaAdelantos(clinicId: number) {
   if (!data) return { emisor: null, pausadaEnPanel: false };
   const pausadaEnPanel = !adelantosHabilitadosEnClinica(data);
   const phone = String(data.whatsapp_phone_number_id || data.phone_number_id || "").trim();
+  const margenMin = margenMinimoAdelantoEnClinica(data);
   if (
     pausadaEnPanel ||
     !/^\d+$/.test(phone) ||
     data.automation_enabled === false ||
     data.whatsapp_connection_status === "disconnected"
   ) {
-    return { emisor: null, pausadaEnPanel, zona: data.timezone || "Europe/Madrid" };
+    return { emisor: null, pausadaEnPanel, zona: data.timezone || "Europe/Madrid", margenMin };
   }
   return {
     pausadaEnPanel: false,
     zona: data.timezone || "Europe/Madrid",
+    margenMin,
     emisor: {
       phone,
       waba: String(data.whatsapp_waba_id || data.waba_id || "").trim(),
       nombre: data.nombre_clinica || "la clínica",
       zona: data.timezone || "Europe/Madrid",
+      margenMin,
     },
   };
 }
@@ -321,6 +339,7 @@ export async function triggerSlotRecovery({
         const horas = par && horasDeAgenda({ ...o, fin: fila.fin }, par.hueco, par.cita, clinica.zona);
         if (
           !horas ||
+          Date.parse(horas.inicio) <= Date.now() + clinica.margenMin * 60000 ||
           !par ||
           Number(par.cita.id_trabajador) !== Number(o.profesional) ||
           limpiarTelefonoCandidato(par.cita.telefono) !== o.telefono ||
@@ -389,7 +408,7 @@ export async function triggerSlotRecoveryFromVacatedSlot({
 
     const zona = clinica.zona;
     const prevStartDt = DateTime.fromISO(String(previousStart).replace(" ", "T"), { zone: zona }).startOf("minute");
-    if (!prevStartDt.isValid || prevStartDt.toMillis() <= Date.now() + 15 * 60 * 1000) return;
+    if (!prevStartDt.isValid || prevStartDt.toMillis() <= Date.now() + clinica.margenMin * 60 * 1000) return;
 
     let prevEndDt = previousEnd
       ? DateTime.fromISO(String(previousEnd).replace(" ", "T"), { zone: zona }).startOf("minute")
@@ -498,7 +517,7 @@ export async function relevarOfertaSiguiente(clinicId: number, origenId: number)
 
     const hInicioDt = DateTime.fromISO(String(h.fecha).replace(" ", "T"), { zone: clinica.zona });
     const hFinDt = DateTime.fromISO(String(h.fecha_fin).replace(" ", "T"), { zone: clinica.zona });
-    if (!hInicioDt.isValid || !hFinDt.isValid || hInicioDt.toMillis() <= Date.now() + 5 * 60 * 1000) {
+    if (!hInicioDt.isValid || !hFinDt.isValid || hInicioDt.toMillis() <= Date.now() + clinica.margenMin * 60 * 1000) {
       return false;
     }
     const huecoMinutos = hFinDt.diff(hInicioDt, "minutes").minutes;
@@ -657,6 +676,7 @@ async function enviarOferta(
 ) {
   let mensaje: string | null = null;
   let calendario: string | null = "revisar";
+  let caducadaPorMargen = false;
   try {
     const doctor = await profesional(clinicId, o.profesional);
     await verificarCalendarioDoctor(
@@ -671,11 +691,11 @@ async function enviarOferta(
     );
     calendario = null;
     const fecha = DateTime.fromISO(o.inicio, { zone: clinica.zona });
-    if (
-      !fecha.isValid ||
-      fecha.toMillis() <= Date.now() ||
-      !(await puedeRecibirOpcionales(o.telefono, clinicId))
-    ) {
+    if (!fecha.isValid || fecha.toMillis() <= Date.now() + clinica.margenMin * 60000) {
+      caducadaPorMargen = true;
+      return false;
+    }
+    if (!(await puedeRecibirOpcionales(o.telefono, clinicId))) {
       return false;
     }
     const newDate = fecha.toFormat("dd/MM/yyyy");
@@ -734,7 +754,7 @@ async function enviarOferta(
       clinicId,
       o.oferta,
       {
-        estado: mensaje ? "enviada" : "fallida",
+        estado: mensaje ? "enviada" : caducadaPorMargen ? "caducada" : "fallida",
         mensaje_id: mensaje,
         calendario,
       },
@@ -1018,6 +1038,9 @@ export async function revisarOferta(clinicId: number, origen: number, destino: n
   }
   const horas = horasDeAgenda(o, h, c, clinica.zona);
   if (!horas) return cerrar("El intervalo original ha cambiado, es ambiguo o ya pasó.");
+  if (Date.parse(horas.inicio) <= Date.now() + clinica.margenMin * 60000) {
+    return cerrar(`Faltan menos de ${clinica.margenMin} minutos para el hueco.`);
+  }
   const telefono = limpiarTelefonoCandidato(c.telefono);
   if (
     !telefono ||

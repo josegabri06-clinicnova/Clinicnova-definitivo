@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireClinicUser, exigirDireccion, authErrorResponse, AuthError } from "@/lib/server-auth";
-import { adelantosHabilitadosEnClinica } from "@/lib/slot-recovery";
+import { adelantosHabilitadosEnClinica, margenMinimoAdelantoEnClinica } from "@/lib/slot-recovery";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl =
@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
         whatsapp_connection_status: clinica.whatsapp_connection_status || (clinica.phone_number_id ? "connected" : "disconnected"),
         automation_enabled: clinica.automation_enabled !== false,
         adelantos_activos: adelantosHabilitadosEnClinica(clinica),
+        adelantos_margen_min: margenMinimoAdelantoEnClinica(clinica),
         activo: clinica.activo !== false,
       },
     });
@@ -104,7 +105,7 @@ export async function POST(request: NextRequest) {
     if (body.horas_recordatorio !== undefined) updatePayload.horas_recordatorio = Number(body.horas_recordatorio) || 24;
     if (body.timezone !== undefined) updatePayload.timezone = body.timezone.trim() || "Europe/Madrid";
 
-    if (body.adelantos_activos !== undefined) {
+    if (body.adelantos_activos !== undefined || body.adelantos_margen_min !== undefined) {
       const { data: actual } = await getAdminClient()
         .from("clinicas")
         .select("horario_atencion")
@@ -116,10 +117,17 @@ export async function POST(request: NextRequest) {
         !Array.isArray(actual.horario_atencion)
           ? actual.horario_atencion
           : {};
-      updatePayload.horario_atencion = {
-        ...baseHorario,
-        adelantos_activos: Boolean(body.adelantos_activos),
-      };
+      const nextHorario: Record<string, any> = { ...baseHorario };
+      if (body.adelantos_activos !== undefined) {
+        nextHorario.adelantos_activos = Boolean(body.adelantos_activos);
+      }
+      if (body.adelantos_margen_min !== undefined) {
+        const parsedMargin = Number(body.adelantos_margen_min);
+        if (Number.isFinite(parsedMargin) && parsedMargin >= 30 && parsedMargin <= 360) {
+          nextHorario.adelantos_margen_min = Math.round(parsedMargin);
+        }
+      }
+      updatePayload.horario_atencion = nextHorario;
     }
 
     const { data: updated, error } = await getAdminClient()

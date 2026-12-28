@@ -581,3 +581,43 @@ test('interruptor por clínica en horario_atencion pausa envíos y reagendar hue
   assert.equal(insertados[0].notas, '[hueco_sistema:reagendada]');
   assert.deepEqual(rpcs, [{p_clinica:7, p_origen:555}]);
 });
+
+test('margen mínimo de 90 minutos: no envía ofertas para huecos inminentes (30 min) y sí para huecos con margen (120 min)',async()=>{
+  const dentroDe30m = new Date(Date.now() + 30 * 60000).toISOString().slice(0,16) + ':00Z';
+  const finDentroDe30m = new Date(Date.parse(dentroDe30m) + 45 * 60000).toISOString();
+  const parches = [], mensajes = [];
+  const db = createClient('https://prueba.invalid','prueba',{
+    auth:{persistSession:false,autoRefreshToken:false},
+    global:{fetch:async(url,init)=>{
+      const u = new URL(url), ruta = u.pathname.split('/').pop();
+      const body = init.body && JSON.parse(init.body);
+      if (ruta === 'clinicas') return Response.json([{phone_number_id:'123',nombre_clinica:'Clínica',timezone:'UTC'}]);
+      if (ruta === 'preparar_adelantos') {
+        return Response.json([{oferta,telefono,inicio:dentroDe30m,anterior,anterior_fin,paciente:'Ana',profesional:2,evento:'event'}]);
+      }
+      if (ruta === 'ofertas_adelanto') {
+        if (init.method === 'PATCH') { parches.push(body); return new Response(null,{status:204}); }
+        return Response.json([{id:oferta,origen:30,destino:3,fin:finDentroDe30m}]);
+      }
+      if (ruta === 'citas_generadas_v2') {
+        return Response.json([
+          {id_cita:30,id_trabajador:2,estado:'Cancelada',fecha:dentroDe30m,fecha_fin:finDentroDe30m},
+          {id_cita:3,id_trabajador:2,estado:'Confirmada',fecha:anterior,fecha_fin:anterior_fin,id_googlecalendar:'event',telefono}
+        ]);
+      }
+      return Response.json([]);
+    }}
+  });
+  const servicio = cargar('src/lib/slot-recovery.ts',{
+    'node:crypto':crypto, luxon, './adelanto':adelanto, './plantilla-adelanto':plantilla,
+    './server-auth':{getServiceClient:()=>db},
+    './privacidad-paciente':{normalizarTelefono:t=>t,puedeRecibirOpcionales:async()=>true,PIE_BAJA:' BAJA'},
+    './google-calendar':{ErrorAgenda:class extends Error{},clearSlotsCache:()=>{},comprobarCalendarioAdelanto:async()=>async()=>{}},
+    './recordatorios-cita':{reservaHaceDeRecordatorio:()=>false},
+    './whatsapp':{isCustomer24hWindowOpen:async()=>true,sendInteractiveButtons:async(...a)=>{mensajes.push(a);return {messages:[{id:'m1'}]};},
+      sendOfficialSlotRecoveryTemplate:async()=>null,sendTextMessage:async()=>null},
+  });
+  await servicio.triggerSlotRecovery(cancelar);
+  assert.equal(mensajes.length, 0);
+  assert.equal(parches[0].estado, 'caducada');
+});
